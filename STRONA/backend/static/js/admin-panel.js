@@ -1666,7 +1666,7 @@ function renderMailLog(){
      stamtad (ma status doreczenia), a kopie z dziennika chowamy. */
   const zDziennika=(d.entries||[]).filter(m=>!(rsOk&&m.event==='admin_message_fx')).map(m=>({
     kind:'log',id:m.id,ts:mailTs(m.ts),to:m.to,subject:m.subject,brand:m.event==='admin_message_fx'?'fx':'ptf',
-    ok:m.ok,failed:!m.ok,error:m.error,can_resend:m.can_resend,
+    ok:m.ok,failed:!m.ok,error:m.error,can_resend:m.can_resend,has_body:m.has_body,
     label:m.event==='admin_message_fx'?'written · Forex Passing':m.event==='admin_message'?'written · platform':(m.event||'—').replace(/_/g,' '),
     status:m.ok?['sent','paid']:['failed','failed']}));
   const zResenda=((rs&&rs.items)||[]).map(m=>({
@@ -1694,14 +1694,14 @@ function renderMailLog(){
     ${d.failed_7d?`<p class="lead-statline" style="color:var(--gold)">⚠ ${d.failed_7d} e-mail${d.failed_7d>1?'s':''} failed in the last 7 days — deliver the content another way (copy the portal-invite link, the pay link or the MT5 credentials from the account card), then check the SMTP settings.</p>`:''}
     ${rows.length?`<div class="tbl-wrap tw-wide rtbl-wrap"><table class="tbl sortable rtbl" data-tkey="admin.maillog">
       <thead><tr><th>Date</th><th>To</th><th>Subject</th><th>Template</th><th>Status</th><th></th></tr></thead>
-      <tbody>${cap.rows.map(m=>`<tr${m.kind==='rs'?` class="clickable" onclick="openMailItem('sent','${jsq(m.id)}',${m.k})"`:''}>
+      <tbody>${cap.rows.map(m=>`<tr${m.kind==='rs'?` class="clickable" onclick="openMailItem('sent','${jsq(m.id)}',${m.k})"`:m.kind==='log'&&m.has_body?` class="clickable" onclick="openMailItem('log','${jsq(m.id)}',0)"`:''}>
         <td class="muted" data-l="Date" data-sort="${esc(m.ts)}">${m.ts?dstr(m.ts):'—'}</td>
         <td class="rt-main" data-l="To">${esc(m.to||'—')} ${mailKto(m)}</td>
         <td data-l="Subject">${esc(m.subject||'—')}</td>
         <td class="muted" data-l="Template">${esc(m.label)}</td>
         <td data-l="Status"><span class="status ${m.status[1]}"><span class="dot"></span>${esc(m.status[0])}</span>
           ${m.error?`<div class="muted" style="font-size:var(--fs-cap);max-width:260px;word-break:break-word">${esc(m.error)}</div>`:''}</td>
-        <td class="rt-acts">${m.can_resend?`<button class="btn-o sm" onclick="resendMail(${m.id},this)"
+        <td class="rt-acts">${m.can_resend?`<button class="btn-o sm" onclick="event.stopPropagation();resendMail(${m.id},this)"
           title="Send this one again — the links inside are generated fresh, because the originals expire">Resend</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>${cap.more}`
     :list.length?`<div class="empty"><h3>No e-mails match</h3><p>Try a different search, brand or filter.</p></div>`
@@ -1713,8 +1713,8 @@ function renderMailLog(){
    mail od obcego nie moze niczego tu uruchomic. */
 async function openMailItem(kind,id,k){
   let m;
-  const base=kind==='in'?'/api/admin/mail/inbox/':'/api/admin/mail/sent/';
-  try{m=await api(base+encodeURIComponent(id)+'?k='+(k||0))}
+  const base=kind==='in'?'/api/admin/mail/inbox/':kind==='log'?'/api/admin/mail-log/':'/api/admin/mail/sent/';
+  try{m=await api(base+encodeURIComponent(id)+(kind==='log'?'':'?k='+(k||0)))}
   catch(e){toast('Mail: '+e.message,'err');return}
   m.kind=kind;window._mailOpen=m;
   document.getElementById('mailitem-modal')?.remove();
@@ -1723,7 +1723,8 @@ async function openMailItem(kind,id,k){
   const tresc=m.html
     ?`<iframe sandbox="" referrerpolicy="no-referrer" style="width:100%;height:55vh;border:1px solid var(--line);border-radius:10px;background:#fff" srcdoc="${esc(m.html)}"></iframe>`
     :`<pre style="white-space:pre-wrap;word-break:break-word;font-family:var(--body);font-size:13.5px;margin:0">${esc(m.text||'(empty)')}</pre>`;
-  const st=kind==='sent'?(RS_STATUS[m.last_event]||[m.last_event||'sent','pending']):null;
+  const st=kind==='sent'?(RS_STATUS[m.last_event]||[m.last_event||'sent','pending'])
+    :kind==='log'?(m.ok?['sent','paid']:['failed','failed']):null;
   box.innerHTML=`<div class="modal" style="max-width:760px" onclick="event.stopPropagation()">
     <div class="modal-head"><h3>${esc(m.subject||'(no subject)')}</h3>
       <button class="icon-btn" aria-label="Close" onclick="document.getElementById('mailitem-modal').remove()">
