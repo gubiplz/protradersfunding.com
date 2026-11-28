@@ -1312,6 +1312,10 @@ class MailLog(Base):
     subject: Mapped[str] = mapped_column(String(200), default="")
     ok: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Pełna treść wysłanego maila (podgląd w panelu). Czyszczona po
+    # `notify.TRESC_DNI` dniach — adres, temat i wynik zostają.
+    body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AdminInboxMark(Base):

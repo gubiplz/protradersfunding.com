@@ -123,6 +123,12 @@ def mark_schema_current(fingerprint: str) -> None:
 # Kolumny dodane po tym, jak ktoś już miał bazę. `create_all` NIE robi ALTER-ów,
 # więc bez tego stara baza wywala się na SELECT-cie z nowym polem.
 _NEW_COLUMNS: dict[str, dict[str, str]] = {
+    # Treść wysłanych maili do podglądu w panelu (Mail → Sent). Starsze wpisy
+    # zostają bez treści — jej nie da się odtworzyć.
+    "mail_log": {
+        "body_html": "TEXT",
+        "body_text": "TEXT",
+    },
     "traders": {
         # FALSE dla wszystkich, którzy już są w bazie — hasło albo znają, albo
         # przejdą zwykłym „forgot password". Flaga dotyczy kont zakładanych ZA

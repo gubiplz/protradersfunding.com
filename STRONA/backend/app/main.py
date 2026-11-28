@@ -11290,7 +11290,9 @@ def admin_mail_log():
     """
     session = SessionLocal()
     try:
-        wpisy = (session.query(MailLog)
+        ma_tresc = or_(MailLog.body_html.isnot(None), MailLog.body_text.isnot(None))
+        wpisy = (session.query(MailLog.id, MailLog.ts, MailLog.event, MailLog.to_email,
+                               MailLog.subject, MailLog.ok, MailLog.error, ma_tresc)
                  .order_by(MailLog.ts.desc()).limit(200).all())
         tydzien = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
         porazki = (session.query(MailLog)
@@ -11302,8 +11304,40 @@ def admin_mail_log():
                              "event": m.event, "to": m.to_email,
                              "subject": m.subject, "ok": bool(m.ok),
                              "error": m.error,
+                             "has_body": bool(m[7]),
                              "can_resend": m.event in _MAILE_DO_PONOWIENIA}
                             for m in wpisy]}
+    finally:
+        session.close()
+
+
+@app.get("/api/admin/mail-log/{entry_id}", dependencies=[Depends(auth.require_admin)])
+def admin_mail_log_one(entry_id: int):
+    """Pełna treść jednego maila z dziennika SMTP — do podglądu w panelu.
+
+    Treść trzymamy `notify.TRESC_DNI` dni; wpisy sprzed wdrożenia podglądu
+    i starsze niż okno retencji mają tylko adres, temat i wynik.
+    """
+    session = SessionLocal()
+    try:
+        m = session.get(MailLog, entry_id)
+        if not m:
+            raise HTTPException(404, "Entry not found")
+        if not (m.body_html or m.body_text):
+            raise HTTPException(404, "The content of this e-mail was not stored "
+                                     f"(only mails from the last {notify.TRESC_DNI} days "
+                                     "sent after the preview was added are kept)")
+        osoba = (session.query(Trader)
+                 .filter(func.lower(Trader.email) == (m.to_email or "").lower()).first())
+        lead = (session.query(Lead)
+                .filter(func.lower(Lead.email) == (m.to_email or "").lower()).first())
+        return {"id": m.id, "subject": m.subject, "from": get_settings().mail_from,
+                "to": [m.to_email], "created_at": (m.ts.isoformat() + ("" if m.ts.tzinfo else "Z")) if m.ts else None,
+                "brand": "ptf", "html": m.body_html, "text": m.body_text,
+                "ok": bool(m.ok), "error": m.error, "event": m.event,
+                "person_email": m.to_email,
+                "trader_id": osoba.id if osoba else None,
+                "lead_id": lead.id if lead else None}
     finally:
         session.close()
 

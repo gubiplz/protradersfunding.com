@@ -1361,8 +1361,33 @@ def _juz_wyslany(event: str, to_email: str, subject: str) -> bool:
         return False
 
 
+#: Ile dni dziennik trzyma PEŁNĄ treść maila (podgląd w panelu). Adres, temat
+#: i wynik zostają na zawsze; sama treść to najcięższa część wpisu.
+TRESC_DNI = 90
+#: Górny limit treści jednego wpisu — mail z pokaźnym HTML-em nie rozdyma bazy.
+TRESC_MAX_ZNAKOW = 300_000
+_OSTATNIE_CZYSZCZENIE = [0.0]
+
+
+def _wyczysc_stare_tresci(session) -> None:
+    """Zeruje treść maili starszych niż `TRESC_DNI`; najwyżej raz na godzinę."""
+    import time
+    from datetime import datetime, timedelta, timezone
+    from .models import MailLog
+    if time.time() - _OSTATNIE_CZYSZCZENIE[0] < 3600:
+        return
+    _OSTATNIE_CZYSZCZENIE[0] = time.time()
+    od = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=TRESC_DNI)
+    session.query(MailLog).filter(
+        MailLog.ts < od,
+        (MailLog.body_html.isnot(None)) | (MailLog.body_text.isnot(None))
+    ).update({MailLog.body_html: None, MailLog.body_text: None},
+             synchronize_session=False)
+
+
 def _zapisz_w_dzienniku(event: str, to_email: str, subject: str,
-                        blad: str | None) -> None:
+                        blad: str | None, tresc_html: str | None = None,
+                        tresc_tekst: str | None = None) -> None:
     """Ślad każdej próby wysyłki. Best-effort: dziennik nie ma prawa wywrócić
     ani wysyłki, ani requestu, w którego tle leci — stąd goły `except`."""
     try:
@@ -1372,7 +1397,10 @@ def _zapisz_w_dzienniku(event: str, to_email: str, subject: str,
         try:
             session.add(MailLog(event=event, to_email=to_email,
                                 subject=(subject or "")[:200],
-                                ok=blad is None, error=blad))
+                                ok=blad is None, error=blad,
+                                body_html=(tresc_html or None) and tresc_html[:TRESC_MAX_ZNAKOW],
+                                body_text=(tresc_tekst or None) and tresc_tekst[:TRESC_MAX_ZNAKOW]))
+            _wyczysc_stare_tresci(session)
             session.commit()
         finally:
             session.close()
@@ -1484,7 +1512,7 @@ def _send_teraz(event: str, to_email: str | None,
                     print(f"   ↳ HTML preview: {out}")
                 except Exception:  # pragma: no cover
                     pass
-        _zapisz_w_dzienniku(event, to_email, subject, blad)
+        _zapisz_w_dzienniku(event, to_email, subject, blad, tresc_html, body)
 
     # 2) webhook (Make/Telegram itp.)
     if settings.notify_webhook_url:

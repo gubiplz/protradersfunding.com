@@ -103,3 +103,61 @@ def test_awaria_smtp_zostawia_slad(monkeypatch):
 
 def test_dziennik_tylko_dla_admina():
     assert client.get("/api/admin/mail-log").status_code in (401, 403)
+
+
+def test_tresc_wyslanego_maila_jest_do_podgladu(monkeypatch):
+    """Wiersz z dziennika SMTP otwiera się z pełnym HTML-em (grafiki, stopka)."""
+    class _Smtp:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, msg): pass
+
+    monkeypatch.setattr(notify.settings, "smtp_host", "smtp.test", raising=False)
+    monkeypatch.setattr(notify.smtplib, "SMTP", _Smtp)
+
+    notify._send_teraz("portal_invite", "podglad@test.pl", CTX)
+
+    d = client.get("/api/admin/mail-log", headers=ADMIN).json()
+    wpis = next(m for m in d["entries"] if m["to"] == "podglad@test.pl")
+    assert wpis["has_body"] is True
+
+    m = client.get(f"/api/admin/mail-log/{wpis['id']}", headers=ADMIN).json()
+    assert "<img" in m["html"]
+    assert m["text"]
+    assert m["to"] == ["podglad@test.pl"]
+    assert m["subject"] == wpis["subject"]
+
+
+def test_stare_tresci_sa_czyszczone_a_wpis_zostaje():
+    from datetime import datetime, timedelta, timezone
+    from app.db import SessionLocal
+    from app.models import MailLog
+
+    s = SessionLocal()
+    try:
+        stary = MailLog(event="welcome", to_email="stary@test.pl", subject="Stary",
+                        body_html="<p>x</p>", body_text="x",
+                        ts=datetime.now(timezone.utc).replace(tzinfo=None)
+                        - timedelta(days=notify.TRESC_DNI + 1))
+        s.add(stary)
+        s.commit()
+        stary_id = stary.id
+    finally:
+        s.close()
+
+    notify._OSTATNIE_CZYSZCZENIE[0] = 0.0
+    notify._zapisz_w_dzienniku("welcome", "nowy@test.pl", "Nowy", None, "<p>y</p>", "y")
+
+    d = client.get("/api/admin/mail-log", headers=ADMIN).json()
+    wpis = next(m for m in d["entries"] if m["id"] == stary_id)
+    assert wpis["has_body"] is False
+    assert client.get(f"/api/admin/mail-log/{stary_id}", headers=ADMIN).status_code == 404
+    nowy = next(m for m in d["entries"] if m["to"] == "nowy@test.pl")
+    assert nowy["has_body"] is True
+
+
+def test_podglad_treści_tylko_dla_admina():
+    assert client.get("/api/admin/mail-log/1").status_code in (401, 403)
