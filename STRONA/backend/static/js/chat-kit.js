@@ -110,8 +110,11 @@ window.HD_CHAT_ICO = '<svg viewBox="0 0 256 256" fill="currentColor"><path d="M2
     // zostaje na dole (inaczej ostatnie wiadomości wjeżdżały pod pasek pisania).
     var body = t.closest('.hd-panel') && t.closest('.hd-panel').querySelector('.hd-body');
     var naDole = body && body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    // border-box: wysokość = treść z paddingiem (scrollHeight) + ramki; przewijanie dopiero przy limicie.
     t.style.height = 'auto';
-    t.style.height = Math.min(t.scrollHeight, 140) + 'px';
+    var ramka = t.offsetHeight - t.clientHeight, cala = t.scrollHeight + ramka;
+    t.style.height = Math.min(cala, 140) + 'px';
+    t.style.overflowY = cala > 140 ? 'auto' : 'hidden';
     if (naDole) body.scrollTop = body.scrollHeight;
     // Przycisk szukamy w całym pasku pisania: pole może siedzieć w otoczce (beam w helpdesku).
     var komp = t.closest('.chat-compose') || t.parentElement;
