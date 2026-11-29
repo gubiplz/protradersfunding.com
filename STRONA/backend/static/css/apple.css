@@ -473,3 +473,13 @@ select.inp:not([size]):not([multiple]),select.dc-sel{-webkit-appearance:none;app
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238b93a7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 13px center;background-size:12px 12px}
 select.dc-sel{padding-right:26px;background-position:right 8px center}
+
+/* Kolorowe ikony (Fluent: menu, arkusz More, kafelki statystyk, odznaki): cienki ciemniejszy rant
+   na każdym elemencie — ten sam efekt co monety w Payouts (PR #146), który oddziela warstwy
+   i daje ikonie „wykończenie". Tylko warstwy z gradientem (górna z pary kolor+gradient, więc rant
+   się nie dubluje), bez połysków z przezroczystością i bez elementów z własnym obrysem (monety). */
+:is(svg.fc,.tile-ic svg[viewBox="0 0 24 24"],.badge-ic svg[viewBox="0 0 24 24"],.uc-ic svg[viewBox="0 0 24 24"])
+  :is(path,ellipse,circle,rect)[fill^="url("]:not([stroke]):not([fill-opacity]){
+  stroke:rgb(15 23 42 / .2);stroke-width:.5;stroke-linejoin:round}
+html[data-theme=dark] :is(svg.fc,.tile-ic svg[viewBox="0 0 24 24"],.badge-ic svg[viewBox="0 0 24 24"],.uc-ic svg[viewBox="0 0 24 24"])
+  :is(path,ellipse,circle,rect)[fill^="url("]:not([stroke]):not([fill-opacity]){stroke:rgb(0 0 0 / .32)}
