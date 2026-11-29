@@ -138,6 +138,11 @@ document.addEventListener('DOMContentLoaded', function () {
     hero.addEventListener('pointerleave', () => { card.style.setProperty('--ry', '0deg'); card.style.setProperty('--rx', '0deg'); });
   }
 
+  /* mobile: render pod tekstem przesuwa się wolniej niż strona (paralaksa scrolla) */
+  const artM = document.querySelector('.hx-art-m');
+  if (artM && !reduced) addEventListener('scroll', () => {
+    if (scrollY < innerHeight * 1.5) artM.style.setProperty('--hx-sy', (scrollY * -.12).toFixed(1) + 'px');
+  }, { passive: true });
   const c = document.getElementById('hxDust');
   if (!c || reduced) return;
   const x = c.getContext('2d'); let w, h, ps = [], on = true, dark = false;

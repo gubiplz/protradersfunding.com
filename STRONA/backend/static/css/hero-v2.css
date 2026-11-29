@@ -326,3 +326,10 @@ html[data-theme=dark] .lps-tag{mix-blend-mode:normal}
 @keyframes hxCue{60%{transform:translateY(10px);opacity:0}100%{opacity:0}}
 @media (hover:hover) and (pointer:fine){.hx-cue:hover{opacity:1;border-color:var(--hx-gold2)}}
 @media (max-width:1100px),(max-height:760px){.hx-cue{display:none}}
+
+/* ---- mobile: render w hero też żyje (unoszenie + przesuwanie ze scrollem, jak na desktopie) ---- */
+@media (max-width:1100px){
+  .hx-art-m img{animation:hxFloatM 9s ease-in-out infinite;translate:0 var(--hx-sy,0px)}
+  @keyframes hxFloatM{50%{transform:translateX(-62%) scale(1.27) translateY(-8px) rotate(-.6deg)}}
+}
+@media (prefers-reduced-motion:reduce){.hx-art-m img{animation:none}}

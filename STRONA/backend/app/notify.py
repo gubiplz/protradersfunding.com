@@ -688,7 +688,8 @@ def _shell(parts: list[str], prefs_url: str | None = None, logo_row: bool = True
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
        style="border-top:1px solid #eee7da;padding-top:22px;margin-top:6px"><tr>{zalety}</tr></table>
    </td></tr>'''
-    return f"""<!doctype html><html><body style="margin:0;padding:0;background:#f5f5f7">
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head><body style="margin:0;padding:0;background:#f5f5f7">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f7;padding:44px 14px">
  <tr><td align="center">
   <table role="presentation" width="560" cellpadding="0" cellspacing="0"

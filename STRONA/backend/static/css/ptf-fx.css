@@ -94,7 +94,7 @@ html[data-theme=dark] .final .fin-art .hx-art-l{display:none}
 .nl-sec .nl-row .btn{gap:8px;color:#f6efe0;border:1.5px solid transparent;box-shadow:0 10px 24px -12px rgba(161,123,57,.7);
   background:linear-gradient(135deg,#16233d,#0b1220) padding-box,
     conic-gradient(from var(--fx-a),rgba(198,161,91,.25),#e6cb94,rgba(198,161,91,.25) 30%,rgba(198,161,91,.25) 60%,#c6a15b,rgba(198,161,91,.25)) border-box;
-  animation:fxRim 5s linear infinite}
+  animation:fxRim 14s linear infinite}
 .nl-sec .nl-row .btn::before{content:"";width:16px;height:16px;flex:none;background:#e6cb94;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='black'%3E%3Cpath d='M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='black'%3E%3Cpath d='M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z'/%3E%3C/svg%3E") center/contain no-repeat}
 .nl-sec .nl-row .btn::after{background:linear-gradient(110deg,transparent 30%,rgba(255,236,190,.35) 50%,transparent 70%)}
