@@ -452,6 +452,23 @@ table.obj tr:hover td{background:#fafbff}
 .aff-band h2{font-size:clamp(24px,3vw,34px);margin-bottom:10px}
 .aff-band p{color:var(--muted);max-width:520px}
 .aff-pct{font-family:var(--mono);font-size:clamp(48px,5vw,72px);font-weight:800}
+/* Grafika sieci poleceń + plakietka 10% (home i /affiliate) */
+.aff-band.aff2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:40px;padding:40px 44px}
+.aff-art{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:4/3;background:#e9f1f5;border:1px solid var(--line)}
+html[data-theme=dark] .aff-art{background:#091529}
+.aff-art img{display:block;width:100%;height:100%;object-fit:cover}
+.aff-art .si-dark,html[data-theme=dark] .aff-art .si-light{display:none}
+html[data-theme=dark] .aff-art .si-dark{display:block}
+.aff-badge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:8px 16px 9px;border-radius:14px;background:color-mix(in srgb,var(--panel) 82%,transparent);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 10px 24px -14px rgba(0,0,0,.4)}
+.aff-badge .aff-pct{font-size:clamp(30px,3.2vw,40px);line-height:1}
+.aff-badge span{font-size:11.5px;color:var(--muted);line-height:1.2;white-space:nowrap}
+@media (max-width:900px){
+  .aff-band.aff2{grid-template-columns:1fr;padding:26px 20px;gap:24px}
+  .aff-art{order:-1}
+  .aff-badge{padding:5px 12px 6px;bottom:8px}
+  .aff-badge .aff-pct{font-size:24px}
+  .aff-badge span{font-size:10.5px}
+}
 
 /* FAQ */
 .faq{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
