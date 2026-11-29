@@ -299,6 +299,12 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
         "terminal_candle_at": "TIMESTAMP",
         "terminal_eval_at": "TIMESTAMP",
     },
+    # Stop-limit i wygasanie zleceń z terminala PTF.
+    "terminal_orders": {
+        "limit_price": "FLOAT",
+        "triggered_at": "TIMESTAMP",
+        "expires_at": "TIMESTAMP",
+    },
     # Pozycje z terminala PTF dzielą tabelę z Trade BOT-em (portal czyta jedną).
     "trades": {
         "venue": "VARCHAR(16)",
@@ -597,6 +603,8 @@ _SZERSZE_KOLUMNY: dict[str, dict[str, str]] = {
     # Lista kanałów Reach BOT-a siedzi tu jako JSON — przy trzecim kanale
     # przekraczała 200 znaków i zapis leciał 500-tką.
     "app_settings": {"value": "TEXT"},
+    # "stop_limit" nie mieści się w VARCHAR(8).
+    "terminal_orders": {"kind": "TEXT"},
 }
 
 

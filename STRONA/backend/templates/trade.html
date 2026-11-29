@@ -151,7 +151,7 @@ if(tt==='light'||(!tt&&st!=='dark'))document.documentElement.dataset.theme='ligh
           <button data-r="5y" type="button">5y</button><button data-r="1y" type="button">1y</button><button data-r="6m" type="button">6m</button><button data-r="3m" type="button">3m</button><button data-r="1mo" type="button">1m</button><button data-r="5d" type="button">5d</button><button data-r="1d" type="button">1d</button>
         </div>
         <span class="t-grow"></span>
-        <span class="t-clock num" id="tClock"></span>
+        <div class="t-dd up r"><button class="t-clock num" id="tClock" type="button" title="Time zone" aria-haspopup="true"><span id="tClockT"></span></button><div class="t-menu t-tz" id="tTzMenu" hidden></div></div>
         <span class="t-sep"></span>
         <div class="t-axis" id="tAxis"><button data-ax="percentage" type="button">%</button><button data-ax="logarithm" type="button">log</button><button class="on" data-ax="auto" type="button" title="Auto-scale the price axis">auto</button></div>
       </div>
@@ -189,7 +189,7 @@ if(tt==='light'||(!tt&&st!=='dark'))document.documentElement.dataset.theme='ligh
       <button data-ot="limit" type="button">Limit</button>
       <div class="t-dd">
         <button data-ot="adv" id="tAdvBtn" type="button"><span id="tAdvLbl">Advanced</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="t-menu" id="tAdvMenu" hidden><button data-adv="stop" type="button">Stop Market</button></div>
+        <div class="t-menu" id="tAdvMenu" hidden><button data-adv="stop" type="button">Stop Market</button><button data-adv="stop_limit" type="button">Stop Limit</button></div>
       </div>
     </div>
     <div class="t-side" role="group" aria-label="Side" data-slide data-slide-sel="button.on" data-slide-copy="buy sell">
@@ -199,6 +199,12 @@ if(tt==='light'||(!tt&&st!=='dark'))document.documentElement.dataset.theme='ligh
     </div>
     <label class="t-fld" id="tPxRow" hidden><span id="tPxLbl">Price</span>
       <div class="t-in"><input id="tPx" inputmode="decimal" autocomplete="off" placeholder="0.00"><button class="t-mini" id="tPxMid" type="button" title="Use the current price">Mark</button><em>USD</em></div>
+    </label>
+    <label class="t-fld" id="tLpxRow" hidden><span>Limit price</span>
+      <div class="t-in"><input id="tLpx" inputmode="decimal" autocomplete="off" placeholder="0.00" title="After the trigger the order rests as a limit at this price"><em>USD</em></div>
+    </label>
+    <label class="t-fld" id="tExpRow" hidden><span>Expiry</span>
+      <div class="t-in t-exp"><select id="tExp" aria-label="Order expiry"><option value="">Good till cancelled</option><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">24 hours</option><option value="168">1 week</option><option value="c">Date and time…</option></select><input id="tExpAt" type="datetime-local" aria-label="Expiry date and time" hidden></div>
     </label>
     <label class="t-fld"><span>Size</span>
       <div class="t-in"><input id="tSize" inputmode="decimal" autocomplete="off" placeholder="0.00"><button class="t-unit" id="tSizeUnit" type="button" title="Switch unit: lots, USD or units"><span id="tSizeUnitLbl">Lots</span><svg viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg></button></div>

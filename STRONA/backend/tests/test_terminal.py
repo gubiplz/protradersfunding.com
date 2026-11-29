@@ -236,6 +236,58 @@ def test_zlecenie_limit_wypelnia_sie_przy_przecieciu(rynek):
         assert st["order_history"][0]["status"] == "filled"
 
 
+def test_stop_limit_wyzwala_i_wypelnia_w_limicie(rynek):
+    aid, h = _konto()
+    with TestClient(app) as c:
+        assert _zlec(c, h, aid, kind="stop_limit", price=50_500).status_code == 400   # bez limitu
+        r = _zlec(c, h, aid, kind="stop_limit", price=50_500, limit_price=50_600)
+        assert r.status_code == 200, r.text
+        o = r.json()["orders"][0]
+        assert o["kind"] == "stop_limit" and o["limit_price"] == 50_600 and o["triggered"] is False
+        _cofnij_przeglad(aid, 3)
+        rynek.swiece["BTC"] = [_swieca(2, 50_400, 50_700, 50_350, 50_650)]
+        st = c.get(f"/api/terminal/state?account_id={aid}", headers=h).json()
+        assert st["orders"] == [] and st["positions"][0]["entry"] == 50_500
+
+
+def test_stop_limit_po_luce_czeka_jako_limit(rynek):
+    aid, h = _konto()
+    with TestClient(app) as c:
+        assert _zlec(c, h, aid, kind="stop_limit", price=50_500, limit_price=50_600).status_code == 200
+        _cofnij_przeglad(aid, 4)
+        # Luka nad limitem: stop wyzwolony, limit 50 600 jeszcze nie.
+        rynek.swiece["BTC"] = [_swieca(3, 50_800, 50_900, 50_700, 50_850)]
+        rynek.px["BTC"] = 50_850
+        st = c.get(f"/api/terminal/state?account_id={aid}", headers=h).json()
+        assert st["positions"] == [] and st["orders"][0]["triggered"] is True
+        _cofnij_przeglad(aid, 3)
+        rynek.swiece["BTC"] = [_swieca(2, 50_700, 50_750, 50_550, 50_600)]
+        st = c.get(f"/api/terminal/state?account_id={aid}", headers=h).json()
+        assert st["orders"] == [] and st["positions"][0]["entry"] == 50_600
+
+
+def test_zlecenie_wygasa(rynek):
+    aid, h = _konto()
+    with TestClient(app) as c:
+        teraz = datetime.now(timezone.utc)
+        assert _zlec(c, h, aid, kind="limit", price=49_500,
+                     expires_at=(teraz - timedelta(minutes=1)).isoformat()).status_code == 400
+        assert _zlec(c, h, aid, kind="limit", price=49_500,
+                     expires_at=(teraz + timedelta(days=91)).isoformat()).status_code == 400
+        r = _zlec(c, h, aid, kind="limit", price=49_500, expires_at=(teraz + timedelta(hours=1)).isoformat())
+        assert r.status_code == 200 and r.json()["orders"][0]["expires_at"]
+        s = SessionLocal()
+        z = s.query(TerminalOrder).filter(TerminalOrder.account_id == aid).one()
+        z.expires_at = teraz - timedelta(minutes=2)
+        s.commit(); s.close()
+        _cofnij_przeglad(aid, 3)
+        # Cena przecina limit już po wygaśnięciu: nic się nie otwiera.
+        rynek.swiece["BTC"] = [_swieca(1, 49_800, 49_850, 49_400, 49_600)]
+        st = c.get(f"/api/terminal/state?account_id={aid}", headers=h).json()
+        assert st["orders"] == [] and st["positions"] == []
+        assert st["order_history"][0]["status"] == "expired"
+
+
 def test_dolek_equity_w_oknie_lamie_dzienna_strate(rynek):
     aid, h = _konto()
     with TestClient(app) as c:
