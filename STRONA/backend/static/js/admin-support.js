@@ -44,16 +44,14 @@
   var GOTOWE = SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.4);
   var PELNY = SVG('<path d="M14 4h6v6M20 4l-7 7"/><path d="M10 20H4v-6M4 20l7-7"/>');
   var DOK = SVG('<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>');
+  var KOSZ = SVG('<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>');
   var KOPIUJ = SVG('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>');
   var T_INBOX = SVG('<path d="M4 13l2.5-7.5A1 1 0 0 1 7.4 5h9.2a1 1 0 0 1 .9.5L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/>');
   var T_ARTS = SVG('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>');
 
   /* Ikona dymka: ciemna szklana tarcza z białym dymkiem cienką kreską (jak karty
      portalu); po otwarciu płynnie zamienia się w strzałkę w dół. */
-  var FAB_IKONY = '<span class="hd-fab-ic hd-fab-chat" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"'
-    + ' stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
-    + '<path d="M12 4.5c-4.7 0-8.5 3.2-8.5 7.2 0 2.1 1 4 2.7 5.3L5.5 20.5l4-1.9c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.2 8.5-7.2S16.7 4.5 12 4.5z"/>'
-    + '<path d="M8.6 11.7h6.8M8.6 14.4h4"/></svg></span>'
+  var FAB_IKONY = '<span class="hd-fab-ic hd-fab-chat" aria-hidden="true">' + (window.HD_CHAT_ICO || '') + '</span>'
     + '<span class="hd-fab-ic hd-fab-down" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
     + ' stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg></span>';
 
@@ -140,15 +138,31 @@
 
   /* ================= INBOX ================= */
   // Filtry kolejki; domyślnie „Needs reply", gdy coś czeka — inaczej wszystko.
-  // "Free": traders who got an account for free (FREE program, Free Trade Case, achievement
-  // reward, a grant from the panel) — backend marks them. Free chats stay ONLY under this
-  // filter; Needs reply / Answered / Closed / All hide them so paid support is not mixed in.
-  var FILTRY = [['waiting', 'Needs reply'], ['answered', 'Answered'], ['closed', 'Closed'], ['free', 'Free'], ['all', 'All']];
-  function pasuje(c, f) {
-    if (f === 'free') return !!c.free;
-    if (c.free) return false;
-    return f === 'all' || (f === 'waiting' ? c.waiting : f === 'answered' ? (!c.waiting && c.status !== 'closed')
+  // Two independent axes, like a helpdesk inbox:
+  //  - status (what the chat needs): Needs reply = the trader has the last word;
+  //    Answered = the team replied last; Closed; All;
+  //  - segment (who the trader is): Paid / Free / All. "Free" = got an account for free
+  //    (FREE program, Free Trade Case, achievement reward, grant) — backend marks them.
+  // Free used to be a STATUS chip, so a free trader's waiting chat was hidden from
+  // Needs reply and looked like it had been answered.
+  var FILTRY = [['waiting', 'Needs reply'], ['answered', 'Answered'], ['closed', 'Closed'], ['all', 'All']];
+  var SEGMENTY = [['all', 'All'], ['paid', 'Paid'], ['free', 'Free']];
+  var SEGMENT = (function () { try { return localStorage.getItem('as_seg') || 'all'; } catch (e) { return 'all'; } })();
+  function wSegmencie(c, s) { return s === 'all' || (s === 'free' ? !!c.free : !c.free); }
+  function pasuje(c, f, s) {
+    if (!wSegmencie(c, s == null ? SEGMENT : s)) return false;
+    return f === 'all' || (f === 'waiting' ? c.waiting : f === 'answered' ? c.status === 'answered'
       : c.status === 'closed');
+  }
+  // Avatar colour from the name, so the same trader is recognisable at a glance (Messenger/Telegram).
+  var AV_KOLORY = ['#0f8c7f', '#2b6cb0', '#a16207', '#7c3aed', '#c2410c', '#0e7490', '#be185d', '#4d7c0f'];
+  function kolorAv(c) {
+    var s = String((c && (c.trader_email || c.trader_name)) || ''), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return AV_KOLORY[h % AV_KOLORY.length];
+  }
+  function avatar(c, sm) {
+    return '<div class="hd-av person' + (sm ? ' sm' : '') + '" style="background:' + kolorAv(c) + '">' + inicjal(c) + '</div>';
   }
   var STATUS = { answered: ['Answered', 'st-ok'], closed: ['Closed', 'st-closed'] };
   function wpis(c) {
@@ -162,21 +176,126 @@
       pill = '<span class="hd-pill ' + (minut >= 60 ? 'st-late' : 'st-wait') + '" title="Waiting for a reply">'
         + ile(czekaOd(c)) + '</span>';
     } else pill = st ? '<span class="hd-pill ' + st[1] + '">' + st[0] + '</span>' : '';
-    return '<button type="button" class="hd-item' + (c.waiting ? ' unread' : '') + '" onclick="asOpenChat(' + c.id + ')">'
-      + '<div class="hd-av person sm">' + inicjal(c) + '</div>'
+    var nieprz = c.unread != null ? c.unread : c.waiting;
+    var prev = c.trader_typing ? '<span class="hd-prev as-typing">typing<i></i><i></i><i></i></span>'
+      : '<span class="hd-prev">' + esc(od + tekst) + '</span>';
+    // Row = swipe background (Seen/Unseen on the left, Delete on the right, like the bell)
+    // + the item that slides over it.
+    return '<div class="as-row' + (nieprz ? ' unread' : '') + '" data-id="' + c.id + '">'
+      + '<div class="as-ra" aria-hidden="true">'
+      + '<span class="as-ra-l"><span class="if-unread">' + GOTOWE + 'Seen</span><span class="if-read"><i class="as-ra-dot"></i>Unseen</span></span>'
+      + '<span class="as-ra-r">Delete' + KOSZ + '</span></div>'
+      + '<button type="button" class="hd-item' + (nieprz ? ' unread' : '') + (c.waiting ? ' waiting' : '')
+      + '" onclick="asOpenChat(' + c.id + ')">'
+      + avatar(c, true)
       + '<div class="hd-it"><div class="hd-it-top"><b>' + esc(kto(c)) + '</b>'
       + (c.free ? '<span class="hd-pill st-free" title="Got an account for free">Free</span>' : '')
       + '<time>' + kiedy(c.last_ts) + '</time></div>'
       + (temat(c) ? '<div class="as-subj">' + esc(temat(c)) + '</div>' : '')
-      + '<div class="hd-it-bot"><span class="hd-prev">' + esc(od + tekst) + '</span>' + pill
-      + '</div></div></button>';
+      + '<div class="hd-it-bot">' + prev + pill + (nieprz ? '<i class="as-dot" aria-label="Unread"></i>' : '')
+      + '</div></div></button>'
+      // Desktop: the same two actions on hover (a mouse cannot swipe comfortably).
+      + '<span class="as-hover" role="group" aria-label="Conversation actions">'
+      + '<button type="button" class="as-ha" onclick="asSeen(' + c.id + ')" title="' + (nieprz ? 'Mark as seen' : 'Mark as unseen') + '"'
+      + ' aria-label="' + (nieprz ? 'Mark as seen' : 'Mark as unseen') + '">' + (nieprz ? GOTOWE : '<i class="as-ra-dot"></i>') + '</button>'
+      + '<button type="button" class="as-ha del" onclick="asDelete(' + c.id + ')" title="Delete" aria-label="Delete conversation">' + KOSZ + '</button>'
+      + '</span></div>';
+  }
+
+  /* ---------- swipe na rozmowie: jak w dzwonku (np-kit npGestures) ----------
+     w prawo = Seen / Unseen, w lewo = Delete (pełny ruch albo szybkie machnięcie;
+     pomyłkę łapie Undo, a nie długość ruchu). Te same progi co w powiadomieniach. */
+  var SW = null, TLUM = false, SKASOWANE = {};
+  var delAt = function (W) { return Math.max(96, W * .32); };
+  var buzz = function () { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { /* brak */ } };
+  function przesun(it, x) { it.dataset.off = x; it.style.transform = x ? 'translateX(' + x + 'px)' : ''; }
+  document.addEventListener('pointerdown', function (e) {
+    if (!OTWARTY || e.button !== 0 || !e.target.closest) return;
+    var it = e.target.closest('#as-body .as-row > .hd-item');
+    if (!it) return;
+    SW = { it: it, row: it.parentNode, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
+  });
+  document.addEventListener('pointermove', function (e) {
+    var s = SW;
+    if (!s || e.pointerId !== s.pid) return;
+    var dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dx) < 8) { if (Math.abs(dy) > 8) SW = null; return; }
+      if (Math.abs(dy) > Math.abs(dx)) { SW = null; return; }
+      s.on = true; s.it.classList.add('drag'); TLUM = true;
+      try { s.it.setPointerCapture(e.pointerId); } catch (er) { /* stary Safari */ }
+    }
+    var W = s.it.offsetWidth, x = dx;
+    if (x > 0) x = 110 * (1 - Math.exp(-x / 110));   // w prawo z oporem gumy
+    if (x < -W) x = -W;
+    var t = performance.now();
+    if (s.pt != null) s.v = .6 * ((x - s.dx) / Math.max(1, t - s.pt)) + .4 * (s.v || 0);
+    s.pt = t; s.dx = x; s.it.style.transform = 'translateX(' + x + 'px)';
+    s.row.classList.toggle('sw-l', x < 0); s.row.classList.toggle('sw-r', x > 0);
+    s.row.style.setProperty('--sw', Math.max(0, -x) + 'px');
+    var del = x < -delAt(W), read = x > 56;
+    if ((del && !s.row.classList.contains('arm-del')) || (read && !s.row.classList.contains('arm-read'))) buzz();
+    s.row.classList.toggle('arm-del', del); s.row.classList.toggle('arm-read', read);
+  });
+  function koniecSwipe(e) {
+    var s = SW;
+    if (!s || e.pointerId !== s.pid) return;
+    SW = null;
+    if (!s.on) return;
+    s.it.classList.remove('drag'); s.row.classList.remove('arm-del', 'arm-read');
+    var W = s.it.offsetWidth, x = s.dx, up = e.type === 'pointerup', id = +s.row.dataset.id;
+    var flick = x < -48 && (s.v || 0) < -.5;
+    if (up && (x < -delAt(W) || flick)) { s.row.classList.add('leaving'); przesun(s.it, -W); usun(id, s.row); }
+    else { przesun(s.it, 0); if (up && x > 56) przelaczSeen(id); }
+    setTimeout(function () { TLUM = false; }, 0);
+  }
+  document.addEventListener('pointerup', koniecSwipe);
+  document.addEventListener('pointercancel', koniecSwipe);
+  // Puszczenie po przesunięciu nie może jeszcze otworzyć rozmowy.
+  document.addEventListener('click', function (e) {
+    if (TLUM && e.target.closest && e.target.closest('#as-body .as-row')) { e.preventDefault(); e.stopPropagation(); TLUM = false; }
+  }, true);
+
+  async function przelaczSeen(id) {
+    var c = LISTA.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    var seen = !!c.unread;          // nieprzeczytana → Seen, przeczytana → z powrotem Unseen
+    c.unread = !seen;
+    listaRozmow();
+    try {
+      await api('/api/admin/support/chats/' + id + '/seen', { method: 'POST', body: JSON.stringify({ seen: seen }) });
+    } catch (e) {
+      c.unread = seen; listaRozmow();
+      if (typeof toast === 'function') toast('Error: ' + e.message, 'err');
+    }
+  }
+  function usun(id, row) {
+    var c = LISTA.filter(function (x) { return x.id === id; })[0];
+    var zdejmij = function () {
+      SKASOWANE[id] = 1;
+      LISTA = LISTA.filter(function (x) { return x.id !== id; });
+    };
+    var pokaz = function () { delete SKASOWANE[id]; if (c && !LISTA.some(function (x) { return x.id === id; })) LISTA.push(c); rysuj(); };
+    // Wiersz odjeżdża i zwija się; serwer kasuje dopiero po oknie Undo (withUndo z admin-panel.js).
+    setTimeout(function () { if (row) { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.classList.add('gone'); } }, 180);
+    setTimeout(function () { zdejmij(); if (OTWARTY && WIDOK === 'list') rysuj(); }, 520);
+    var wykonaj = function () {
+      api('/api/admin/tickets/' + id, { method: 'DELETE', keepalive: true }).catch(function (e) {
+        pokaz();
+        if (typeof toast === 'function') toast('Error: ' + e.message, 'err');
+      });
+    };
+    if (typeof withUndo === 'function') withUndo('Conversation deleted', wykonaj, null, pokaz);
+    else wykonaj();
   }
   function rysujListe() {
     var head = el('as-head');
-    if (!FILTR) FILTR = CZEKA ? 'waiting' : 'all';
-    var czekaPlatni = LISTA.filter(function (c) { return c.waiting && !c.free; });
-    var najdluzej = czekaPlatni[0];
-    var pod = CZEKA ? CZEKA + ' waiting · longest ' + ile(czekaOd(najdluzej)) : 'All caught up';
+    if (!FILTR) FILTR = LISTA.some(function (c) { return c.waiting; }) || CZEKA ? 'waiting' : 'all';
+    // FIFO: the server puts the longest-waiting chat first.
+    var czekaj = LISTA.filter(function (c) { return c.waiting; });
+    var free = czekaj.filter(function (c) { return c.free; }).length;
+    var pod = czekaj.length ? czekaj.length + ' waiting' + (free ? ' (' + free + ' free)' : '')
+      + ' · longest ' + ile(czekaOd(czekaj[0])) : 'All caught up';
     // Pole wyszukiwania tylko raz — przerysowanie z pollingu kasowałoby fokus.
     if (!head.querySelector('#as-q')) {
       head.innerHTML = '<div class="hd-ttl"><b>Inbox</b><span id="as-sub"></span></div>'
@@ -184,7 +303,8 @@
         + PELNY + '</button>' + X_BTN
         + '<label class="hd-search"><input id="as-q" type="search" placeholder="Search name, email or message"'
         + ' autocomplete="off" aria-label="Search conversations">' + LUPA + '</label>'
-        + '<div class="as-filters" id="as-filters" role="tablist"></div>';
+        + '<div class="as-filters" id="as-filters" role="tablist" aria-label="Status"></div>'
+        + '<div class="as-seg" id="as-seg" role="radiogroup" aria-label="Trader type"></div>';
       var q = el('as-q');
       q.value = SZUKAJ;
       q.addEventListener('input', function () { SZUKAJ = q.value; listaRozmow(); });
@@ -195,6 +315,12 @@
       return '<button type="button" role="tab" class="as-f' + (FILTR === f[0] ? ' on' : '') + '" aria-selected="'
         + (FILTR === f[0]) + '" onclick="asFilter(\'' + f[0] + '\')">' + f[1]
         + (f[0] !== 'all' && n ? '<span>' + n + '</span>' : '') + '</button>';
+    }).join('');
+    // Segment counts follow the chosen status, so "Free 2" means 2 free chats in THIS view.
+    el('as-seg').innerHTML = SEGMENTY.map(function (s) {
+      var n = LISTA.filter(function (c) { return pasuje(c, FILTR, s[0]); }).length;
+      return '<button type="button" role="radio" aria-checked="' + (SEGMENT === s[0]) + '" class="' + (SEGMENT === s[0] ? 'on' : '')
+        + '" onclick="asSegment(\'' + s[0] + '\')">' + s[1] + (s[0] !== 'all' ? ' <small>' + n + '</small>' : '') + '</button>';
     }).join('');
     listaRozmow();
     el('as-foot').innerHTML = '';
@@ -214,7 +340,7 @@
         + (q ? 'No conversations match' : FILTR === 'waiting' ? 'All caught up' : 'Nothing here') + '</h3><p>'
         + (q ? 'Try a different name, email or phrase.'
           : FILTR === 'waiting' ? 'No trader is waiting for a reply. Chats the AI assistant hands over land here.'
-            : 'Conversations from the last 7 days show up here.') + '</p></div>';
+            : 'Closed conversations stay here for 14 days.') + '</p></div>';
   }
 
   /* ---------- rozmowa ---------- */
@@ -224,22 +350,42 @@
     if (head.dataset.odcisk !== 'chat' + CHAT.id) {
       head.dataset.odcisk = 'chat' + CHAT.id;
       head.innerHTML = '<button type="button" class="hd-back" aria-label="Inbox" onclick="asList()">' + WSTECZ + '</button>'
-        + '<div class="hd-av person">' + inicjal(CHAT) + '</div>'
+        + avatar(CHAT)
         + '<div class="hd-ttl"><b>' + esc(kto(CHAT)) + '</b><span>'
         + esc([CHAT.trader_email !== kto(CHAT) ? CHAT.trader_email : '', CHAT.ref ? '#' + CHAT.ref : ''].filter(Boolean).join(' · '))
         + '</span></div>' + X_BTN;
     }
     var klucz = String(CHAT.id), watek = CHAT.thread || [], ost = watek[watek.length - 1];
     // Odcisk: bez zmian = bez podmiany DOM (zaznaczony tekst, scroll i fokus zostają).
-    var odcisk = [klucz, watek.length, ost && ost.ts, ost && ost.author, CHAT.status].join('|');
+    var odcisk = [klucz, watek.length, ost && ost.ts, ost && ost.author, CHAT.status,
+      CHAT.trader_typing ? 1 : 0, CHAT.trader_seen_id || 0].join('|');
     if (body.dataset.odcisk === odcisk) return;
     body.dataset.odcisk = odcisk;
-    var naDol = body.dataset.chat !== klucz || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    var nowyCzat = body.dataset.chat !== klucz;
+    var naDol = nowyCzat || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    var ostId = ost && ost.id || 0, bylo = nowyCzat ? null : +(body.dataset.ost || 0);
     body.dataset.chat = klucz;
+    body.dataset.ost = ostId;
     body.innerHTML = (temat(CHAT) ? '<div class="as-topic"><b>' + esc(temat(CHAT)) + '</b>'
       + (CHAT.category ? '<span>' + esc(String(CHAT.category).replace(/_/g, ' ')) + '</span>' : '') + '</div>' : '')
       + chatHtml(CHAT.thread || [], { me: 'admin', them: 'Trader', tz: 'Europe/Warsaw',
-        names: { ai: 'AI assistant', ai_note: 'AI handover note (team only)' } });
+        names: { ai: 'AI assistant', ai_note: 'AI handover note (team only)' },
+        seenId: CHAT.trader_seen_id || 0, newFrom: bylo,
+        typing: CHAT.trader_typing && !zamknieta ? kto(CHAT).split(' ')[0] : false })
+      + '<button type="button" class="hd-jump" id="as-jump" hidden onclick="asJump()" aria-label="Jump to the latest message">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>'
+      + '<b></b></button>';
+    // Scrolled up and something new came in: a "↓ 2" chip instead of yanking the reader down.
+    var nowe = bylo != null ? watek.filter(function (m) { return m.id > bylo && m.author !== 'admin'; }).length : 0;
+    var jump = el('as-jump');
+    if (!naDol && nowe && jump) { jump.hidden = false; jump.querySelector('b').textContent = nowe; }
+    if (!body.dataset.jumpWired) {
+      body.dataset.jumpWired = '1';
+      body.addEventListener('scroll', function () {
+        var j = el('as-jump');
+        if (j && body.scrollHeight - body.scrollTop - body.clientHeight < 80) j.hidden = true;
+      }, { passive: true });
+    }
     // Pole odpowiedzi tylko raz — inaczej odświeżanie kasowałoby wpisywany tekst.
     if (!foot.querySelector('.chat-compose') && !zamknieta) {
       foot.innerHTML = '<div class="hd-acts as-acts">'
@@ -375,7 +521,8 @@
     try {
       var r = await api('/api/admin/support/chats');
       var nowa = OSTATNI !== null && r.last_id > OSTATNI;
-      LISTA = r.chats || [];
+      // Rozmowy w oknie Undo po usunięciu nie wracają z serwera przed czasem.
+      LISTA = (r.chats || []).filter(function (c) { return !SKASOWANE[c.id]; });
       // Plakietka i podgląd: tylko płatni — free siedzą wyłącznie pod filtrem Free.
       CZEKA = typeof r.waiting === 'number' ? r.waiting
         : LISTA.filter(function (c) { return c.waiting && !c.free; }).length;
@@ -393,13 +540,14 @@
       }
       plakietka();
       // Artykuły nie zależą od rozmów — bez przerysowania (czytany tekst i wyszukiwarka zostają).
-      if (OTWARTY && ZAKLADKA === 'inbox') rysuj();
+      // W trakcie przesuwania wiersza nie podmieniamy listy pod palcem.
+      if (OTWARTY && ZAKLADKA === 'inbox' && !(SW && SW.on)) rysuj();
     } catch (e) { /* cicho: następny cykl spróbuje znowu */ }
   }
   function planuj() {
     clearTimeout(TIMER);
     // Otwarta rozmowa co 5 s (odpowiedzi tradera na bieżąco), w tle co 15 s.
-    var ms = OTWARTY && ZAKLADKA === 'inbox' && WIDOK === 'chat' ? 5000 : 15000;
+    var ms = OTWARTY && ZAKLADKA === 'inbox' && WIDOK === 'chat' ? 4000 : 15000;
     TIMER = setTimeout(async function () {
       if (document.visibilityState === 'visible') await odswiez();
       planuj();
@@ -441,7 +589,7 @@
     pokazPanel();
     ZAKLADKA = 'inbox'; WIDOK = 'list'; CHAT = null;
     // Po każdym otwarciu filtr wraca do „Needs reply", jeśli coś czeka.
-    FILTR = CZEKA ? 'waiting' : 'all';
+    FILTR = LISTA.some(function (c) { return c.waiting; }) || CZEKA ? 'waiting' : 'all';
     rysuj();
     await odswiez();
     planuj();
@@ -511,6 +659,21 @@
   window.asPeekClose = schowajPodglad;
   window.asTickets = function () { zamknij(); if (typeof go === 'function') go('tickets'); };
   window.asFilter = function (f) { FILTR = f; rysuj(); };
+  window.asSeen = function (id) { return przelaczSeen(+id); };
+  window.asDelete = function (id) {
+    var row = document.querySelector('#as-body .as-row[data-id="' + (+id) + '"]');
+    if (row) { row.classList.add('leaving', 'sw-l'); przesun(row.querySelector('.hd-item'), -row.offsetWidth); }
+    usun(+id, row);
+  };
+  window.asSegment = function (s) {
+    SEGMENT = s;
+    try { localStorage.setItem('as_seg', s); } catch (e) { /* prywatne okno */ }
+    rysuj();
+  };
+  window.asJump = function () {
+    var b = el('as-body');
+    if (b) b.scrollTo({ top: b.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
   window.asTab = function (k) {
     ZAKLADKA = k; ART = null;
     if (k === 'inbox') { WIDOK = 'list'; CHAT = null; }

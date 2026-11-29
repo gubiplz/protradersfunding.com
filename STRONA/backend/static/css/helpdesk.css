@@ -371,3 +371,81 @@ body:has(.side.open) :is(.hd-fab,.hd-peek){opacity:0;pointer-events:none}
 .hd-panel .hd-typing{animation:hd-in .26s ease-out both;transform-origin:0 100%}
 @keyframes hd-in{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.hd-panel .chat-row.hd-in,.hd-panel .hd-typing{animation:none}}
+
+/* ===== Launcher: Phosphor duotone na tarczy w kolorze marki (Messenger-like, bez połysku) ===== */
+.hd-fab{background:linear-gradient(145deg,#14a394 0%,#0b7f73 55%,#08645b 100%);border-color:rgba(255,255,255,.18);
+  box-shadow:0 12px 28px -12px rgba(8,127,115,.75),0 2px 6px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-theme=dark] .hd-fab{background:linear-gradient(145deg,#2fc2b1 0%,#159e91 55%,#0d7a6f 100%);border-color:rgba(255,255,255,.2)}
+.hd-fab.on{border-color:rgba(255,255,255,.32)}
+@media (hover:hover){.hd-fab:hover{border-color:rgba(255,255,255,.4);box-shadow:0 16px 34px -12px rgba(8,127,115,.9),0 2px 6px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.26)}}
+.hd-fab-chat svg{width:30px;height:30px}
+.hd-fab.ping::after{border-color:#36b9a9}
+
+/* ===== Wspólne dymki (chat-kit): ticki, „pisze…", wejście nowych ===== */
+.bub-sp.w{width:58px}
+.bub-ok{display:inline-flex;vertical-align:-1px;margin-left:3px}
+.bub-ok svg{width:15px;height:11px}
+.bub-ok.seen{color:#9ff5e7;opacity:1}
+.chat-row.pop{animation:hd-in .34s cubic-bezier(.2,.9,.25,1.05) both}
+.chat-row.me.pop{transform-origin:100% 100%}
+.chat-row.them.pop{transform-origin:0 100%}
+.chat-typing{animation:hd-in .26s ease-out both;transform-origin:0 100%}
+.chat-typing .bub{display:inline-flex;gap:4px;align-items:center;padding:11px 14px}
+.chat-typing .bub i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.35;animation:chat-dot 1.2s infinite ease-in-out}
+.chat-typing .bub i:nth-child(2){animation-delay:.15s}
+.chat-typing .bub i:nth-child(3){animation-delay:.3s}
+@keyframes chat-dot{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:.9}}
+/* „↓ 2" — nowe wiadomości, gdy czytający jest wyżej w rozmowie */
+.hd-jump{position:sticky;bottom:8px;margin:-40px 2px 0 auto;z-index:2;display:flex;align-items:center;gap:4px;
+  height:36px;min-width:36px;padding:0 10px;border-radius:18px;border:1px solid var(--line2);background:var(--panel);
+  color:var(--txt);box-shadow:0 6px 18px -8px rgba(0,0,0,.35);cursor:pointer;animation:hd-in .25s ease-out both}
+.hd-jump[hidden]{display:none}
+.hd-jump svg{width:18px;height:18px}
+.hd-jump b{font-size:12px;font-weight:800;color:var(--acc)}
+.hd-jump b:empty{display:none}
+
+/* ===== Skrzynka admina: segment Paid/Free, kropka nieprzeczytanych, „typing" na liście ===== */
+.as-seg{flex-basis:100%;display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--bg3);width:max-content;max-width:100%}
+.as-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.as-seg button small{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums}
+.as-seg button.on{background:var(--panel);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.as-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--acc)}
+.as-typing{color:var(--acc)!important;font-style:italic;font-weight:600!important}
+.as-typing i{display:inline-block;width:4px;height:4px;margin-left:2px;border-radius:50%;background:currentColor;vertical-align:middle;animation:chat-dot 1.2s infinite}
+.as-typing i:nth-of-type(2){animation-delay:.15s}.as-typing i:nth-of-type(3){animation-delay:.3s}
+
+/* ===== Swipe na rozmowie — jak w dzwonku: w prawo Seen/Unseen, w lewo Delete ===== */
+.as-row{position:relative;overflow:hidden;border-radius:14px}
+.as-row.gone{height:0!important;opacity:0;transition:height .32s cubic-bezier(.22,1,.36,1),opacity .2s}
+.as-row>.hd-item{z-index:1;background:var(--panel);touch-action:pan-y;user-select:none;-webkit-user-select:none;
+  transition:transform .55s cubic-bezier(.22,1.2,.36,1),background .15s}
+.as-row>.hd-item.drag{transition:background .2s}
+.as-row.leaving>.hd-item{transition:transform .2s cubic-bezier(.4,0,1,1)}
+.as-row+.as-row>.hd-item::before{content:"";position:absolute;top:0;left:69px;right:12px;height:1px;background:var(--line)}
+.as-ra{position:absolute;inset:0;display:flex;color:#fff;font-size:13px;font-weight:650}
+.as-ra>span{flex:1;display:flex;align-items:center;gap:8px;padding:0 20px}
+.as-ra svg{width:20px;height:20px;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+.as-ra-l{background:var(--acc);justify-content:flex-start}
+.as-ra-r{background:var(--red);justify-content:flex-end;transition:padding-right .14s}
+.as-ra-l>span{display:inline-flex;align-items:center;gap:8px}
+.as-row:not(.unread) .if-unread,.as-row.unread .if-read{display:none!important}
+.as-ra-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor}
+.as-row.sw-l .as-ra-l,.as-row.sw-r .as-ra-r{display:none}
+.as-row:not(.sw-l):not(.sw-r) .as-ra{visibility:hidden}
+.as-row.arm-del .as-ra-r svg,.as-row.arm-read .as-ra-l svg{transform:scale(1.25)}
+.as-row.arm-del .as-ra-r{padding-right:max(20px,calc(var(--sw,0px) - 100px))}
+/* desktop: te same akcje po najechaniu */
+.as-hover{display:none}
+@media (hover:hover) and (pointer:fine){
+  .as-hover{position:absolute;z-index:2;right:10px;top:50%;transform:translateY(-50%);display:flex;gap:4px;opacity:0;transition:opacity .15s}
+  .as-row:hover .as-hover,.as-hover:focus-within{opacity:1}
+  .as-ha{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--line2);background:var(--panel);color:var(--muted);cursor:pointer}
+  .as-ha svg{width:15px;height:15px}
+  .as-ha .as-ra-dot{width:8px;height:8px;background:var(--acc)}
+  .as-ha:hover{color:var(--txt);border-color:var(--muted)}
+  .as-ha.del:hover{color:var(--red);border-color:var(--red)}
+}
+@media (prefers-reduced-motion:reduce){
+  .chat-row.pop,.chat-typing,.hd-jump{animation:none}
+  .chat-typing .bub i,.as-typing i{animation:none;opacity:.6}
+}

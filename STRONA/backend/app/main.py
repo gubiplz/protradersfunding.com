@@ -3511,7 +3511,7 @@ def _ticket_dict(session, t: SupportTicket, with_thread: bool = False, msgs=None
          "last_ts": msgs[-1].ts.isoformat() if msgs else t.created_at.isoformat(),
          "messages": len(msgs)}
     if with_thread:
-        d["thread"] = [{"author": m.author, "body": m.body, "ts": m.ts.isoformat()} for m in msgs]
+        d["thread"] = [{"id": m.id, "author": m.author, "body": m.body, "ts": m.ts.isoformat()} for m in msgs]
     return d
 
 
@@ -3625,10 +3625,22 @@ def _klucz_pisze(ticket_id: int) -> str:
     return f"chat_typing:{ticket_id}"
 
 
-def _czat_pisanie(session, ids) -> dict[int, int]:
+def _klucz_pisze_tr(ticket_id: int) -> str:
+    """„Trader is typing…" w panelu admina — lustro sygnału konsultanta."""
+    return f"chat_typing_tr:{ticket_id}"
+
+
+def _ost_wiadomosc_id(session, ticket_id: int) -> int:
+    """Id ostatniej widocznej wiadomości w rozmowie (bez notatek dla zespołu)."""
+    return session.query(func.max(TicketMessage.id)).filter(
+        TicketMessage.ticket_id == ticket_id, TicketMessage.author != "ai_note").scalar() or 0
+
+
+def _czat_pisanie(session, ids, klucz=None) -> dict[int, int]:
     """Ostatni sygnał „konsultant pisze" per rozmowa (unix s). Istnienie wpisu
-    znaczy też, że konsultant przejął rozmowę — zaczął w niej pisać w panelu."""
-    klucze = {_klucz_pisze(i): i for i in ids}
+    znaczy też, że konsultant przejął rozmowę — zaczął w niej pisać w panelu.
+    `klucz=_klucz_pisze_tr` czyta ten sam sygnał od strony tradera."""
+    klucze = {(klucz or _klucz_pisze)(i): i for i in ids}
     if not klucze:
         return {}
     return {klucze[w.key]: int(w.value) for w in
@@ -3664,6 +3676,8 @@ def _czat_dict(session, t: SupportTicket) -> dict:
     d["taken_over"] = pisze is not None or any(m["author"] == "admin" for m in d["thread"])
     d["agent_typing"] = pisze is not None and time.time() - pisze < PISZE_S and t.status != "closed"
     d["offer_human"] = _czat_proponuj_czlowieka(t, d["thread"])
+    # „Seen" pod ostatnią wiadomością tradera: zespół otworzył wątek po niej.
+    d["team_seen_id"] = t.admin_seen_id or 0
     return {"chat": d, **_czat_meta(session)}
 
 
@@ -4344,7 +4358,34 @@ def chat_list(trader: Trader = Depends(auth.current_trader)):
 def chat_view(chat_id: int, trader: Trader = Depends(auth.current_trader)):
     session = SessionLocal()
     try:
-        return _czat_dict(session, _czat_tradera(session, trader.id, chat_id))
+        t = _czat_tradera(session, trader.id, chat_id)
+        # Rozmowa otwarta w dymku = trader przeczytał (admin widzi „Seen").
+        ost = _ost_wiadomosc_id(session, t.id)
+        if ost and (t.trader_seen_id or 0) < ost:
+            t.trader_seen_id = ost
+            session.commit()
+        return _czat_dict(session, t)
+    finally:
+        session.close()
+
+
+@app.post("/api/me/chat/{chat_id}/typing")
+def chat_typing(chat_id: int, trader: Trader = Depends(auth.current_trader)):
+    """Trader pisze w rozmowie u zespołu — panel pokazuje „typing…". Dymek wysyła
+    to najwyżej co 3 s i tylko w trybie zespołu, więc zapis jest tani."""
+    session = SessionLocal()
+    try:
+        t = _czat_tradera(session, trader.id, chat_id)
+        if t.status in ("bot", "closed"):
+            return {"ok": False}
+        klucz, teraz = _klucz_pisze_tr(t.id), str(int(time.time()))
+        wpis = session.get(AppSetting, klucz)
+        if wpis is None:
+            session.add(AppSetting(key=klucz, value=teraz))
+        else:
+            wpis.value = teraz
+        session.commit()
+        return {"ok": True}
     finally:
         session.close()
 
@@ -4391,7 +4432,12 @@ def chat_send(payload: ChatIn, trader: Trader = Depends(auth.current_trader)):
         if t.status != "bot":
             # Rozmowa jest już u zespołu — wiadomość idzie do admina jak odpowiedź
             # w bilecie. Bełkot i powtórki zostają w rozmowie, ale bez powiadomienia.
+            # Ostatnie słowo ma jednak trader („??", „hello?"), więc rozmowa wraca do
+            # Needs reply — wcześniej zostawała w Answered i nikt jej nie widział.
             if smiec or powtorka:
+                if t.status == "answered":
+                    t.status = "open"
+                    session.commit()
                 return _czat_dict(session, t)
             t.status = "open"
             session.commit()
@@ -4520,11 +4566,17 @@ def admin_support_chats():
     session = SessionLocal()
     try:
         _zespol_widziany(session)   # dymek odpytywany cyklicznie = ktoś siedzi w panelu
-        tydzien = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+        # Closed: z ostatnich 14 dni liczonych od ZAMKNIĘCIA (auto-zamknięta rozmowa ma
+        # zawsze ≥ 7 dni, więc `created_at` chował ją z filtra od razu). Stare wiersze
+        # bez `closed_at` — po dacie założenia, jak dotąd.
+        dwa_tyg = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=14)
         rows = (session.query(SupportTicket)
                 .filter(SupportTicket.status != "bot",
-                        or_(SupportTicket.status != "closed", SupportTicket.created_at >= tydzien))
-                .order_by(SupportTicket.id.desc()).limit(60).all())
+                        or_(SupportTicket.status != "closed",
+                            SupportTicket.closed_at >= dwa_tyg,
+                            and_(SupportTicket.closed_at.is_(None), SupportTicket.created_at >= dwa_tyg)))
+                .order_by(SupportTicket.id.desc()).limit(200).all())
+        pisze_tr = _czat_pisanie(session, [t.id for t in rows], _klucz_pisze_tr)
         wiadomosci = _wiadomosci_biletow(session, [t.id for t in rows])
         traderzy = {tr.id: tr for tr in session.query(Trader)
                     .filter(Trader.id.in_({t.trader_id for t in rows})).all()} if rows else {}
@@ -4544,9 +4596,24 @@ def admin_support_chats():
             if od_tradera:
                 last_id = max(last_id, od_tradera[-1].id)
             tr = traderzy.get(t.trader_id)
+            # Od kiedy czeka: pierwsza wiadomość tradera po ostatniej odpowiedzi zespołu.
+            czeka_od = None
+            for m in reversed(msgs):
+                if m.author == "admin":
+                    break
+                if m.author == "trader":
+                    czeka_od = m.ts
+            ost_tr_id = od_tradera[-1].id if od_tradera else 0
+            pisze = pisze_tr.get(t.id)
             out.append({
                 "id": t.id, "ref": t.ref, "subject": t.subject, "status": t.status,
                 "waiting": t.status == "open",
+                # Stare rozmowy (sprzed kolumny) bez znacznika: nieprzeczytana = czeka na odpowiedź.
+                "unread": (ost_tr_id > t.admin_seen_id) if t.admin_seen_id is not None else t.status == "open",
+                "last_author": ost.author if ost else None,
+                "wait_since": czeka_od.isoformat() if (czeka_od and t.status == "open") else None,
+                "trader_typing": bool(pisze and time.time() - pisze < PISZE_S and t.status != "closed"),
+                "trader_seen_id": t.trader_seen_id or 0,
                 "trader_email": tr.email if tr else None,
                 "trader_name": (tr.full_name or "") if tr else "",
                 "free": t.trader_id in darmowi,
@@ -4559,12 +4626,12 @@ def admin_support_chats():
                 if od_tradera else None,
                 "last_ts": (ost.ts if ost else t.created_at).isoformat(),
             })
-        # Czekające na górze, od NAJNOWSZEJ wiadomości tradera (jak skrzynka:
-        # świeże na wierzchu, czas oczekiwania pokazuje pigułka); potem reszta od najnowszej.
-        # Plakietka `waiting` liczy TYLKO płatnych — rozmowy free są w filtrze Free
-        # w dymku i nie mają mieszać kolejki Needs reply / pingów fab.
+        # Czekające na górze w kolejności FIFO: najdłużej czekający pierwszy (jak kolejka
+        # w helpdesku), potem reszta od najnowszej. Free i płatni są w tej samej kolejce —
+        # panel dzieli je segmentem Paid/Free; plakietka na dymku liczy płatnych,
+        # a `waiting_free` idzie obok jako szara liczba.
         czeka = sorted([c for c in out if c["waiting"]],
-                       key=lambda c: (c["trader_last"] or {}).get("ts") or c["last_ts"], reverse=True)
+                       key=lambda c: c["wait_since"] or (c["trader_last"] or {}).get("ts") or c["last_ts"])
         reszta = sorted([c for c in out if not c["waiting"]], key=lambda c: c["last_ts"], reverse=True)
         czeka_platni = [c for c in czeka if not c["free"]]
         last_platny = 0
@@ -4573,7 +4640,7 @@ def admin_support_chats():
                 continue
             last_platny = max(last_platny, int(c["trader_last"]["id"]))
         return {"chats": czeka + reszta, "waiting": len(czeka_platni),
-                "last_id": last_platny}
+                "waiting_free": len(czeka) - len(czeka_platni), "last_id": last_platny}
     finally:
         session.close()
 
@@ -4602,6 +4669,7 @@ def _ticket_autoclose(session=None, teraz: datetime | None = None) -> dict:
             if (ostatnia.replace(tzinfo=None) if ostatnia.tzinfo else ostatnia) > granica:
                 continue
             t.status = "closed"
+            t.closed_at = teraz
             session.add(TicketMessage(ticket_id=t.id, author="ai_note",
                                       body=f"Closed automatically after {TICKET_AUTOCLOSE_DAYS} days "
                                            "without a message from either side."))
@@ -4622,8 +4690,16 @@ def admin_ticket_view(ticket_id: int):
         if not t:
             raise HTTPException(404, "Ticket not found")
         tr = session.get(Trader, t.trader_id)
+        # Otwarcie wątku w panelu = zespół przeczytał (trader widzi „Seen").
+        ost = _ost_wiadomosc_id(session, t.id)
+        if ost and (t.admin_seen_id or 0) < ost:
+            t.admin_seen_id = ost
+            session.commit()
         d = _ticket_dict(session, t, with_thread=True)
         d["trader_email"] = tr.email if tr else None
+        d["trader_seen_id"] = t.trader_seen_id or 0
+        pisze = _czat_pisanie(session, [t.id], _klucz_pisze_tr).get(t.id)
+        d["trader_typing"] = bool(pisze and time.time() - pisze < PISZE_S and t.status != "closed")
         return d
     finally:
         session.close()
@@ -4641,6 +4717,9 @@ def admin_ticket_reply(ticket_id: int, payload: AdminTicketReplyIn):
         if payload.message.strip():
             session.add(TicketMessage(ticket_id=t.id, author="admin", body=payload.message.strip()[:20000]))
         t.status = "closed" if payload.close else "answered"
+        t.closed_at = datetime.now(timezone.utc).replace(tzinfo=None) if payload.close else None
+        session.flush()
+        t.admin_seen_id = _ost_wiadomosc_id(session, t.id)
         session.commit()
         if payload.message.strip() and tr and _notify_dict(tr)["support"]:
             # Mail + push na telefon (klik otwiera tę rozmowę w dymku). Do dzwonka
@@ -4648,6 +4727,32 @@ def admin_ticket_reply(ticket_id: int, payload: AdminTicketReplyIn):
             notify.send("ticket_reply", tr.email, {"name": tr.full_name or tr.email,
                         "subject": t.subject, "ticket_ref": t.ref, "chat_id": t.id})
         return _ticket_dict(session, t, with_thread=True)
+    finally:
+        session.close()
+
+
+class AdminChatSeenIn(BaseModel):
+    seen: bool = True
+
+
+@app.post("/api/admin/support/chats/{ticket_id}/seen", dependencies=[Depends(auth.require_admin)])
+def admin_chat_seen(ticket_id: int, payload: AdminChatSeenIn):
+    """Swipe w dymku: oznacz rozmowę jako przeczytaną albo z powrotem jako
+    nieprzeczytaną (jak „Mark as unread" w komunikatorach). Nieprzeczytana =
+    zespół „nie widział" ostatniej wiadomości tradera; status rozmowy się nie zmienia."""
+    session = SessionLocal()
+    try:
+        t = session.get(SupportTicket, ticket_id)
+        if not t:
+            raise HTTPException(404, "Ticket not found")
+        if payload.seen:
+            t.admin_seen_id = _ost_wiadomosc_id(session, t.id)
+        else:
+            ost_tr = session.query(func.max(TicketMessage.id)).filter(
+                TicketMessage.ticket_id == t.id, TicketMessage.author == "trader").scalar() or 0
+            t.admin_seen_id = max(ost_tr - 1, 0)
+        session.commit()
+        return {"ok": True, "unread": not payload.seen}
     finally:
         session.close()
 

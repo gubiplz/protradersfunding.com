@@ -967,6 +967,11 @@ class SupportTicket(Base):
     # pustego pola — wtedy panel musiałby pokazać „#null".
     ref: Mapped[str | None] = mapped_column(String(12), index=True,
                                             default=nowy_znak_biletu)
+    # Id ostatniej wiadomości, którą widział zespół / trader (ticki „Seen”,
+    # pogrubienie nieprzeczytanych na liście) i chwila zamknięcia (filtr Closed).
+    admin_seen_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trader_seen_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class TicketMessage(Base):

@@ -16,6 +16,9 @@
  * Enter wysyła na komputerze (Shift+Enter = nowa linia), na telefonie Enter
  * to nowa linia — jak w komunikatorach.
  */
+/* Ikona dymka pomocy (trader i panel admina): Phosphor Icons v2 „chat-circle-dots"
+   duotone, MIT, (c) Phosphor Icons, https://github.com/phosphor-icons/core */
+window.HD_CHAT_ICO = '<svg viewBox="0 0 256 256" fill="currentColor"><path d="M224,128A96,96,0,0,1,79.93,211.11h0L42.54,223.58a8,8,0,0,1-10.12-10.12l12.47-37.39h0A96,96,0,1,1,224,128Z" opacity="0.2"/><path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-4-1.08,7.85,7.85,0,0,0-2.53.42L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Zm12-88a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm-44,0a12,12,0,1,1-12-12A12,12,0,0,1,96,128Zm88,0a12,12,0,1,1-12-12A12,12,0,0,1,184,128Z"/></svg>';
 (function () {
   'use strict';
   var GRUPA_MS = 5 * 60 * 1000;
@@ -45,10 +48,22 @@
     return d.toLocaleDateString('en-US', Object.assign(o, tz));
   }
 
+  var TICK1 = '<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1.5 6.5l3.2 3.2L11 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var TICK2 = '<svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.2 3.2L10.5 2.5M7.5 9.2l.5.5L14.5 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // Trzy skaczące kropki „pisze…" — ten sam dymek u tradera i w panelu.
+  window.chatTyping = function (kto) {
+    return '<div class="chat-row them first last chat-typing" aria-live="polite">'
+      + (kto ? '<div class="chat-who">' + esc(kto) + '</div>' : '')
+      + '<div class="bub" aria-label="' + esc((kto || 'Someone') + ' is typing') + '"><i></i><i></i><i></i></div></div>';
+  };
+
   window.chatHtml = function (thread, o) {
     o = o || {};
     var tz = o.tz ? { timeZone: o.tz } : {};
     var out = [], dzienPoprz = null;
+    // Ostatnia MOJA wiadomość dostaje ✓ (wysłana) albo ✓✓ Seen (druga strona otworzyła rozmowę po niej).
+    var mojaOst = -1;
+    (thread || []).forEach(function (m, i) { if (m.author === o.me) mojaOst = i; });
     (thread || []).forEach(function (m, i) {
       var d = utc(m.ts), k = klucz(d, tz);
       if (k !== dzienPoprz) {
@@ -64,14 +79,20 @@
       var moja = m.author === o.me;
       var godz = d.toLocaleTimeString('en-GB', Object.assign({ hour: '2-digit', minute: '2-digit' }, tz));
       var kto = (o.names && o.names[m.author]) || o.them;
+      // Nowa od poprzedniego rysowania = wjeżdża (o.newFrom: id ostatniej już pokazanej).
+      var nowa = o.newFrom != null && m.id != null && m.id > o.newFrom;
+      var seen = moja && i === mojaOst && o.seenId != null && m.id != null
+        ? (m.id <= o.seenId ? '<span class="bub-ok seen" title="Seen">' + TICK2 + '</span>'
+          : '<span class="bub-ok" title="Sent">' + TICK1 + '</span>') : '';
       out.push('<div class="chat-row ' + (moja ? 'me' : 'them') + (pierwsza ? ' first' : '')
-        + (ostatnia ? ' last' : '') + ' by-' + esc(m.author) + '">'
+        + (ostatnia ? ' last' : '') + (nowa ? ' pop' : '') + ' by-' + esc(m.author) + '">'
         + (!moja && pierwsza && kto ? '<div class="chat-who">' + esc(kto) + '</div>' : '')
         // .bub-sp rezerwuje w ostatniej linii miejsce na godzinę (sztuczka WhatsAppa),
         // żeby tekst nigdy nie wszedł pod nią
-        + '<div class="bub">' + linki(esc(m.body)) + '<span class="bub-sp"></span>'
-        + '<span class="bub-t">' + godz + '</span></div></div>');
+        + '<div class="bub">' + linki(esc(m.body)) + '<span class="bub-sp' + (seen ? ' w' : '') + '"></span>'
+        + '<span class="bub-t">' + godz + seen + '</span></div></div>');
     });
+    if (o.typing) out.push(window.chatTyping(o.typing === true ? '' : o.typing));
     return '<div class="chat">' + out.join('') + '</div>';
   };
 

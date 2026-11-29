@@ -354,6 +354,11 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
     # wiersze uzupelnia `_nadaj_znaki_biletom` ponizej.
     "support_tickets": {
         "ref": "VARCHAR(12)",
+        # Czat jak w komunikatorze: ostatnia wiadomosc widziana przez zespol / tradera
+        # (ticki „Seen”, nieprzeczytane na liscie) i chwila zamkniecia (filtr Closed).
+        "admin_seen_id": "INTEGER",
+        "trader_seen_id": "INTEGER",
+        "closed_at": "TIMESTAMP",
     },
     # Kampania popupu, z której przyszedł zapis (np. "giveaway:2026-11-30") —
     # losowanie i analiza ofert idą z eksportu CSV filtrowanego po kampanii.
