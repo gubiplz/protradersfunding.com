@@ -19,7 +19,7 @@
 @keyframes chalIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .chal-flip{perspective:1100px;margin-bottom:6px;cursor:pointer;border-radius:14px;outline:0}
 .chal-flip:focus-visible{outline:2px solid var(--c);outline-offset:3px}
-.chal-inner{position:relative;height:340px;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(calc(var(--ry,0deg) + var(--flip,0deg)));transition:transform .62s cubic-bezier(.3,.9,.3,1)}
+.chal-inner{position:relative;height:322px;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(calc(var(--ry,0deg) + var(--flip,0deg)));transition:transform .62s cubic-bezier(.3,.9,.3,1)}
 .chal-card.tilt .chal-inner{transition:transform .14s ease-out}
 .chal-card.flip .chal-inner{--flip:180deg}
 .chal-face{position:absolute;inset:0;border-radius:14px;overflow:hidden;padding:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;color:var(--f);background:var(--bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.07),0 14px 30px -18px rgba(0,0,0,.8)}
@@ -65,21 +65,39 @@
 .chal-btn{width:100%;padding:10px 14px;font-size:14px;border-radius:10px;cursor:pointer}
 .chal-btn.btn-ghost{background:transparent}
 .chal-card.star .chal-btn.go{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 82%,#fff),var(--c));color:var(--ct);box-shadow:0 8px 20px -10px var(--c)}
-.pal-starter-0,.pal-pro-0,.pal-elite-0{--a:#c9ced6}
-.pal-starter-1{--a:#5fd0b2}
-.pal-pro-1,.pal-pro-2{--a:#86c5ec}
-.pal-elite-2{--a:#a9bcff}
-.pal-starter-0{--bg:linear-gradient(135deg,#f6f7f8,#d6d8dc);--f:#1b1d22}
-.pal-starter-1{--bg:linear-gradient(135deg,#d3f5ea,#5bc4a9 62%,#1f7d67);--f:#082a22;--c:#5fd0b2;--ct:#06251d}
-.pal-starter-2{--bg:linear-gradient(135deg,#fdf1d0,#dcb76c 64%,#8c6c2c);--f:#271b05}
-.pal-pro-0{--bg:linear-gradient(135deg,#f4f7fa,#ccd8e3);--f:#1a2029}
-.pal-pro-1{--bg:linear-gradient(135deg,#d7eefc,#73b5df 62%,#2a6b95);--f:#07202f;--c:#86c5ec;--ct:#06202f}
-.pal-pro-2{--bg:linear-gradient(135deg,#6d7682,#262b33);--f:#f2f4f8}
-.pal-elite-0,.pal-elite-1,.pal-elite-2{--bg:linear-gradient(160deg,#1e1f23,#0d0e10)}
-.pal-elite-0{--f:#eceef2}
-.pal-elite-1{--f:#f4dfae}
-.pal-elite-2{--f:#d2dcff;--c:#a9bcff;--ct:#0b1230}
-[class*=pal-elite] .chal-front{box-shadow:inset 0 1px 0 var(--f)}
+/* Metal = tier (chal-card.js cls): Starter silver, Pro gold, Elite obsidian.
+   k0..k2 moves the light across the same metal, so sizes in a tier read as one family. */
+.chal-card{--a:#0f8c7f}
+.chal-front{background-size:170% 170%!important;background-position:calc(var(--kp,0) * 1%) 0!important}
+.chal-card.k1{--kp:45}.chal-card.k2{--kp:90}
+.tier-starter{--bg:linear-gradient(135deg,#fbfcfd 0%,#e4e7ec 38%,#c3c8d0 70%,#9aa1ab 100%);--f:#14171c}
+.tier-pro{--bg:linear-gradient(135deg,#fdf3d6 0%,#ecd08f 36%,#cfa553 68%,#8f6a2a 100%);--f:#231803}
+.tier-elite{--bg:linear-gradient(150deg,#34363c 0%,#1a1b1f 45%,#0b0c0e 100%);--f:#f1dca8}
+.chal-card.tier-elite .chal-front{box-shadow:inset 0 1px 0 rgba(241,220,168,.45),inset 0 0 0 1px rgba(241,220,168,.12),0 14px 30px -18px rgba(0,0,0,.8)}
+/* Finish = type. 2-Step: guilloche + teal accent. Instant: brushed diagonal + amber accent. */
+.t-2step{--a:#0b7f73}
+.t-instant{--a:#b4600a}
+.tier-elite.t-2step{--a:#4fd1c0}
+.tier-elite.t-instant{--a:#f5b453}
+.t-instant .chal-lines{-webkit-mask:none;mask:none;opacity:.07;
+  background:repeating-linear-gradient(118deg,currentColor 0 1px,transparent 1px 7px)}
+/* accent edge on top of the face: the type is readable at a glance, even in a row of three */
+.chal-front::after{content:"";position:absolute;left:14px;right:14px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--a);opacity:.9}
+.t-instant .chal-front::after{background:repeating-linear-gradient(118deg,var(--a) 0 6px,transparent 6px 9px)}
+/* tags: type chip + Best value, right under the price instead of floating mid-card */
+.chal-tags{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chal-type{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 6px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.01em;
+  background:color-mix(in srgb,currentColor 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
+.chal-type .ci{width:14px;height:14px;color:var(--a)}
+.chal-tags i{font-style:normal;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:linear-gradient(180deg,#fbbf4e,#f2860f);color:#2a1700}
+/* spec row with icons */
+.chal-specs .ci{width:13px;height:13px;color:var(--a);margin-bottom:2px}
+.chal-specs li{min-width:0}
+.chal-specs b{white-space:nowrap}
+/* light theme (default): softer drop, hairline so the silver face does not melt into the page */
+.chal-face{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 0 0 1px rgba(15,23,42,.08),0 12px 26px -18px rgba(15,23,42,.45)}
+html[data-theme=dark] .chal-face{box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.07),0 14px 30px -18px rgba(0,0,0,.8)}
+.chal-back{box-shadow:inset 0 0 0 1px var(--line)!important}
 .chal-extras{display:flex;flex-wrap:wrap;max-width:920px;margin:10px auto 0;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
 .chal-opt{flex:1 1 148px;min-width:148px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;color:var(--txt);box-sizing:border-box;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .chal-opt[hidden]{display:none}
@@ -104,7 +122,10 @@
 .chal-fine{max-width:640px;margin:18px auto 0;text-align:center;font-size:11.5px;line-height:1.6;color:var(--dim)}
 .chal-fine a{text-decoration:underline;text-underline-offset:2px}
 @media (max-width:900px){
-  .chal-grid{grid-template-columns:minmax(0,340px);justify-content:center}
+  /* phones: one swipeable row with the next card peeking, instead of three cards stacked a screen tall */
+  .chal-grid{display:flex;max-width:none;gap:12px;margin:0 -16px;padding:4px 16px 14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;overscroll-behavior-x:contain;scrollbar-width:none}
+  .chal-grid::-webkit-scrollbar{display:none}
+  .chal-grid>.chal-card{flex:0 0 min(84%,330px);scroll-snap-align:center}
   .chal-extras{flex-direction:column;flex-wrap:nowrap;max-width:340px}
   .chal-opt{flex:none;min-width:0;border-right:0}
 }

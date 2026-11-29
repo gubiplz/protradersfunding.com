@@ -358,7 +358,7 @@ html[data-theme=dark] .tile-ic.coral{background:rgba(240,128,106,.15);color:#f39
 #view .chal-msg.bad{background:color-mix(in srgb,var(--red) 9%,transparent);color:var(--red)}
 #view .chal-msg[hidden]{display:none}
 @media (max-width:900px){
-  #view .chal-grid{grid-template-columns:minmax(0,340px);justify-content:center}
+  #view .chal-grid{display:flex;max-width:none}
 }
 /* Karta ma WIDOCZNA krawedz. Wczesniej w ciemnym motywie obramowanie mialo
    `--line`, czyli 7% bieli, cien byl czernia na prawie czarnym tle, a tlo
