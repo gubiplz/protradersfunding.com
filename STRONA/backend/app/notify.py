@@ -567,8 +567,8 @@ _WHY_REMINDER = "Reminder and offer emails about your {site} account."
 def _button_html(label: str, url: str) -> str:
     return f"""
    <tr><td align="center" style="padding:32px 44px 4px">
-     <a href="{url}" style="display:inline-block;background:{_INK};color:#ffffff;text-decoration:none;
-       font:600 15px/1 {_FONT};padding:16px 36px;border-radius:999px">{label}</a>
+     <a href="{url}" style="display:inline-block;background:#087F73;background:linear-gradient(135deg,#0a8a7d,#07695f);color:#ffffff;text-decoration:none;
+       font:600 15px/1 {_FONT};padding:16px 36px;border-radius:999px;box-shadow:0 8px 20px -8px rgba(8,127,115,.55)">{label} &rarr;</a>
    </td></tr>"""
 
 
@@ -612,6 +612,26 @@ def _tekst_html(tekst: str) -> list[str]:
     return parts
 
 
+def _next_html(steps: list[tuple[str, str]]) -> str:
+    """Sekcja „What's next” — ponumerowane kroki w złotych kółkach. Same fakty z silnika
+    (bez obietnic czasu: patrz zasada PTF „no time promises”)."""
+    rows = "".join(
+        f'''<tr><td width="34" style="padding:0 12px 14px 0;vertical-align:top">
+          <div style="width:28px;height:28px;border-radius:14px;background:#e6cb94;background:linear-gradient(135deg,#f3dfae,#c6a15b);
+            color:#3a2a0c;font:700 13px/28px {_FONT};text-align:center">{i}</div></td>
+        <td style="padding:2px 0 14px;vertical-align:top">
+          <div style="font:600 14px/1.35 {_FONT};color:{_INK}">{t}</div>
+          <div style="font:400 13px/1.55 {_FONT};color:{_MUTE};margin-top:2px">{d}</div></td></tr>'''
+        for i, (t, d) in enumerate(steps, 1))
+    return f'''
+   <tr><td style="padding:34px 44px 0">
+     <div style="border-top:1px solid {_HAIR};padding-top:26px">
+       <div style="font:600 11px/1 {_FONT};letter-spacing:.14em;text-transform:uppercase;color:{_GOLD};margin:0 0 16px">What's next</div>
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>
+     </div>
+   </td></tr>'''
+
+
 def _note_html(text: str) -> str:
     return f"""
    <tr><td align="center" style="padding:22px 44px 0">
@@ -641,19 +661,43 @@ def _footer_links_html(prefs_url: str | None) -> str:
 
 
 def _shell(parts: list[str], prefs_url: str | None = None, logo_row: bool = True) -> str:
+    """Wspólna oprawa maili PTF. Pas z renderem z Figmy (static/img/email/header.jpg, te same
+    schody co na stronie) + wiersz z logo, na dole pasek „dlaczego PTF”. Kampanie
+    (logo_row=False) mają własny hero i dostają tylko dolny pasek."""
     brand = settings.site_name
-    logo = f"{settings.app_base_url}/static/img/logo.png"
-    naglowek = (f'''<tr><td align="center" style="padding:46px 44px 28px">
-     <img src="{logo}" width="46" height="46" alt="{brand}" style="display:block">
+    base = settings.app_base_url
+    logo = f"{base}/static/img/logo.png"
+    naglowek = (f'''<tr><td style="padding:0;line-height:0;background:#0B1220">
+     <img src="{base}/static/img/email/header.jpg" width="560" alt="{brand}" style="display:block;width:100%;height:auto;border:0">
+   </td></tr>
+   <tr><td style="padding:22px 44px 0">
+     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+       <td style="padding:0 10px 0 0;vertical-align:middle"><img src="{logo}" width="30" height="30" alt="" style="display:block"></td>
+       <td style="vertical-align:middle;font:600 14px/1 {_FONT};color:{_INK};letter-spacing:-.01em">{brand}</td>
+     </tr></table>
+     <div style="height:2px;margin:18px 0 6px;border-radius:2px;background:#c6a15b;background:linear-gradient(90deg,#e6cb94,#c6a15b 40%,rgba(198,161,91,0))"></div>
    </td></tr>''' if logo_row else "")
-    return f"""<!doctype html><html><body style="margin:0;padding:0;background:#f5f5f7">
+    zalety = "".join(
+        f'''<td width="33%" style="padding:0 6px;vertical-align:top;text-align:center">
+          <div style="font:600 12.5px/1.3 {_FONT};color:{_INK}">{t}</div>
+          <div style="font:400 11.5px/1.45 {_FONT};color:{_FAINT};margin-top:3px">{d}</div></td>'''
+        for t, d in (("Built-in terminal", "Trade in your browser"),
+                     ("Static drawdown", "Clear, published rules"),
+                     ("Verifiable", "Every certificate has an ID")))
+    pasek = f'''<tr><td style="padding:8px 30px 0">
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+       style="border-top:1px solid #eee7da;padding-top:22px;margin-top:6px"><tr>{zalety}</tr></table>
+   </td></tr>'''
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head><body style="margin:0;padding:0;background:#f5f5f7">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f7;padding:44px 14px">
  <tr><td align="center">
   <table role="presentation" width="560" cellpadding="0" cellspacing="0"
     style="max-width:560px;width:100%;background:#ffffff;border-radius:22px;overflow:hidden">
    {naglowek}
    {''.join(parts)}
-   <tr><td style="padding:0 0 46px"></td></tr>
+   {pasek}
+   <tr><td style="padding:0 0 34px"></td></tr>
   </table>
   <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
    <tr><td align="center" style="padding:26px 30px 0">
@@ -756,6 +800,33 @@ def _jako_kampania(event: str, ctx: dict) -> dict | None:
                 "ends_ts": _ts(ctx.get("ends_at")) if flash else None,
                 "fine_print": "We send occasional emails about new challenge tiers, promotions and platform updates."}
     return None
+
+
+_NEXT_STEPS: dict[str, list[tuple[str, str]]] = {
+    "welcome": [("Pick a challenge", "2-Step Evaluation or Instant Funding, from $25K to $2M."),
+                ("Get your login", "Your account details arrive by email after checkout."),
+                ("Trade in the Built-in Terminal", "Right in your browser, nothing to install.")],
+    "credentials": [("Log in to the Built-in Terminal", "Use the login and password above."),
+                    ("Trade toward the target", "Respect the daily and maximum loss limits."),
+                    ("Track it live", "Objectives and progress update in your dashboard.")],
+    "challenge_granted": [("Log in to the Built-in Terminal", "Use the login and password above."),
+                          ("Trade toward the target", "Respect the daily and maximum loss limits."),
+                          ("Track it live", "Objectives and progress update in your dashboard.")],
+    "phase_passed": [("Your next phase is live", "Same account, new objective, counters start fresh."),
+                     ("Keep the minimum trading days", "Each phase has its own minimum."),
+                     ("Then you are funded", "And you trade for performance rewards.")],
+    "account_funded": [("Complete KYC", "One-time verification in your dashboard."),
+                       ("Trade the minimum days", "Your plan's minimum before the first payout."),
+                       ("Request your payout", "Your share of the simulated profit, by the plan's split.")],
+    "payout_requested": [("We review the request", "Account, trading history and verification."),
+                         ("You get an email", "Once it is approved, add or confirm your wallet."),
+                         ("The transfer starts", "And a payout certificate is issued.")],
+    "payout_approved": [("Keep trading", "The account stays funded."),
+                        ("Next request", "Bi-weekly, or any time with the On-demand add-on."),
+                        ("Share your certificate", "Every payout gets a verifiable certificate.")],
+    "breached": [("Review what happened", "The details are in your dashboard."),
+                 ("Start fresh", "Pick a new challenge whenever you are ready.")],
+}
 
 
 def _render_html(event: str, ctx: dict, subject: str) -> str | None:
@@ -1198,6 +1269,9 @@ def _render_html(event: str, ctx: dict, subject: str) -> str | None:
         parts.append(_unsub_html(ctx.get("unsubscribe_url")))
     else:
         return None
+    nastepne = _NEXT_STEPS.get("payout_requested" if event == "payout_requested" else event)
+    if nastepne:
+        parts.append(_next_html(nastepne))
     return _shell(parts, ctx.get("preferences_url"))
 
 

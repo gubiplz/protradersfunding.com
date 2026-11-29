@@ -213,11 +213,14 @@
 .cert-disc a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 /* On narrow screens the square gets too tight and content overflowed the card. */
+/* :not(.cs-mini *) — miniatury w pasku „Recent payout certificates” są renderowane w 620px i
+   skalowane, więc reguły z wąskiego ekranu (liczone od viewportu) je deformowały: tracily kwadrat
+   i nierówno obcinały QR. Dotyczą tylko pełnego certyfikatu. */
 @media (max-width:520px){
-  .cert-inner{aspect-ratio:auto;padding-top:22px;padding-bottom:22px}
-  .cert-foot{grid-template-columns:1fr;justify-items:center;gap:16px;
+  .cert-inner:not(.cs-mini *){aspect-ratio:auto;padding-top:22px;padding-bottom:22px}
+  .cert-foot:not(.cs-mini *){grid-template-columns:1fr;justify-items:center;gap:16px;
     padding-left:16px;padding-right:16px}   /* the 64px/side floor ate 42-55% of the card */
-  .cert-meta{gap:22px}
+  .cert-meta:not(.cs-mini *){gap:22px}
   .cert-actions{flex-wrap:wrap;justify-content:center}
   .cert-actions a{padding:10px 6px}
 }

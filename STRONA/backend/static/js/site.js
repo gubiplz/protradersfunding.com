@@ -1147,13 +1147,14 @@
       fill($('#certsStripRow'), rows);
       /* transform:scale() keeps the 620px layout box — each wrapper gets the
          SCALED height of its card. */
-      requestAnimationFrame(() => {
-        $$('.cs-mini').forEach(m => {
-          const c = m.firstElementChild;
-          if (c) m.style.height = Math.round(c.offsetHeight * CS_SCALE) + 'px';
-        });
-        stripMotion(box);       // rows are final and measurable — start moving
+      /* re-measured after fonts load and on resize: a one-off measure clipped the QR on phones */
+      const fit = () => $$('.cs-mini').forEach(m => {
+        const c = m.firstElementChild;
+        if (c) m.style.height = Math.round(c.offsetHeight * ((m.offsetWidth / 620) || CS_SCALE)) + 'px';
       });
+      requestAnimationFrame(() => { fit(); stripMotion(box); });
+      if (document.fonts) document.fonts.ready.then(fit);
+      addEventListener('resize', fit, { passive: true });
     } catch (e) { /* optional social proof — the section simply stays hidden */ }
   }
 

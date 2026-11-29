@@ -15,11 +15,13 @@
   --hx-track:rgba(11,18,32,.08); --hx-stop:rgba(11,18,32,.16); --hx-stop-on:rgba(8,127,115,.45);
   --hx-seg:rgba(11,18,32,.045); --hx-thumb:#fff; --hx-thumb-bd:rgba(8,127,115,.35);
   --hx-thumb-sh:0 1px 2px rgba(11,18,32,.06),0 8px 20px -10px rgba(8,127,115,.45);
-  --hx-veil:linear-gradient(90deg,var(--bg) 0%,rgba(244,246,248,.86) 26%,rgba(244,246,248,0) 44%),linear-gradient(0deg,var(--bg),rgba(244,246,248,0) 20%);
+  --hx-veil:linear-gradient(90deg,rgba(244,246,248,.7) 0%,rgba(244,246,248,.55) 26%,rgba(244,246,248,0) 44%);
   --hx-aurora:radial-gradient(42% 36% at 16% 14%,rgba(21,158,145,.14),transparent 70%),radial-gradient(34% 30% at 86% 88%,rgba(198,161,91,.16),transparent 70%),radial-gradient(30% 30% at 60% 40%,rgba(54,185,169,.07),transparent 70%);
   --hx-grid:rgba(11,18,32,.05);
   --hx-dim:rgba(11,18,32,.42);
-  position:relative;isolation:isolate;overflow:clip;background:var(--bg);
+  /* bez własnego tła: romby, kropki i poświata PTF płyną przez hero tak jak przez resztę strony;
+     render nie jest obcinany w pionie (wygasa maską), więc nie ma twardej krawędzi pod hero */
+  position:relative;isolation:isolate;overflow-x:clip;overflow-y:visible;
   padding:calc(118px + var(--promo-h)) 0 64px;min-height:min(100svh,980px);display:flex;align-items:center;
 }
 html[data-theme=dark] .hx{
@@ -31,7 +33,7 @@ html[data-theme=dark] .hx{
   --hx-track:rgba(255,255,255,.07); --hx-stop:rgba(255,255,255,.12); --hx-stop-on:rgba(255,255,255,.4);
   --hx-seg:rgba(0,0,0,.28); --hx-thumb:linear-gradient(135deg,rgba(54,185,169,.28),rgba(21,158,145,.14)); --hx-thumb-bd:rgba(54,185,169,.45);
   --hx-thumb-sh:0 8px 24px -10px rgba(54,185,169,.6);
-  --hx-veil:linear-gradient(90deg,var(--bg) 0%,rgba(11,18,32,.82) 24%,rgba(11,18,32,0) 40%),linear-gradient(0deg,var(--bg),rgba(11,18,32,0) 22%);
+  --hx-veil:linear-gradient(90deg,rgba(11,18,32,.6) 0%,rgba(11,18,32,.45) 24%,rgba(11,18,32,0) 40%);
   --hx-aurora:radial-gradient(40% 35% at 18% 18%,rgba(21,158,145,.22),transparent 70%),radial-gradient(35% 30% at 85% 85%,rgba(198,161,91,.16),transparent 70%),radial-gradient(30% 30% at 60% 40%,rgba(54,185,169,.08),transparent 70%);
   --hx-grid:rgba(160,195,210,.07);
   --hx-dim:rgba(248,250,252,.5);
@@ -48,8 +50,8 @@ html[data-theme=dark] .hx{
 .hx-art-in{position:absolute;inset:0;animation:hxFloat 9s ease-in-out infinite}
 @keyframes hxFloat{50%{transform:translateY(-14px) rotate(-.6deg) scale(1.01)}}
 .hx-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-  -webkit-mask-image:linear-gradient(90deg,transparent 18%,#000 36%),linear-gradient(180deg,transparent 0,#000 12%,#000 84%,transparent);-webkit-mask-composite:source-in;
-  mask-image:linear-gradient(90deg,transparent 18%,#000 36%),linear-gradient(180deg,transparent 0,#000 12%,#000 84%,transparent);mask-composite:intersect;
+  -webkit-mask-image:linear-gradient(90deg,transparent 18%,#000 36%),radial-gradient(62% 66% at 62% 46%,#000 50%,transparent 82%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 18%,#000 36%),radial-gradient(62% 66% at 62% 46%,#000 50%,transparent 82%);mask-composite:intersect;
   animation:hxArtIn 1.6s var(--hx-ease) .05s backwards}
 .hx-art .hx-art-l{filter:drop-shadow(0 30px 40px rgba(8,80,80,.16))}
 @keyframes hxArtIn{from{opacity:0;transform:scale(1.05);filter:blur(8px)}}
@@ -59,7 +61,8 @@ html[data-theme=dark] .hx-art-d{display:block}
    znika w tle strony, a poświata zostaje gładka (wycinanie alfy dawało schodkowe plamy) */
 html[data-theme=dark] .hx-art,html[data-theme=dark] .hx-art-m{mix-blend-mode:screen}
 html[data-theme=dark] .hx-art-l{display:none}
-.hx-dust{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
+.hx-dust{position:fixed;inset:0;width:100vw;height:100vh;z-index:-2;pointer-events:none}
+.hx-gridlines{display:none}   /* siatkę linii zastępują kropki z tła strony */
 .hx-veil{position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--hx-veil)}
 .hx-art-m{display:none}
 
@@ -241,7 +244,92 @@ html[data-theme=dark] .hx-sg.gold .hx-node{background:#0d1525}
   .hx-sg b{font-size:11.5px;white-space:normal;line-height:1.3}
   .hx-sg b,.hx-pay b{min-height:2.7em}
   .hx-head h2{font-size:17px;white-space:nowrap}.hx-head .hx-code-tog{font-size:11.5px}.hx-sg small{font-size:9.5px}.hx-sg em{font-size:10px;white-space:normal}
+  /* iPhone: $1,000,000 + „7-figure account” w jednym rzędzie wypychało kartę poza ekran,
+     a animowana szerokość liczby szarpała stroną przy przeciąganiu suwaka. Plakietka nad
+     liczbą, zawsze w układzie (krycie zamiast display), liczba skaluje się z ekranem. */
+  .hx-card>*{min-width:0}
+  .hx-size{flex-direction:column;align-items:flex-start;gap:6px}
+  .hx-size>div{order:2;width:100%}
+  .hx-badge{order:1;margin:0}
+  .hx-big{font-size:clamp(34px,10.5vw,44px);white-space:nowrap;height:1.12em}
+  .hx-head{flex-wrap:wrap;row-gap:4px}
+  .hx-path-h{flex-wrap:wrap;row-gap:4px}
+  .hx-labels{touch-action:none}
 }
+@media (max-width:400px){.hx-sg b{font-size:10.5px}}
 @media (prefers-reduced-motion:reduce){
   .hx *,.hx *::before,.hx *::after{animation:none!important;transition-duration:.01ms!important}
 }
+
+/* ---- błysk biegnący po wstędze renderu (jak w pierwszym demie) ---- */
+.hx-art-in::after{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(120deg,transparent 42%,rgba(255,236,190,.42) 50%,transparent 58%) no-repeat;background-size:260% 260%;
+  -webkit-mask:url(/static/img/hero/stairs-light.webp) center/contain no-repeat;mask:url(/static/img/hero/stairs-light.webp) center/contain no-repeat;
+  animation:hxSweep 6.5s var(--hx-ease) infinite}
+html[data-theme=dark] .hx-art-in::after{-webkit-mask-image:url(/static/img/hero/stairs-dark.webp);mask-image:url(/static/img/hero/stairs-dark.webp);mask-mode:luminance}
+@keyframes hxSweep{0%{background-position:120% 120%}70%,100%{background-position:-30% -30%}}
+
+/* ---- schody przez całą stronę (static/js/stairs.js) ---- */
+.lp-stairs{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;opacity:0}
+/* ledwo widoczna kratka pod całą stroną główną (ta z pierwszej wersji hero), nad rombami i kropkami PTF */
+.lp-grid{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(11,18,32,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(11,18,32,.035) 1px,transparent 1px);background-size:64px 64px;
+  -webkit-mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%);mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%)}
+html[data-theme=dark] .lp-grid{background-image:linear-gradient(rgba(160,195,210,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(160,195,210,.045) 1px,transparent 1px)}
+html[data-theme=dark] .lp-stairs{mix-blend-mode:screen}
+.lps-svg{position:absolute;inset:0;width:100%;height:100%}
+.lps-slabs{position:absolute;inset:0}
+.lps-slab{position:absolute;left:0;top:0;width:420px;height:auto;will-change:transform,opacity;
+  -webkit-mask-image:radial-gradient(closest-side,#000 72%,transparent);mask-image:radial-gradient(closest-side,#000 72%,transparent)}
+html[data-theme=dark] .lps-slab{mix-blend-mode:screen}
+.lps-slab.stop{filter:drop-shadow(0 0 10px rgba(198,161,91,.55))}
+.lps-slab.lit{filter:drop-shadow(0 0 24px rgba(54,185,169,.8)) drop-shadow(0 0 8px rgba(230,203,148,.9))!important}
+.lps-tag{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:10px;white-space:nowrap;
+  padding:6px 14px 6px 6px;border-radius:14px;color:var(--txt);
+  background:color-mix(in srgb,var(--panel,#fff) 78%,transparent);border:1px solid rgba(198,161,91,.3);
+  box-shadow:0 10px 28px -16px rgba(8,60,70,.45);backdrop-filter:blur(10px) saturate(1.4);-webkit-backdrop-filter:blur(10px) saturate(1.4);
+  transition:box-shadow .35s ease,border-color .35s ease}
+.lps-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:#3a2a0c;flex:none;
+  background:radial-gradient(circle at 30% 25%,#fff3d6,#e6cb94 45%,#b88f45);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 10px -4px rgba(161,123,57,.7)}
+.lps-ic svg{width:18px;height:18px}
+.lps-tx{display:flex;flex-direction:column;gap:2px;line-height:1}
+.lps-tx small{font:600 9.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--brand,#A17B39)}
+.lps-tx b{font:600 14px/1.1 var(--display);letter-spacing:-.01em}
+.lps-tag.compact{padding:4px;border-radius:12px}.lps-tag.compact .lps-tx{display:none}
+.lps-tag.lit{border-color:rgba(198,161,91,.75);box-shadow:0 0 0 4px rgba(198,161,91,.12),0 14px 32px -14px rgba(198,161,91,.55)}
+html[data-theme=dark] .lps-tag{mix-blend-mode:normal}
+@media (max-width:760px){.lps-slab{width:300px}.lps-tag{gap:8px;padding:4px 10px 4px 4px;border-radius:12px}.lps-ic{width:26px;height:26px;border-radius:8px}.lps-ic svg{width:15px;height:15px}.lps-tx b{font-size:12px}.lps-tx small{font-size:8.5px}}
+@media (prefers-reduced-motion:reduce){.hx-art-in::after{animation:none;display:none}}
+
+/* ---- sekcja certyfikatów (mobile): nagłówek → certyfikat → pole weryfikacji ----
+   Najpierw widać, CO się weryfikuje, potem jak. Desktop bez zmian (2 kolumny). */
+@media (max-width:1020px){
+  #certs .cert-wrap{gap:22px}
+  #certs .cert-wrap>div:first-child{display:contents}
+  #certs .cert-wrap .sec-head{order:1;margin-bottom:0!important}
+  #certs .cert-wrap>div:not(:first-child){order:2;justify-self:center;width:100%;max-width:430px}
+  #certs .verify-box{order:3}
+  #certs .verify-err{order:4}#certs .verify-open{order:5}
+}
+@media (max-width:560px){
+  #certs .verify-box{flex-direction:column;gap:10px}
+  #certs .verify-box .btn{width:100%}
+  #certs .cs-mini{flex-basis:220px}
+  #certs .cs-mini .cert-card{transform:scale(.3548)}
+}
+
+/* ---- ikonka przewijania pod hero (myszka z kółkiem) ---- */
+.hx-cue{position:absolute;left:50%;bottom:22px;z-index:2;width:24px;height:36px;margin-left:-12px;border-radius:13px;
+  border:1.5px solid var(--hx-line2);opacity:.85;transition:opacity .2s ease,border-color .2s ease;animation:hxIn .9s var(--hx-ease) 1.2s backwards}
+.hx-cue::after{content:"";position:absolute;left:50%;top:7px;width:3px;height:7px;margin-left:-1.5px;border-radius:2px;
+  background:var(--hx-gold2);animation:hxCue 1.8s ease-in-out infinite}
+@keyframes hxCue{60%{transform:translateY(10px);opacity:0}100%{opacity:0}}
+@media (hover:hover) and (pointer:fine){.hx-cue:hover{opacity:1;border-color:var(--hx-gold2)}}
+@media (max-width:1100px),(max-height:760px){.hx-cue{display:none}}
+
+/* ---- mobile: render w hero też żyje (unoszenie + przesuwanie ze scrollem, jak na desktopie) ---- */
+@media (max-width:1100px){
+  .hx-art-m img{animation:hxFloatM 9s ease-in-out infinite;translate:0 var(--hx-sy,0px)}
+  @keyframes hxFloatM{50%{transform:translateX(-62%) scale(1.27) translateY(-8px) rotate(-.6deg)}}
+}
+@media (prefers-reduced-motion:reduce){.hx-art-m img{animation:none}}
