@@ -119,6 +119,16 @@
 {# Jak u dużych firm prop: nagłówek z lewej, jedno zdanie z prawej, cztery karty
    z renderem u góry (static/img/steps/step-N.webp) i dwoma akapitami. Bez pliku
    karta pokazuje ikonę SVG w tym samym kaflu, żeby układ się nie rozjeżdżał. #}
+{# Para renderów na krok: jasne tło w jasnym motywie, granat w ciemnym (CSS chowa drugi;
+   ukryty obraz z loading=lazy nie jest pobierany). srcset: 640 / 1280 px. #}
+{% macro step_pic(n, alt) -%}
+{%- for t in ("light", "dark") -%}
+<img class="si-{{ t }}" src="{{ step_images[n] }}-{{ t }}.webp?v={{ asset_v }}"
+  srcset="{{ step_images[n] }}-{{ t }}.webp?v={{ asset_v }} 640w, {{ step_images[n] }}-{{ t }}@2x.webp?v={{ asset_v }} 1280w"
+  sizes="(max-width:640px) 92vw, (max-width:1060px) 46vw, 290px" alt="{{ alt if t == 'light' else '' }}"
+  {%- if t == 'dark' %} aria-hidden="true"{% endif %} width="640" height="480" loading="lazy" decoding="async">
+{%- endfor -%}
+{%- endmacro %}
 <section class="sec" id="how">
   <div class="wrap">
     <div class="sec-head how" data-rv>
@@ -129,7 +139,7 @@
     <div class="steps">
       <div class="card step" data-rv>
         <div class="step-num">01</div>
-        <div class="step-img{% if not step_images.get(1) %} fallback{% endif %}">{% if step_images.get(1) %}<img src="{{ step_images[1] }}?v={{ asset_v }}" alt="Three challenge plan cards: navy, gold and silver" width="800" height="600" loading="lazy" decoding="async">{% else %}
+        <div class="step-img{% if not step_images.get(1) %} fallback{% endif %}">{% if step_images.get(1) %}{{ step_pic(1, "Three challenge cards in silver, gold and obsidian") }}{% else %}
           <svg class="ill" viewBox="0 0 120 80" fill="none">
             <rect x="8" y="18" width="64" height="44" rx="8" stroke="#3b4674" stroke-width="2"/>
             <rect x="24" y="10" width="64" height="44" rx="8" fill="#101626" stroke="#159e91" stroke-width="2"/>
@@ -144,7 +154,7 @@
       </div>
       <div class="card step" data-rv>
         <div class="step-num">02</div>
-        <div class="step-img{% if not step_images.get(2) %} fallback{% endif %}">{% if step_images.get(2) %}<img src="{{ step_images[2] }}?v={{ asset_v }}" alt="A tablet showing a live chart next to a golden key" width="800" height="600" loading="lazy" decoding="async">{% else %}
+        <div class="step-img{% if not step_images.get(2) %} fallback{% endif %}">{% if step_images.get(2) %}{{ step_pic(2, "A tablet showing a live chart next to a golden key") }}{% else %}
           <svg class="ill" viewBox="0 0 120 80" fill="none">
             <rect x="14" y="10" width="92" height="60" rx="8" fill="#101626" stroke="#3b4674" stroke-width="2"/>
             <path d="M14 24h92" stroke="#3b4674" stroke-width="2"/>
@@ -160,7 +170,7 @@
       </div>
       <div class="card step" data-rv>
         <div class="step-num">03</div>
-        <div class="step-img{% if not step_images.get(3) %} fallback{% endif %}">{% if step_images.get(3) %}<img src="{{ step_images[3] }}?v={{ asset_v }}" alt="An open vault with gold coins spilling out" width="800" height="600" loading="lazy" decoding="async">{% else %}
+        <div class="step-img{% if not step_images.get(3) %} fallback{% endif %}">{% if step_images.get(3) %}{{ step_pic(3, "An open vault with gold coins spilling out") }}{% else %}
           <svg class="ill" viewBox="0 0 120 80" fill="none">
             <path d="M16 62 40 44l16 8 26-24" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M70 26h12v12" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -174,7 +184,7 @@
       </div>
       <div class="card step" data-rv>
         <div class="step-num">04</div>
-        <div class="step-img{% if not step_images.get(4) %} fallback{% endif %}">{% if step_images.get(4) %}<img src="{{ step_images[4] }}?v={{ asset_v }}" alt="A phone showing a payout with gold coins around it" width="800" height="600" loading="lazy" decoding="async">{% else %}
+        <div class="step-img{% if not step_images.get(4) %} fallback{% endif %}">{% if step_images.get(4) %}{{ step_pic(4, "A phone with a rising chart and gold coins around it") }}{% else %}
           <svg class="ill" viewBox="0 0 120 80" fill="none">
             <rect x="34" y="6" width="40" height="68" rx="8" fill="#101626" stroke="#3b4674" stroke-width="2"/>
             <path d="M42 48 52 38l8 6 12-14" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>

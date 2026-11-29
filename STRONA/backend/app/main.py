@@ -14888,9 +14888,10 @@ def home(request: Request):
         prods = _products_payload(session)
     finally:
         session.close()
-    # Rendery kroków (static/img/steps/step-N.webp): bez pliku karta pokazuje ikonę SVG.
-    kroki = {n: f"/static/img/steps/step-{n}.webp" for n in (1, 2, 3, 4)
-             if (STATIC / "img" / "steps" / f"step-{n}.webp").exists()}
+    # Rendery kroków: para jasny/ciemny (static/img/steps/step-N-light|dark[@2x].webp),
+    # tło renderu = tło kafla danego motywu. Bez pliku karta pokazuje ikonę SVG.
+    kroki = {n: f"/static/img/steps/step-{n}" for n in (1, 2, 3, 4)
+             if (STATIC / "img" / "steps" / f"step-{n}-light.webp").exists()}
     return _page(request, "home.html",
                  sample_qr=_qr_svg(f"{_public_base(request)}/verify"),
                  products=prods, cfg=_cfg_ctx(prods), step_images=kroki,
