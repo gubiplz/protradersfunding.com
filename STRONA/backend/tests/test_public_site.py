@@ -419,7 +419,7 @@ def test_landing_ma_katalog_wstrzykniety_w_html():
     # domyślny wybór to 2step-100k, więc cena z bazy stoi w pierwszym HTML
     assert 'data-v="549"' in html and "$549" in html
     assert 'data-key="2step-100k"' in html
-    assert "2-Step Evaluation" in html and "Start with $100K" in html
+    assert "2-Step Evaluation" in html and "Start $100K challenge" in html
 
 
 def test_panel_admina_nie_jest_strona_publiczna():
