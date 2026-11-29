@@ -72,7 +72,7 @@ from .models import (LEAD_LOST_STATUSES, LEAD_STATUSES, LOST_REASONS,
                      nowy_znak_biletu)
 
 settings = get_settings()
-helpdesk.ustaw_strone(settings.site_name, settings.support_email)
+helpdesk.ustaw_strone(settings.site_name, settings.support_email, settings.app_base_url)
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 STATIC = Path(__file__).resolve().parent.parent / "static"
 UPLOADS = Path(__file__).resolve().parent.parent / "uploads"
@@ -4315,13 +4315,15 @@ CHAT_NA_MINUTE = 8   # limit tempa wiadomości tradera (wszystkie rozmowy razem)
 
 def _czat_przekaz(session, t: SupportTicket, trader: Trader, subject: str, summary: str,
                   category: str, powod: str) -> None:
-    """Rozmowa trafia do zespołu: status `open`, notatka dla admina, powiadomienie."""
+    """Rozmowa trafia do zespołu: status `open`, notatka dla admina, powiadomienie.
+    Notatka to krótki brief (Issue / Tried / Needs): ze streszczenia modelu, a bez
+    niego złożony z rozmowy — admin ma od razu wiedzieć, co zrobić."""
     t.status = "open"
     if subject and t.subject.startswith("Chat"):
         t.subject = subject[:200]
-    notatka = [f"Handed over by the AI assistant ({powod}). Category: {category}."]
-    if summary:
-        notatka.append(f"Summary: {summary}")
+    thread = _ticket_dict(session, t, with_thread=True, for_trader=True)["thread"]
+    notatka = [f"Handed over by the AI assistant ({powod}). Category: {category}.",
+               helpdesk.brief(thread, powod, category, summary)]
     session.add(TicketMessage(ticket_id=t.id, author="ai_note", body="\n".join(notatka)))
     session.commit()
     notify.notify_admins("admin_ticket", f"New chat ticket: {t.subject[:80]}", trader.email,
@@ -4424,7 +4426,7 @@ def chat_send(payload: ChatIn, trader: Trader = Depends(auth.current_trader)):
         poprzednia = (session.query(TicketMessage.body)
                       .filter(TicketMessage.ticket_id == t.id, TicketMessage.author == "trader")
                       .order_by(TicketMessage.id.desc()).first())
-        powtorka = bool(poprzednia and poprzednia[0].strip().lower() == body.lower())
+        powtorka = bool(poprzednia and helpdesk.ta_sama(poprzednia[0], body))
         smiec = helpdesk.bez_sensu(body, slownik)
         session.add(TicketMessage(ticket_id=t.id, author="trader", body=body[:4000]))
         session.commit()
@@ -4457,8 +4459,11 @@ def chat_send(payload: ChatIn, trader: Trader = Depends(auth.current_trader)):
         if helpdesk.do_czlowieka(body):
             # Pieniądze, wynik konta, reklamacja, prośba o człowieka — bez pytania
             # asystenta, prosto do zespołu.
-            session.add(TicketMessage(ticket_id=t.id, author="ai", body=helpdesk.PRZEKAZANIE))
-            _czat_przekaz(session, t, trader, f"Chat: {body[:70]}", "", "other", "topic reserved for the team")
+            # Bez treści sprawy („Can I talk to a human?") odpowiedź od razu prosi o szczegóły.
+            thread = _ticket_dict(session, t, with_thread=True, for_trader=True)["thread"]
+            session.add(TicketMessage(ticket_id=t.id, author="ai", body=helpdesk.tekst_przekazania(thread)))
+            _czat_przekaz(session, t, trader, f"Chat: {body[:70]}", "", helpdesk.kategoria_tematu(body),
+                          "topic reserved for the team")
             return _czat_dict(session, t)
         if wiadomosci_od(teraz - timedelta(hours=1)) > CHAT_AI_LIMIT_H:
             # Limit asystenta: przerwa zamiast przerzucania spamu na zespół —
@@ -4511,8 +4516,11 @@ def chat_human(chat_id: int, trader: Trader = Depends(auth.current_trader)):
     try:
         t = _czat_tradera(session, trader.id, chat_id)
         if t.status == "bot":
-            session.add(TicketMessage(ticket_id=t.id, author="ai", body=helpdesk.PRZEKAZANIE))
-            _czat_przekaz(session, t, trader, "", "", "other", "trader asked for a person")
+            thread = _ticket_dict(session, t, with_thread=True, for_trader=True)["thread"]
+            session.add(TicketMessage(ticket_id=t.id, author="ai", body=helpdesk.tekst_przekazania(thread)))
+            kategoria = next((helpdesk.kategoria_tematu(m["body"]) for m in reversed(thread)
+                              if m["author"] == "trader" and helpdesk.kategoria_tematu(m["body"]) != "other"), "other")
+            _czat_przekaz(session, t, trader, "", "", kategoria, "trader asked for a person")
         return _czat_dict(session, t)
     finally:
         session.close()
