@@ -470,6 +470,7 @@
   function afterInit() {
     $('tChart').classList.remove('t-swap');
     loadDrawn();
+    if (axType !== 'normal') applyAxis();   // a new chart keeps the % / log choice
     drawLines();          // new market's position lines and history markers at once, not after the next refresh
     if (pendingRange) { const r = pendingRange; pendingRange = null; setTimeout(() => fitRange(r), 30); }
     drawLines();
@@ -754,11 +755,27 @@
     pendingRange = b.dataset.r;
     setInterval_(int, true);
   });
+  /* % and log are toggles (a second click goes back to linear); "auto" turns auto-scale back on
+     after a drag on the price axis and lights up while auto-scale is on, as in TradingView.
+     overrideYAxis with the current type is the reset: it re-arms auto-scale and keeps log / %. */
+  let axType = 'normal';
+  const yAxis = () => { try { return chart.getYAxes({ paneId: 'candle_pane' })[0]; } catch (er) { return null; } };
+  function applyAxis() { if (chart) chart.overrideYAxis({ paneId: 'candle_pane', name: axType }); }
+  function syncAxis() {
+    const a = yAxis(), auto = !a || a.getAutoCalcTickFlag();
+    $$('[data-ax]', $('tAxis')).forEach((x) => x.classList.toggle('on', x.dataset.ax === 'auto' ? auto : x.dataset.ax === axType));
+  }
   $('tAxis').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ax]');
     if (!b || !chart) return;
-    $$('[data-ax]', $('tAxis')).forEach((x) => x.classList.toggle('on', x === b));
-    chart.overrideYAxis({ paneId: 'candle_pane', name: b.dataset.ax });
+    if (b.dataset.ax !== 'auto') axType = axType === b.dataset.ax ? 'normal' : b.dataset.ax;
+    applyAxis();
+    syncAxis();
+  });
+  setInterval(() => { if (!document.hidden) syncAxis(); }, 250);
+  // Double-click on the time axis puts the time scale back (the price axis already resets on double-click).
+  $('tChart').addEventListener('dblclick', (e) => {
+    if (chart && e.target.parentElement && getComputedStyle(e.target.parentElement).cursor === 'ew-resize') resetView();
   });
   $('tShot').onclick = () => {
     if (!chart) return;
