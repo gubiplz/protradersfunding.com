@@ -449,9 +449,13 @@ html[data-theme=dark]{--chat-them:#2c2c2e}
 .over-body:has(>.tk-compose)>.chat{flex:1 0 auto;justify-content:flex-end}
 /* pasek pisania: rosnące pole w kapsułce + okrągły przycisk ze strzałką */
 .chat-compose{display:flex;align-items:flex-end;gap:8px}
-.chat-inp{flex:1;min-width:0;min-height:40px;max-height:140px;resize:none;margin:0;padding:9px 16px;
+.chat-inp{flex:1;min-width:0;min-height:40px;max-height:140px;resize:none;margin:0;padding:8px 16px;
   border-radius:20px;border:1px solid var(--line2);background:var(--panel);color:var(--txt);
-  font:inherit;font-size:16px;line-height:1.35;outline:none;transition:border-color .15s}
+  font:inherit;font-size:16px;line-height:1.35;outline:none;transition:border-color .15s;
+  /* bez paska przewijania, dopóki tekst się mieści (Chrome/Windows rysował go przy 1 linii,
+     bo wysokość linii + padding wychodziła o ułamek piksela ponad pole); chat-kit.js włącza
+     przewijanie dopiero po dojściu do max-height */
+  box-sizing:border-box;overflow-y:hidden;scrollbar-width:thin}
 .chat-inp:focus{border-color:var(--acc)}
 .chat-send{flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;
   color:#fff;background:var(--acc);cursor:pointer;transition:opacity .15s,transform .15s}
