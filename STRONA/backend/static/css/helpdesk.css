@@ -449,3 +449,9 @@ html[data-theme=dark] .hd-fab{background:linear-gradient(145deg,#2fc2b1 0%,#159e
   .chat-row.pop,.chat-typing,.hd-jump{animation:none}
   .chat-typing .bub i,.as-typing i{animation:none;opacity:.6}
 }
+
+/* Odpowiedź „spływa" słowo po słowie (helpdesk.js splyw) — tylko opacity/transform/filter */
+.hd-flow .hd-w{display:inline;opacity:0;filter:blur(3px);animation:hd-w .38s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes hd-w{to{opacity:1;filter:none}}
+.hd-flow .bub-t{opacity:0;animation:hd-w .3s .6s forwards}
+@media (prefers-reduced-motion:reduce){.hd-flow .hd-w,.hd-flow .bub-t{animation:none;opacity:1;filter:none}}
