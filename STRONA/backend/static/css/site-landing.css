@@ -224,3 +224,11 @@ html[data-theme=dark] .step-img .si-dark{display:block}
    (75cqw = wysokość kafla 4:3 przy szerokości karty). */
 .step-num{top:calc(75cqw + 14px)!important;right:18px!important;font-size:30px;line-height:1;opacity:.9}
 .step h3{margin-right:64px}
+
+/* Wyróżniona karta (Best value / środkowa) dostaje WŁASNY wariant w tej samej rodzinie metali —
+   jak dawniej złota $100K wśród srebrnych: Starter → złoto, Pro → różowe złoto,
+   Elite → szmaragdowy obsydian. Wykończenie typu (guilloche / diagonal, krawędź) zostaje. */
+.chal-card.star.tier-starter{--bg:linear-gradient(135deg,#fdf3d6 0%,#ecd08f 36%,#cfa553 68%,#8f6a2a 100%);--f:#231803;--c:#c9a35a}
+.chal-card.star.tier-pro{--bg:linear-gradient(135deg,#fdeee4 0%,#ecc3a2 36%,#cc916a 68%,#87543a 100%);--f:#2a1309;--c:#d39a74;--ct:#2a1309}
+.chal-card.star.tier-elite{--bg:linear-gradient(150deg,#1d4744 0%,#10292a 45%,#071413 100%);--f:#f1dca8;--c:#4fd1c0;--ct:#04211d}
+.chal-card.star.tier-elite.t-2step{--a:#f5d58a}
