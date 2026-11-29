@@ -912,7 +912,7 @@
     const day = per !== '15m';
     for (let i = 0; i <= 7; i++) {
       const t = t0 + (i / 7) * (t1 - t0), d = new Date(t);
-      const s = day ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const s = day ? d.toLocaleDateString('en-GB', tzo({ day: '2-digit', month: 'short' })) : d.toLocaleTimeString('en-GB', tzo({ hour: '2-digit', minute: '2-digit', hour12: false }));
       grid.push(`<text x="${X(t)}" y="${H - 8}" text-anchor="middle">${s}</text>`);
     }
     let oiSvg = '';
@@ -1723,14 +1723,24 @@
   function expiryIso() {
     const v = $('tExp').value;
     if (!v) return null;
-    const t = v === 'c' ? new Date($('tExpAt').value).getTime() : Date.now() + +v * 3600e3;
+    const t = v === 'c' ? wallToMs($('tExpAt').value) : Date.now() + +v * 3600e3;
     return t > Date.now() + 60e3 ? new Date(t).toISOString() : false;
   }
   $('tExp').onchange = () => {
     const c = $('tExp').value === 'c', el = $('tExpAt');
     el.hidden = !c;
-    if (c && !el.value) { const d = new Date(Date.now() + 864e5); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); el.value = d.toISOString().slice(0, 16); }
+    if (c && !el.value) el.value = new Date(Date.now() + 864e5).toLocaleString('sv-SE', tzo({ hour12: false })).replace(' ', 'T').slice(0, 16);
   };
+  // "2026-11-30T14:00" read as wall time in the picked time zone (the table shows expiry in it too).
+  function wallToMs(s) {
+    const m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(s || '');
+    if (!m) return NaN;
+    const guess = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+    const offAt = (t) => { const w = new Date(t).toLocaleString('sv-SE', tzo({ hour12: false })); const q = /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/.exec(w); return Date.UTC(+q[1], q[2] - 1, +q[3], +q[4] % 24, +q[5], +q[6]) - Math.floor(t / 1000) * 1000; };
+    let t = guess - offAt(guess);
+    t = guess - offAt(t);
+    return t;
+  }
   $$('.t-otabs > [data-ot]').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.ot)));
   dropdown($('tAdvBtn'), $('tAdvMenu'));
   $('tAdvMenu').addEventListener('click', (e) => { const b = e.target.closest('[data-adv]'); if (b) { $('tAdvMenu').hidden = true; setKind(b.dataset.adv); } });
@@ -2140,7 +2150,10 @@
      SL to TP, so their dots and × can be reached; leaving the band hides them again. */
   let tpslVis = new Set();
   function updTpslVis() {
-    const next = new Set(), yAt = (v) => { try { const c = chart.convertToPixel({ timestamp: lastBar ? lastBar.timestamp : Date.now(), value: v }, { paneId: 'candle_pane', absolute: true }); return c && c.y; } catch (e) { return null; } };
+    let pane = null;
+    try { pane = chart.getSize('candle_pane'); } catch (e) {}
+    // Only levels on screen count: an off-screen TP/SL would stretch the band past the pane's edge.
+    const next = new Set(), yAt = (v) => { try { const c = chart.convertToPixel({ timestamp: lastBar ? lastBar.timestamp : Date.now(), value: v }, { paneId: 'candle_pane', absolute: true }); const y = c && c.y; return ok(y) && (!pane || (y > pane.top && y < pane.top + pane.height)) ? y : null; } catch (e) { return null; } };
     Object.keys(posLines).forEach((k) => {
       const id = +k, el = posBar.querySelector(`[data-pb="${id}"]`);
       if ((el && !el.hidden && el.classList.contains('on')) || (tpslEd && tpslEd.id === id)) return next.add(id);
