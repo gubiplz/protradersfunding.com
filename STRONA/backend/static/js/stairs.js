@@ -74,11 +74,11 @@
     const toFin = smooth(geo.ft, geo.ft + geo.fh * .8, vb);
     /* za końcowym CTA (newsletter, stopka, teksty prawne) schody gasną */
     const out = 1 - smooth(geo.ft + geo.fh, geo.ft + geo.fh + innerHeight * .7, scrollY + innerHeight * .5);
-    finK = toFin;
+    finK = toFin; edgeK = enter * out;
     return Math.max(mid * enter, .62 * toFin) * out;
   }
 
-  let finK = 0, side = 1, sxS = null;
+  let finK = 0, edgeK = 0, side = 1, sxS = null;
   let f = PER + stopPos() * PER, mx = 0, my = 0;
   if (fine && !reduced) addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
   const t0 = performance.now();
@@ -109,6 +109,9 @@
     const W = innerWidth, H = innerHeight, mob = W < 760;
     /* wstęga: pełnoekranowe SVG z mieszaniem — przerysowanie ścieżki to raster całego ekranu.
        W środku strony ma kilka procent krycia, więc na telefonie rysujemy ją dopiero, gdy ją widać */
+    /* stopnie w środku strony: wyraźne, ale wszystkie jednakowe (bez wyróżniania przystanków);
+       wstęga zostaje przygaszona jak dotąd */
+    const slabOp = Math.max(op, (dark() ? .26 : .3) * edgeK);
     const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
     if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
     if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
@@ -130,7 +133,7 @@
     side = sxS > .5 ? 1 : -1;
     if (calm) {
       /* nic się nie zmieniło od ostatniej klatki (pozycja, krycie, rozmiar okna, motyw) → zero pracy */
-      const s = f.toFixed(3) + '|' + op.toFixed(3) + '|' + W + '|' + H + '|' + (sxS === null ? '' : sxS.toFixed(4)) + (dark() ? 'd' : 'l');
+      const s = f.toFixed(3) + '|' + op.toFixed(3) + '|' + edgeK.toFixed(3) + '|' + W + '|' + H + '|' + (sxS === null ? '' : sxS.toFixed(4)) + (dark() ? 'd' : 'l');
       if (s === sig) return;
       sig = s;
     }
@@ -154,7 +157,7 @@
       const sc = k * (mob ? .62 : .78);
       el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)}) rotate(${(-th * 6).toFixed(2)}deg)`;
       const depth = fade * (.35 + .65 * front);
-      el.style.opacity = (depth * op).toFixed(3);
+      el.style.opacity = (depth * slabOp).toFixed(3);
       if (tag) {
         /* etykieta po stronie, gdzie jest miejsce: po prawej stopnia, a przy prawej krawędzi po lewej */
         const tw = tag._w || (tag._w = tag.offsetWidth || 200);
