@@ -56,8 +56,8 @@
 
 <section class="sec sec-tight">
   <div class="wrap">
-    <div class="aff-band" data-rv>
-      <div style="flex:1;min-width:260px">
+    <div class="aff-band aff2" data-rv>
+      <div>
         <h2>Why partner with {{ site_name }}?</h2>
         <ul class="prose" style="margin-top:14px">
           <li><b>Honest product.</b> MT5 accounts and enforced-in-code rules make referrals easy to defend.</li>
@@ -65,9 +65,14 @@
           <li><b>Live stats.</b> Referral count and commission visible in your portal in real time.</li>
         </ul>
       </div>
-      <div style="text-align:center">
-        <div class="aff-pct grad-text">10%</div>
-        <div class="muted" style="font-size:13.5px">recurring, on every purchase</div>
+      <div class="aff-art">
+        {%- for t in ("light", "dark") %}
+        <img class="si-{{ t }}" src="/static/img/affiliate/network-{{ t }}.webp?v={{ asset_v }}"
+          srcset="/static/img/affiliate/network-{{ t }}.webp?v={{ asset_v }} 640w, /static/img/affiliate/network-{{ t }}@2x.webp?v={{ asset_v }} 1280w"
+          sizes="(max-width:900px) 92vw, 460px" alt="{{ 'A referral network with gold coins flowing to the centre' if t == 'light' else '' }}"
+          {%- if t == 'dark' %} aria-hidden="true"{% endif %} width="640" height="480" loading="lazy" decoding="async">
+        {%- endfor %}
+        <div class="aff-badge"><b class="aff-pct grad-text">10%</b><span>recurring, on every purchase</span></div>
       </div>
     </div>
   </div>
