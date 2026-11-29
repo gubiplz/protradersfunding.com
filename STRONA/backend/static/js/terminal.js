@@ -2098,8 +2098,8 @@
       posBar.innerHTML = ids.map((id) => {
         const L = posLines[id], buy = L.side !== 'sell';
         return `<div class="t-pb ${buy ? 'up' : 'dn'}" data-pb="${id}" hidden>
-        <button type="button" class="t-pbh ${buy ? 'hi' : 'lo'}" data-pbt="tpsl" title="Set take profit on the chart">${GRIP}TP</button>
-        <button type="button" class="t-pbh ${buy ? 'lo' : 'hi'}" data-pbt="tpsl" title="Set stop loss on the chart">${GRIP}SL</button>
+        <button type="button" class="t-pbh ${buy ? 'hi' : 'lo'}" data-pbt="tpsl" data-k="tp" title="Set take profit on the chart">${GRIP}TP</button>
+        <button type="button" class="t-pbh ${buy ? 'lo' : 'hi'}" data-pbt="tpsl" data-k="sl" title="Set stop loss on the chart">${GRIP}SL</button>
         <span class="t-pbc"><b>${esc(L.lots)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${buy ? 'M12 20V5M5 12l7-7 7 7' : 'M12 4v15M5 12l7 7 7-7'}"/></svg></b><span class="t-pbx"><em>Pips: <span data-pips>—</span></em><em>USD: <span data-usd>—</span></em></span></span>
         <span class="t-pba">
         <button type="button" data-pbt="be" title="Move the stop to the entry price">BE</button>
@@ -2164,9 +2164,36 @@
     pinnedPos = hit ? +hit[0] : null;
   }, true);
   (function loop() { if (!document.hidden) placePosBtns(); requestAnimationFrame(loop); })();
+  /* Press and drag straight from the TP or SL handle: that one level starts at the entry
+     price and follows the pointer, ✓ / ✕ on the line apply it. A plain click on the handle
+     still opens both levels with the panel. */
+  let pbDragged = false;
+  posBar.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest('.t-pbh[data-k]');
+    pbDragged = false;
+    if (!h || (e.pointerType === 'mouse' && e.button)) return;
+    const id = +h.closest('[data-pb]').dataset.pb, k = h.dataset.k, x0 = e.clientX, y0 = e.clientY;
+    const off = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off); };
+    const mv = (ev) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      off();
+      const p = S.st && S.st.positions.find((x) => x.id === id);
+      if (!p || p.symbol !== S.sym) return;
+      pbDragged = true;
+      startTpsl(id, true);
+      if (!tpslEd) return;
+      if (!tpslEd[k]) tpslEd[k] = roundPx(BY[p.symbol], p.entry);
+      tpslRender();
+      dragLevel(k, ev);
+    };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', off);
+    window.addEventListener('pointercancel', off);
+  });
   posBar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pbt]');
     if (!b) return;
+    if (pbDragged) { pbDragged = false; return; }   // the click that ends a drag from a handle
     const id = +b.closest('[data-pb]').dataset.pb;
     if (b.dataset.pbt === 'close') closePos(id, null, b);
     else if (b.dataset.pbt === 'rev') reversePos(id, b);
@@ -2219,7 +2246,7 @@
     });
   }
   /* Two ways in: the TP/SL button (both levels + a panel with typed prices), or grabbing
-     the dots on an existing TP/SL line (`line`: just the lines, applied with ✓ on the line). */
+     the dots on an existing TP/SL line (`line`: just the lines, applied when you let go). */
   function startTpsl(id, line) {
     const p = S.st && S.st.positions.find((x) => x.id === id);
     if (!p || p.symbol !== S.sym) return editTpsl(id);
@@ -2234,8 +2261,8 @@
       <div class="t-th tp" data-h="tp"><i></i><span></span>${acts}</div>
       <div class="t-th sl" data-h="sl"><i></i><span></span>${acts}</div>
       ${line ? '' : `<div class="t-tp-panel" role="dialog" aria-label="Take profit and stop loss">
-        <label><span>TP</span><input data-in="tp" inputmode="decimal" aria-label="Take profit price"><button type="button" data-clr="tp" title="Remove take profit" aria-label="Remove take profit">✕</button></label>
-        <label><span>SL</span><input data-in="sl" inputmode="decimal" aria-label="Stop loss price"><button type="button" data-clr="sl" title="Remove stop loss" aria-label="Remove stop loss">✕</button></label>
+        <label><span>TP</span><input data-in="tp" inputmode="decimal" placeholder="price or 50p" aria-label="Take profit price"><button type="button" data-clr="tp" title="Remove take profit" aria-label="Remove take profit">✕</button></label>
+        <label><span>SL</span><input data-in="sl" inputmode="decimal" placeholder="price or 50p" aria-label="Stop loss price"><button type="button" data-clr="sl" title="Remove stop loss" aria-label="Remove stop loss">✕</button></label>
         <div class="row"><button type="button" class="ok" data-tp-act="save">Save</button><button type="button" data-tp-act="cancel">Cancel</button></div>
         <small>Drag the lines or type a price.</small>
       </div>`}`;
@@ -2270,7 +2297,9 @@
   tpslBar.addEventListener('input', (e) => {
     const k = e.target.dataset.in;
     if (!k || !tpslEd) return;
-    tpslEd[k] = numOf(e.target.value) || null;
+    const p = S.st && S.st.positions.find((x) => x.id === tpslEd.id), pm = /^\s*(\d+(?:\.\d+)?)\s*p\s*$/i.exec(e.target.value);
+    // "50p" = 50 pips from the entry, on the profit side for TP and the loss side for SL
+    tpslEd[k] = pm && p ? roundPx(BY[p.symbol], p.entry + (k === 'tp' ? 1 : -1) * (p.side === 'buy' ? 1 : -1) * numOf(pm[1]) * pipOf(BY[p.symbol])) : numOf(e.target.value) || null;
     tpslRender();
   });
   tpslBar.addEventListener('keydown', (e) => {
@@ -2278,20 +2307,32 @@
     if (e.key === 'Escape') { e.stopPropagation(); stopTpsl(); }
   });
   // Dragging a handle: the chart's own pan must not start under it.
-  function dragLevel(k) {
+  function dragLevel(k, ev0) {
     const h = tpslBar.querySelector(`[data-h="${k}"]`), m = S.m, r = $('tChart').getBoundingClientRect();
     if (!h) return;
     h.classList.add('drag');
+    let moved = false;
     const mv = (ev) => {
       let pt = null;
       try { pt = chart.convertFromPixel({ x: 40, y: ev.clientY - r.top }, { paneId: 'candle_pane', absolute: true }); } catch (er) {}
-      if (pt && ok(pt.value) && pt.value > 0) { tpslEd[k] = roundPx(m, pt.value); tpslRender(); }
+      if (pt && ok(pt.value) && pt.value > 0) { moved = true; tpslEd[k] = roundPx(m, pt.value); tpslRender(); }
     };
-    const up = () => { h.classList.remove('drag'); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); };
-    window.addEventListener('mousemove', mv);
-    window.addEventListener('mouseup', up);
+    // As in cTrader, a level dragged on the chart is applied on release; a level the position
+    // can't take (TP on the loss side, SL on the profit side) or a drag that went nowhere is dropped.
+    const up = (ev) => {
+      h.classList.remove('drag'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (!tpslEd || !tpslEd.line) return;
+      const p = S.st && S.st.positions.find((x) => x.id === tpslEd.id);
+      if (ev.type === 'pointerup' && moved && p && tpslOk(p, k, tpslEd[k])) return saveTpsl();
+      if (moved && p && ev.type === 'pointerup') toast('Level not set', k === 'tp' ? 'Take profit must be on the profit side of the price.' : 'Stop loss must be on the loss side of the price.', true);
+      stopTpsl();
+    };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    if (ev0) mv(ev0);
   }
-  tpslBar.addEventListener('mousedown', (e) => {
+  tpslBar.addEventListener('pointerdown', (e) => {
     const h = e.target.closest('[data-h]');
     if (!h || !tpslEd || e.target.closest('button')) return;
     e.preventDefault(); e.stopPropagation();
@@ -2299,7 +2340,7 @@
   }, true);
 
   /* Dots on the position's TP/SL lines (as in cTrader): grab one to move that level; the
-     new price shows on the line and is sent only after ✓ on it (✕ puts it back). */
+     new price shows on the line and is applied when you let go. */
   const gripBar = document.createElement('div');
   gripBar.className = 't-grips';
   $('tChart').appendChild(gripBar);
@@ -2328,7 +2369,7 @@
       if (vis) el.style.transform = `translate(${Math.round(10 + szerTekstu(w.text) + 16)}px,${Math.round(y)}px) translateY(-50%)`;
     });
   }
-  gripBar.addEventListener('mousedown', (e) => {
+  gripBar.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('[data-gk]');
     if (!g) return;
     e.preventDefault(); e.stopPropagation();
@@ -3097,7 +3138,7 @@
       if (v != null) { S.ordDrag.v = roundPx(m, v); drawLines(); }
     };
     const up = async () => {
-      window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
       const price = S.ordDrag.v;
       if (price === o.price) { S.ordDrag = null; return drawLines(); }
       try {
@@ -3107,8 +3148,9 @@
         toast('Order moved', `${o.symbol} at ${px(m, price)}`);
       } catch (er) { S.ordDrag = null; drawLines(); toast('Order not moved', er.message, true); }
     };
-    window.addEventListener('mousemove', mv);
-    window.addEventListener('mouseup', up);
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   /* ---------- price alerts: kept in this browser, checked while the tab is open ---------- */

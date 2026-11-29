@@ -274,7 +274,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .t-th.drag{outline:2px solid #fff;outline-offset:1px}
 .t-th i{width:8px;height:12px;border-left:2px dotted currentColor;border-right:2px dotted currentColor;opacity:.75}
 .t-th .acts{display:none;gap:3px;margin-left:4px}
-.t-tpsl-ed.line .t-th .acts{display:flex}
 .t-th .acts button{width:20px;height:18px;border-radius:4px;display:grid;place-items:center;background:rgba(0,0,0,.28);color:#fff;font-size:11px;cursor:pointer}
 .t-th .acts button:hover{background:rgba(0,0,0,.5)}
 .t-th.sl .acts button{color:#fff}
@@ -972,3 +971,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 /* market search categories */
 .t-search-cats.sl-box button.on{border-color:transparent;background:none}
 .t-search-cats>.sl-ind{box-sizing:border-box;border:1px solid var(--acc);background:var(--acc-soft)}
+
+/* Handles are dragged with a finger too: the page must not pan under them. */
+.t-pbh,.t-th,.t-grip{touch-action:none}
