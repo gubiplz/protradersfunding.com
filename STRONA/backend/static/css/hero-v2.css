@@ -55,6 +55,9 @@ html[data-theme=dark] .hx{
 @keyframes hxArtIn{from{opacity:0;transform:scale(1.05);filter:blur(8px)}}
 .hx-art-d,.hx-art-m .hx-art-d{display:none}
 html[data-theme=dark] .hx-art-d{display:block}
+/* dark: oryginalny (nieprzezroczysty) render z mix-blend screen — granatowe tło renderu
+   znika w tle strony, a poświata zostaje gładka (wycinanie alfy dawało schodkowe plamy) */
+html[data-theme=dark] .hx-art,html[data-theme=dark] .hx-art-m{mix-blend-mode:screen}
 html[data-theme=dark] .hx-art-l{display:none}
 .hx-dust{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
 .hx-veil{position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--hx-veil)}
@@ -168,6 +171,7 @@ html[data-theme=dark]:root:root body .hx .hx-gold{background-image:linear-gradie
 .hx-node{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;
   font-family:var(--mono);font-size:12px;font-weight:700;color:var(--hx-teal);background:var(--panel,#fff);border:2px solid var(--hx-teal2)}
 html[data-theme=dark] .hx-node{background:#0d1525}
+.hx-node.gold svg{width:16px;height:16px}
 .hx-node.gold,html[data-theme=dark] .hx-node.gold{color:#2a1d06;border:0;background:radial-gradient(circle at 35% 30%,#fff3d6,#e6cb94 45%,#b88f45);box-shadow:0 0 0 4px rgba(198,161,91,.18)}
 .hx-sg.gold .hx-node{background:var(--panel,#fff);color:var(--hx-gold);border:2px solid var(--hx-gold2);box-shadow:none}
 html[data-theme=dark] .hx-sg.gold .hx-node{background:#0d1525}

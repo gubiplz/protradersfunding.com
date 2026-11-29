@@ -61,7 +61,7 @@ html[data-theme=dark]:root:root body .grad-text:not(.hx-gold){
 @media (max-width:760px){.final .fin-art{opacity:.25;transform:translate(-40%,-30%)}}
 .final .fin-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;animation:fxFloat 10s ease-in-out infinite}
 .final .fin-art .hx-art-d{display:none}
-html[data-theme=dark] .final .fin-art{opacity:.55}
+html[data-theme=dark] .final .fin-art{opacity:.55;mix-blend-mode:screen}
 html[data-theme=dark] .final .fin-art .hx-art-d{display:block}
 html[data-theme=dark] .final .fin-art .hx-art-l{display:none}
 .final>.wrap{position:relative;z-index:1}
