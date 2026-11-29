@@ -6,8 +6,11 @@ ostre na każdym ekranie i bez cudzych grafik.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
+from functools import lru_cache
+from pathlib import Path
 from dataclasses import dataclass
 
 from .academy_data import LESSONS_RAW
@@ -199,11 +202,29 @@ def _motif(k: str, c: str) -> str:
     return ""
 
 
+# Rendery okładek z Figmy (static/img/academy/<motyw>.webp, 960×540, tylko granat — okładki są
+# ciemne w obu motywach). Motyw bez pliku dalej dostaje rysunek SVG z `_motif`.
+_RENDERS = Path(__file__).resolve().parent.parent / "static" / "img" / "academy"
+
+
+@lru_cache(maxsize=None)
+def _render_url(motif: str) -> str | None:
+    f = _RENDERS / f"{motif}.webp"
+    if not f.is_file():
+        return None
+    return f"/static/img/academy/{motif}.webp?v={hashlib.md5(f.read_bytes()).hexdigest()[:8]}"
+
+
 def cover_svg(motif: str, color: str, label: str = "") -> str:
-    """Okładka 400×225: granat PTF, poświata w kolorze modułu, siatka, rysunek tematu."""
+    """Okładka 400×225: render z Figmy, a bez niego granat PTF, poświata w kolorze modułu, siatka, rysunek tematu."""
     g = f"g{abs(hash((motif, color))) % 10 ** 6}"
     lab = (f'<text x="22" y="40" fill="{color}" font-size="13" font-weight="700" letter-spacing="1.5" '
            f'font-family="Inter,system-ui,sans-serif">{label}</text>') if label else ""
+    url = _render_url(motif)
+    if url:
+        return (f'<svg viewBox="0 0 400 225" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+                f'<rect width="400" height="225" fill="#0a1529"/>'
+                f'<image href="{url}" width="400" height="225" preserveAspectRatio="xMidYMid slice"/>{lab}</svg>')
     return (f'<svg viewBox="0 0 400 225" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" '
             f'font-family="Inter,system-ui,sans-serif">'
             f'<defs><linearGradient id="{g}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/>'
