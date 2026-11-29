@@ -45,7 +45,13 @@
     b.classList.toggle('on', on);
     if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  const tm = (iso) => { if (!iso) return '—'; const d = new Date(iso); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour12: false }); };
+  /* Time zone for the chart, clock and tables: '' = Auto (the browser's own zone, so it follows
+     where the trader is); any other value is an IANA zone picked under the clock. */
+  let TZ = ls.get('pf_term_tz', '');
+  try { if (TZ) new Intl.DateTimeFormat('en-GB', { timeZone: TZ }); } catch (e) { TZ = ''; }
+  const tzOf = () => TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tzo = (o) => Object.assign({ timeZone: tzOf() }, o);
+  const tm = (iso) => { if (!iso) return '—'; const d = new Date(iso); return d.toLocaleDateString('en-GB', tzo({ day: '2-digit', month: 'short' })) + ' ' + d.toLocaleTimeString('en-GB', tzo({ hour12: false })); };
   const notional = (m, q, p) => (m.quote_inverse ? q : q * p);
   const qtyFromUsd = (m, u, p) => (m.quote_inverse ? u : p ? u / p : 0);
   const pnlOf = (m, side, q, entry, p) => { const r = side === 'buy' ? p - entry : entry - p; return m.quote_inverse ? (p ? (q * r) / p : 0) : q * r; };
@@ -376,7 +382,7 @@
   function initChart() {
     if (!window.klinecharts) return;
     registerOverlays();
-    chart = klinecharts.init('tChart', { styles: chartStyles(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: 'en-US' });
+    chart = klinecharts.init('tChart', { styles: chartStyles(), timezone: tzOf(), locale: 'en-US' });
     chart.setDataLoader({
       getBars: async ({ type, timestamp, callback }) => {
         // Each chart reset starts its own load; a response that arrives
@@ -788,11 +794,28 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (root.classList.contains('full-chart')) { root.classList.remove('full-chart'); chart && chart.resize(); } closeModal(); $$('.t-menu').forEach((x) => (x.hidden = true)); } });
 
   // clock
+  const utcOff = (tz, d) => { const n = (new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(d || new Date()).find((x) => x.type === 'timeZoneName') || {}).value || 'GMT'; return n.replace('GMT', 'UTC'); };
   function clock() {
-    const d = new Date(), off = -d.getTimezoneOffset() / 60;
-    $('tClock').textContent = d.toLocaleTimeString('en-GB', { hour12: false }) + ' UTC' + (off >= 0 ? '+' : '') + off;
+    const d = new Date();
+    $('tClockT').textContent = d.toLocaleTimeString('en-GB', tzo({ hour12: false })) + ' ' + utcOff(tzOf(), d);
   }
   setInterval(() => { if (!document.hidden) clock(); }, 1000); clock();
+  const ZONES = ['UTC', 'Europe/London', 'Europe/Warsaw', 'Europe/Berlin', 'Europe/Athens', 'Europe/Moscow', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Hong_Kong', 'Asia/Tokyo', 'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Sao_Paulo'];
+  const zoneName = (z) => (z === 'UTC' ? 'UTC' : z.split('/').pop().replace(/_/g, ' '));
+  dropdown($('tClock'), $('tTzMenu'), (menu) => {
+    const auto = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    menu.innerHTML = '<h6>Time zone</h6>' + [['', `Auto · ${zoneName(auto)}`, auto], ...ZONES.map((z) => [z, zoneName(z), z])]
+      .map(([v, n, z]) => `<button type="button" data-tz="${v}"${v === TZ ? ' class="on"' : ''}>${esc(n)}<span class="tag">${utcOff(z)}</span></button>`).join('');
+  });
+  $('tTzMenu').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tz]');
+    if (!b) return;
+    TZ = b.dataset.tz;
+    ls.set('pf_term_tz', TZ);
+    closeMenus();
+    if (chart) chart.setTimezone(tzOf());
+    clock(); renderTables();
+  });
 
   // chart tabs
   let cTab = 'chart';
@@ -813,7 +836,7 @@
   const kv = (k, v, p) => `<div class="t-kv"><small>${k}</small><b class="num">${v}</b>${p ? `<p>${p}</p>` : ''}</div>`;
   const qtyBig = (v) => (!ok(v) ? '—' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : nf(2).format(v));
   // "31 Oct '26 14:00" — fixed English, the same style as the axis (never the browser's language).
-  const when = (ms) => { const d = new Date(ms); return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} '${String(d.getFullYear()).slice(2)} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`; };
+  const when = (ms) => { const d = new Date(ms); return `${d.toLocaleDateString('en-GB', tzo({ day: '2-digit', month: 'short', year: '2-digit' })).replace(/ (\d\d)$/, " '$1")} ${d.toLocaleTimeString('en-GB', tzo({ hour: '2-digit', minute: '2-digit', hour12: false }))}`; };
 
   /* ---------- Trading Data: open interest ---------- */
   const OI_RANGE = { '24h': ['15m', 96, '24 Hours'], '7d': ['1h', 168, '7 Days'], '30d': ['4h', 180, '30 Days'] };
@@ -889,7 +912,7 @@
     const day = per !== '15m';
     for (let i = 0; i <= 7; i++) {
       const t = t0 + (i / 7) * (t1 - t0), d = new Date(t);
-      const s = day ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const s = day ? d.toLocaleDateString('en-GB', tzo({ day: '2-digit', month: 'short' })) : d.toLocaleTimeString('en-GB', tzo({ hour: '2-digit', minute: '2-digit', hour12: false }));
       grid.push(`<text x="${X(t)}" y="${H - 8}" text-anchor="middle">${s}</text>`);
     }
     let oiSvg = '';
@@ -1678,14 +1701,45 @@
   /* =====================================================================
      ORDER TICKET
      ===================================================================== */
+  // Order types: a stop-limit waits for its trigger (`price`), then rests as a limit at
+  // `limit_price`; once triggered its line on the chart is the limit.
+  const KIND = { market: 'Market', limit: 'Limit', stop: 'Stop Market', stop_limit: 'Stop Limit' };
+  const ordPx = (o) => (o.kind === 'stop_limit' && o.triggered ? o.limit_price : o.price);
+  const ordTag = (o) => `${o.kind === 'limit' || (o.kind === 'stop_limit' && o.triggered) ? 'Limit' : o.kind === 'stop_limit' ? 'Stop limit' : 'Stop'} ${o.side}`;
   function setKind(k) {
     S.kind = k;
-    $$('[data-ot]').forEach((b) => b.classList.toggle('on', b.dataset.ot === (k === 'stop' ? 'adv' : k)));
-    $('tAdvLbl').textContent = k === 'stop' ? 'Stop Market' : 'Advanced';
+    const adv = k === 'stop' || k === 'stop_limit';
+    $$('[data-ot]').forEach((b) => b.classList.toggle('on', b.dataset.ot === (adv ? 'adv' : k)));
+    $('tAdvLbl').textContent = adv ? KIND[k] : 'Advanced';
     $('tPxRow').hidden = k === 'market';
-    $('tPxLbl').textContent = k === 'stop' ? 'Trigger price' : 'Limit price';
+    $('tPxLbl').textContent = k === 'limit' ? 'Limit price' : 'Trigger price';
+    $('tLpxRow').hidden = k !== 'stop_limit';
+    $('tExpRow').hidden = k === 'market';
     if (k !== 'market' && !$('tPx').value) { const p = markPx(); if (p) $('tPx').value = p.toFixed(S.m.px_dec); }
+    if (k === 'stop_limit' && !$('tLpx').value) $('tLpx').value = $('tPx').value;
     updateTicket();
+  }
+  /* Expiry of a pending order: empty = good till cancelled; false = custom date missing or past. */
+  function expiryIso() {
+    const v = $('tExp').value;
+    if (!v) return null;
+    const t = v === 'c' ? wallToMs($('tExpAt').value) : Date.now() + +v * 3600e3;
+    return t > Date.now() + 60e3 ? new Date(t).toISOString() : false;
+  }
+  $('tExp').onchange = () => {
+    const c = $('tExp').value === 'c', el = $('tExpAt');
+    el.hidden = !c;
+    if (c && !el.value) el.value = new Date(Date.now() + 864e5).toLocaleString('sv-SE', tzo({ hour12: false })).replace(' ', 'T').slice(0, 16);
+  };
+  // "2026-11-30T14:00" read as wall time in the picked time zone (the table shows expiry in it too).
+  function wallToMs(s) {
+    const m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(s || '');
+    if (!m) return NaN;
+    const guess = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+    const offAt = (t) => { const w = new Date(t).toLocaleString('sv-SE', tzo({ hour12: false })); const q = /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/.exec(w); return Date.UTC(+q[1], q[2] - 1, +q[3], +q[4] % 24, +q[5], +q[6]) - Math.floor(t / 1000) * 1000; };
+    let t = guess - offAt(guess);
+    t = guess - offAt(t);
+    return t;
   }
   $$('.t-otabs > [data-ot]').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.ot)));
   dropdown($('tAdvBtn'), $('tAdvMenu'));
@@ -1721,6 +1775,7 @@
     updateTicket();
   };
   function refPx() {
+    if (S.kind === 'stop_limit') { const p = numOf($('tLpx').value); if (p) return p; }
     if (S.kind !== 'market') { const p = numOf($('tPx').value); if (p) return p; }
     if (frozen(S.m) && S.wclose[S.m.sym]) return S.wclose[S.m.sym];   // weekend: Friday's close, not Hyperliquid's live book
     const [b, a] = S.top;
@@ -1755,6 +1810,7 @@
   $('tPctIn').onchange = (e) => setPct(+e.target.value || 0);
   $('tSize').oninput = () => { const mq = maxQty(), q = orderQty(); const p = mq ? Math.min(100, (q / mq) * 100) : 0; $('tPct').value = p; $('tPctIn').value = Math.round(p); updateTicket(); };
   $('tPx').oninput = updateTicket;
+  $('tLpx').oninput = updateTicket;
   $('tReduce').onchange = updateTicket;
   $('tTpsl').onchange = () => { $('tTpslBox').hidden = !$('tTpsl').checked; updateTicket(); };
   [$('tTp'), $('tSl')].forEach((el) => (el.oninput = updateTicket));
@@ -1765,7 +1821,7 @@
     updateTicket();
   };
   function resetTicket() {
-    $('tSize').value = ''; $('tPx').value = ''; $('tTp').value = ''; $('tSl').value = '';
+    $('tSize').value = ''; $('tPx').value = ''; $('tLpx').value = ''; $('tTp').value = ''; $('tSl').value = '';
     $('tPct').value = 0; $('tPctIn').value = 0;
     if (S.kind !== 'market') setKind(S.kind);
     $('tSizeUnitLbl').textContent = unitLbl();
@@ -1811,6 +1867,13 @@
     if (S.kind !== 'market') {
       body.price = numOf($('tPx').value);
       if (!body.price) return toast('Enter a price', S.kind === 'limit' ? 'Set the limit price for this order.' : 'Set the trigger price for this order.', true);
+      if (S.kind === 'stop_limit') {
+        body.limit_price = numOf($('tLpx').value);
+        if (!body.limit_price) return toast('Enter a limit price', 'After the trigger the order rests as a limit at this price.', true);
+      }
+      const ex = expiryIso();
+      if (ex === false) return toast('Check the expiry', 'Pick a date and time in the future.', true);
+      if (ex) body.expires_at = ex;
     }
     if ($('tTpsl').checked) { const tp = numOf($('tTp').value), sl = numOf($('tSl').value); if (tp) body.tp = tp; if (sl) body.sl = sl; }
     sending = true;
@@ -1962,7 +2025,8 @@
     b.positions.filter((p) => p.managed && !was.has(p.id)).forEach((p) => signal('fill', 'Position opened', `${p.symbol} ${p.side === 'buy' ? 'Long' : 'Short'} ${lotsF(p.lots)} lots`));
     b.history.filter((h) => h.managed && was.has(h.id) && !now.has(h.id) && h.reason === 'close' && !S.closing.has(h.id)).forEach((h) => signal(h.pnl < 0 ? 'bad' : 'good', 'Position closed', `${h.symbol} ${sUsd(h.pnl)}`, h.pnl < 0));
     const oldOpen = new Set(a.orders.map((o) => o.id));
-    b.order_history.filter((o) => oldOpen.has(o.id) && o.status === 'filled').forEach((o) => signal('fill', 'Order filled', `${o.symbol} ${o.kind} ${o.side} at ${px(BY[o.symbol] || S.m, o.fill_price)}`));
+    b.order_history.filter((o) => oldOpen.has(o.id) && o.status === 'filled').forEach((o) => signal('fill', 'Order filled', `${o.symbol} ${KIND[o.kind] || o.kind} ${o.side} at ${px(BY[o.symbol] || S.m, o.fill_price)}`));
+    b.order_history.filter((o) => oldOpen.has(o.id) && o.status === 'expired').forEach((o) => toast('Order expired', `${o.symbol} ${KIND[o.kind] || o.kind} ${o.side} ${lotsOf(BY[o.symbol] || S.m, o.qty)}`));
     if (a.account.status !== b.account.status && b.account.status === 'failed') toast('Account closed', 'An account rule was breached. Check your dashboard for details.', true);
   }
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
@@ -2019,7 +2083,8 @@
     const live = (m) => m && !(S.weekend && m.cls !== 'crypto');
     const hit = livePos().some((p) => live(BY[p.symbol]) && p.mark && ((p.side === 'buy' && ((p.tp && p.mark >= p.tp) || (p.sl && p.mark <= p.sl)))
       || (p.side === 'sell' && ((p.tp && p.mark <= p.tp) || (p.sl && p.mark >= p.sl)))))
-      || S.st.orders.some((o) => { const m = BY[o.symbol]; const p = live(m) && S.mids[m.hl]; if (!p) return false; return o.kind === 'limit' ? (o.side === 'buy' ? p <= o.price : p >= o.price) : (o.side === 'buy' ? p >= o.price : p <= o.price); });
+      || S.st.orders.some((o) => { const m = BY[o.symbol]; const p = live(m) && S.mids[m.hl], v = ordPx(o); if (!p) return false; return o.kind === 'limit' || (o.kind === 'stop_limit' && o.triggered) ? (o.side === 'buy' ? p <= v : p >= v) : (o.side === 'buy' ? p >= v : p <= v); })
+      || S.st.orders.some((o) => o.expires_at && Date.parse(o.expires_at) <= Date.now());
     if (hit) { trigT = Date.now(); refresh(); }
   }
 
@@ -2064,21 +2129,41 @@
     const line = (v, text, color, dod) => v && chart.createOverlay({ name: 'ptfLine', groupId: 'ptf', lock: true, points: [{ timestamp: ts, value: v }], extendData: { text, color, ...(dod || {}) } });
     S.alerts.filter((a) => a.sym === S.sym).forEach((a) => line(a.price, `Alert ${px(S.m, a.price)}`, css('--muted')));
     if (!S.st) return;
+    const was = posLines;
     posLines = {};
     livePos().filter((p) => p.symbol === S.sym).forEach((p) => {
       // The line only; the label, live result and buttons are the HTML chip (placePosBtns).
       const id = line(p.entry, '', p.side === 'buy' ? up : dn, { pos: true });
-      if (id) posLines[p.id] = { id, ts, entry: p.entry, side: p.side, lots: lotsOf(S.m, p.qty), opened: p.opened_at ? Date.parse(p.opened_at) : null };
-      if (!(tpslEd && tpslEd.id === p.id)) {
+      if (id) posLines[p.id] = { id, ts, entry: p.entry, side: p.side, lots: lotsOf(S.m, p.qty), opened: p.opened_at ? Date.parse(p.opened_at) : null, hotUntil: was[p.id] && was[p.id].hotUntil };
+      if (!(tpslEd && tpslEd.id === p.id) && tpslVis.has(p.id)) {
         line(p.tp, 'TP ' + px(S.m, p.tp), acc);
         line(p.sl, `SL ${px(S.m, p.sl)}${p.trail ? ' · trailing' : ''}`, warn);
       }
     });
-    S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => line(S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : o.price, `${o.kind === 'limit' ? 'Limit' : 'Stop'} ${o.side} ${lotsOf(S.m, o.qty)}`, o.side === 'buy' ? up : dn));
+    S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => line(S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : ordPx(o), `${ordTag(o)} ${lotsOf(S.m, o.qty)}`, o.side === 'buy' ? up : dn));
   }
   // Live result in the position chip (pips and USD, shown on hover): each price tick
   // changes only those two numbers.
   let posLines = {};
+  /* A position's TP/SL lines show only while the pointer is on that position (its entry line
+     or chip, or a tap on it on a phone) and stay while the pointer moves within the band from
+     SL to TP, so their dots and × can be reached; leaving the band hides them again. */
+  let tpslVis = new Set();
+  function updTpslVis() {
+    let pane = null;
+    try { pane = chart.getSize('candle_pane'); } catch (e) {}
+    // Only levels on screen count: an off-screen TP/SL would stretch the band past the pane's edge.
+    const next = new Set(), yAt = (v) => { try { const c = chart.convertToPixel({ timestamp: lastBar ? lastBar.timestamp : Date.now(), value: v }, { paneId: 'candle_pane', absolute: true }); const y = c && c.y; return ok(y) && (!pane || (y > pane.top && y < pane.top + pane.height)) ? y : null; } catch (e) { return null; } };
+    Object.keys(posLines).forEach((k) => {
+      const id = +k, el = posBar.querySelector(`[data-pb="${id}"]`);
+      if ((el && !el.hidden && el.classList.contains('on')) || (tpslEd && tpslEd.id === id)) return next.add(id);
+      const p = posPtr && tpslVis.has(id) && S.st && S.st.positions.find((x) => x.id === id);
+      if (!p) return;
+      const ys = [p.entry, p.tp, p.sl].filter(Boolean).map(yAt).filter(ok);
+      if (ys.length && posPtr.y >= Math.min(...ys) - 14 && posPtr.y <= Math.max(...ys) + 14) next.add(id);
+    });
+    if (next.size !== tpslVis.size || [...next].some((i) => !tpslVis.has(i))) { tpslVis = next; drawLines(); }
+  }
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sgn = (v, d) => (ok(v) ? (v > 0 ? '+' : v < 0 ? '-' : '') + fx(Math.abs(v), d) : '—');
   function updatePosLines() {
@@ -2128,7 +2213,7 @@
         + ids.map((id) => `<i class="t-pring ${posLines[id].side === 'sell' ? 'dn' : 'up'}" data-pr="${id}" hidden></i>`).join('');
       updatePosLines();
     }
-    if (!ids.length || !chart || cTab !== 'chart') return;
+    if (!ids.length || !chart || cTab !== 'chart') { if (tpslVis.size) { tpslVis = new Set(); drawLines(); } return; }
     let pane = null;
     try { pane = chart.getSize('candle_pane'); } catch (e) {}
     const bars = chart.getDataList();
@@ -2165,6 +2250,7 @@
       if (el.classList.contains('ed') !== ed) el.classList.toggle('ed', ed);   // levels being set: their own handles are on the chart
       L.hot = { x1: w, y };
     });
+    updTpslVis();
   }
   let posPtr = null, pinnedPos = null;
   $('tChart').addEventListener('pointermove', (e) => {
@@ -2175,7 +2261,7 @@
   $('tChart').addEventListener('pointerleave', () => { posPtr = null; });
   // Phone: a tap on a position's entry line shows its buttons; a tap elsewhere hides them.
   $('tChart').addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || e.target.closest('.t-pb')) return;
+    if (e.pointerType === 'mouse' || e.target.closest('.t-pb,.t-grips button')) return;
     const r = $('tChart').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const hit = Object.entries(posLines).find(([, L]) => L.hot && x <= L.hot.x1 && Math.abs(y - L.hot.y) <= 16);
     pinnedPos = hit ? +hit[0] : null;
@@ -2365,15 +2451,17 @@
   function placeGrips() {
     const want = [];
     if (S.st && chart && cTab === 'chart') {
-      S.st.positions.filter((p) => p.symbol === S.sym && !(tpslEd && tpslEd.id === p.id)).forEach((p) => {
+      S.st.positions.filter((p) => p.symbol === S.sym && !(tpslEd && tpslEd.id === p.id) && tpslVis.has(p.id)).forEach((p) => {
         ['tp', 'sl'].forEach((k) => { if (p[k]) want.push({ id: p.id, k, v: p[k], text: `${k.toUpperCase()} ${px(S.m, p[k])}${k === 'sl' && p.trail ? ' · trailing' : ''}` }); });
       });
-      S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => want.push({ id: o.id, k: 'ord', v: S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : o.price, text: `${o.kind === 'limit' ? 'Limit' : 'Stop'} ${o.side} ${lotsOf(S.m, o.qty)}` }));
+      S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => want.push({ id: o.id, k: 'ord', v: S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : ordPx(o), text: `${ordTag(o)} ${lotsOf(S.m, o.qty)}` }));
     }
     const key = want.map((w) => `${w.id}${w.k}`).join(',');
     if (gripBar.dataset.k !== key) {
       gripBar.dataset.k = key;
-      gripBar.innerHTML = want.map((w) => `<button type="button" class="t-grip ${w.k}" data-gp="${w.id}" data-gk="${w.k}" title="Drag to move ${w.k === 'tp' ? 'take profit' : w.k === 'ord' ? 'this order' : 'stop loss'}" aria-label="Move ${w.k === 'tp' ? 'take profit' : w.k === 'ord' ? 'order' : 'stop loss'}"><i></i></button>`).join('');
+      const nm = { tp: 'take profit', sl: 'stop loss' };
+      gripBar.innerHTML = want.map((w) => `<button type="button" class="t-grip ${w.k}" data-gp="${w.id}" data-gk="${w.k}" title="Drag to move ${w.k === 'ord' ? 'this order' : nm[w.k]}" aria-label="Move ${w.k === 'ord' ? 'order' : nm[w.k]}"><i></i></button>`
+        + (w.k === 'ord' ? '' : `<button type="button" class="t-gx" data-gx="${w.id}" data-xk="${w.k}" title="Remove ${nm[w.k]}" aria-label="Remove ${nm[w.k]}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`)).join('');
     }
     if (!want.length) return;
     let pane = null;
@@ -2383,10 +2471,29 @@
       let y = null;
       try { const c = chart.convertToPixel({ timestamp: lastBar ? lastBar.timestamp : Date.now(), value: w.v }, { paneId: 'candle_pane', absolute: true }); y = c && c.y; } catch (e) {}
       const vis = ok(y) && (!pane || (y > pane.top + 8 && y < pane.top + pane.height - 8));
+      const xb = w.k === 'ord' ? null : gripBar.querySelector(`[data-gx="${w.id}"][data-xk="${w.k}"]`), gx = Math.round(10 + szerTekstu(w.text) + 16);
       el.style.visibility = vis ? '' : 'hidden';
-      if (vis) el.style.transform = `translate(${Math.round(10 + szerTekstu(w.text) + 16)}px,${Math.round(y)}px) translateY(-50%)`;
+      if (xb) xb.style.visibility = el.style.visibility;
+      if (vis) {
+        el.style.transform = `translate(${gx}px,${Math.round(y)}px) translateY(-50%)`;
+        if (xb) xb.style.transform = `translate(${gx + 22}px,${Math.round(y)}px) translateY(-50%)`;
+      }
     });
   }
+  // × beside the dots: that level is removed at once (as the ✕ in the TP/SL panel, without Save).
+  ['pointerdown', 'mousedown'].forEach((t) => gripBar.addEventListener(t, (e) => { if (e.target.closest('[data-xk]')) e.stopPropagation(); }));
+  gripBar.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-xk]');
+    if (!b) return;
+    const id = +b.dataset.gx, k = b.dataset.xk, p = S.st && S.st.positions.find((x) => x.id === id);
+    if (!p) return;
+    await once('pos' + id, b, async () => {
+      try {
+        applyState(await api(`/api/terminal/positions/${id}`, { method: 'PATCH', body: JSON.stringify({ account_id: S.accId, tp: k === 'tp' ? null : p.tp || null, sl: k === 'sl' ? null : p.sl || null }) }));
+        toast(k === 'tp' ? 'Take profit removed' : 'Stop loss removed', `${p.symbol} ${p.side === 'buy' ? 'Long' : 'Short'}`);
+      } catch (er) { toast('Could not update', er.message, true); }
+    });
+  });
   gripBar.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('[data-gk]');
     if (!g) return;
@@ -2793,10 +2900,10 @@
       });
       el.innerHTML = table(head, rows, 'No open positions', all.length);
     } else if (S.ptab === 'orders') {
-      const head = [['Time', 0, (o) => ts(o.created_at)], ['Market', 0, (o) => o.symbol], ['Type', 0, (o) => o.kind], ['Side', 0, (o) => o.side], ['Size', 1, (o) => o.qty * (o.price || 0)], ['Price', 1, (o) => o.price], ['Reduce Only'], ['TP / SL', 1], ['', 1]];
+      const head = [['Time', 0, (o) => ts(o.created_at)], ['Market', 0, (o) => o.symbol], ['Type', 0, (o) => o.kind], ['Side', 0, (o) => o.side], ['Size', 1, (o) => o.qty * (o.price || 0)], ['Price', 1, (o) => o.price], ['Reduce Only'], ['TP / SL', 1], ['Expires', 0, (o) => (o.expires_at ? ts(o.expires_at) : Infinity)], ['', 1]];
       el.innerHTML = table(head, sortList(shown(st.orders), head).map((o) => {
         const m = BY[o.symbol];
-        return `<tr${go(o.symbol, ts(o.created_at), '', ` data-px="${o.price || ''}"`)}><td>${tm(o.created_at)}</td><td>${sym(o.symbol)}</td><td>${o.kind === 'limit' ? 'Limit' : 'Stop Market'}</td><td>${side(o.side)}</td><td class="num">${sizeCell(m, o.qty)}</td><td class="num">${px(m, o.price)}</td><td>${o.reduce_only ? 'Yes' : 'No'}</td><td class="num">${o.tp ? px(m, o.tp) : '—'} / ${o.sl ? px(m, o.sl) : '—'}</td><td><div class="act"><button type="button" class="dn" data-cancel="${o.id}">Cancel</button></div></td></tr>`;
+        return `<tr${go(o.symbol, ts(o.created_at), '', ` data-px="${o.price || ''}"`)}><td>${tm(o.created_at)}</td><td>${sym(o.symbol)}</td><td>${KIND[o.kind] || esc(o.kind)}${o.triggered ? ' <span class="sub">triggered</span>' : ''}</td><td>${side(o.side)}</td><td class="num">${sizeCell(m, o.qty)}</td><td class="num">${px(m, o.price)}${o.kind === 'stop_limit' ? ' → ' + px(m, o.limit_price) : ''}</td><td>${o.reduce_only ? 'Yes' : 'No'}</td><td class="num">${o.tp ? px(m, o.tp) : '—'} / ${o.sl ? px(m, o.sl) : '—'}</td><td class="num" style="white-space:nowrap">${o.expires_at ? tm(o.expires_at) : 'GTC'}</td><td><div class="act"><button type="button" class="dn" data-cancel="${o.id}">Cancel</button></div></td></tr>`;
       }), 'No open orders', st.orders.length);
       if (st.orders.length) el.insertAdjacentHTML('afterbegin', '<div style="padding:8px 12px;text-align:right"><button class="t-danger" type="button" data-cancelall>Cancel all orders</button></div>');
     } else if (S.ptab === 'phist') {
@@ -2810,7 +2917,7 @@
       }), 'No closed positions yet', st.history.length);
     } else if (S.ptab === 'ohist' || S.ptab === 'fills') {
       const list = S.ptab === 'fills' ? st.order_history.filter((o) => o.status === 'filled') : st.order_history;
-      const K = { market: 'Market', limit: 'Limit', stop: 'Stop Market' };
+      const K = KIND;
       const head = [['Time', 0, (o) => ts(o.done_at || o.created_at)], ['Market', 0, (o) => o.symbol], ['Type', 0, (o) => K[o.kind] || o.kind], ['Side', 0, (o) => o.side], ['Size', 1, (o) => o.qty * (o.fill_price || o.price || 0)], ['Price', 1, (o) => o.price], ['Filled at', 1, (o) => o.fill_price], ['Status', 0, (o) => o.status], ['Note']];
       el.innerHTML = table(head, sortList(shown(list), head).map((o) => {
         const m = BY[o.symbol] || S.m;
@@ -3150,7 +3257,7 @@
     const o = S.st && S.st.orders.find((x) => x.id === id);
     if (!o) return;
     const m = BY[o.symbol], r = $('tChart').getBoundingClientRect();
-    S.ordDrag = { id, v: o.price };
+    S.ordDrag = { id, v: ordPx(o) };
     const mv = (ev) => {
       const v = priceAtY(ev.clientY - r.top);
       if (v != null) { S.ordDrag.v = roundPx(m, v); drawLines(); }
@@ -3159,7 +3266,7 @@
       window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
       if (ev && ev.type === 'pointercancel') { S.ordDrag = null; return drawLines(); }   // a gesture the browser took over never moves a live order
       const price = S.ordDrag.v;
-      if (price === o.price) { S.ordDrag = null; return drawLines(); }
+      if (price === ordPx(o)) { S.ordDrag = null; return drawLines(); }
       try {
         const st = await api(`/api/terminal/orders/${id}`, { method: 'PATCH', body: JSON.stringify({ account_id: S.accId, price }) });
         S.ordDrag = null;

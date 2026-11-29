@@ -680,14 +680,15 @@ class Trade(Base):
 
 class TerminalOrder(Base):
     """Zlecenie z terminala PTF: rynkowe (od razu wypełnione, zostaje jako
-    historia), limit i stop (czekają, aż świeca 1m przetnie cenę)."""
+    historia), limit i stop (czekają, aż świeca 1m przetnie cenę) oraz stop-limit:
+    po przecięciu `price` staje się limitem po `limit_price` (`triggered_at`)."""
     __tablename__ = "terminal_orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     symbol: Mapped[str] = mapped_column(String(16))
     side: Mapped[str] = mapped_column(String(4))                 # buy|sell
-    kind: Mapped[str] = mapped_column(String(8))                 # market|limit|stop
+    kind: Mapped[str] = mapped_column(String(16))                # market|limit|stop|stop_limit
     qty: Mapped[float] = mapped_column(Float)
     price: Mapped[float | None] = mapped_column(Float, nullable=True)   # limit albo trigger stopu
     leverage: Mapped[float] = mapped_column(Float, default=1.0)
@@ -700,6 +701,9 @@ class TerminalOrder(Base):
     fill_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     trade_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    limit_price: Mapped[float | None] = mapped_column(Float, nullable=True)     # stop_limit: limit po wyzwoleniu
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # NULL = do odwołania (GTC)
 
 
 class TerminalLogin(Base):

@@ -419,19 +419,44 @@ def _podciagnij_sl(pos: Trade, c: dict) -> None:
             pos.sl = nowy
 
 
-def _wyzwolenie_zlecenia(z: TerminalOrder, c: dict) -> float | None:
+def _wyzwolenie_zlecenia(z: TerminalOrder, c: dict, kiedy: datetime | None = None) -> float | None:
     o, h, low = c["o"], c["h"], c["l"]
-    if z.kind == "limit":
-        if z.side == "buy" and low <= z.price:
-            return min(z.price, o)
-        if z.side == "sell" and h >= z.price:
-            return max(z.price, o)
-    elif z.kind == "stop":
-        if z.side == "buy" and h >= z.price:
-            return max(z.price, o)
-        if z.side == "sell" and low <= z.price:
-            return min(z.price, o)
+    kind, cena = z.kind, z.price
+    if kind == "stop_limit":
+        if z.triggered_at is None:
+            # Stop przecięty: zlecenie staje się limitem po `limit_price`. Cena przecięcia
+            # (albo luka na otwarciu) mieści się w limicie = wypełnienie od razu; inaczej
+            # limit czeka na kolejne świece (w tej nie wiemy, co było po przecięciu).
+            if z.side == "buy" and h >= z.price:
+                px = max(z.price, o)
+            elif z.side == "sell" and low <= z.price:
+                px = min(z.price, o)
+            else:
+                return None
+            z.triggered_at = kiedy or _now()
+            if (z.side == "buy" and px <= z.limit_price) or (z.side == "sell" and px >= z.limit_price):
+                return px
+            return None
+        kind, cena = "limit", z.limit_price
+    if kind == "limit":
+        if z.side == "buy" and low <= cena:
+            return min(cena, o)
+        if z.side == "sell" and h >= cena:
+            return max(cena, o)
+    elif kind == "stop":
+        if z.side == "buy" and h >= cena:
+            return max(cena, o)
+        if z.side == "sell" and low <= cena:
+            return min(cena, o)
     return None
+
+
+def _wygas(z: TerminalOrder, kiedy: datetime) -> None:
+    z.status, z.done_at, z.note = "expired", z.expires_at or kiedy, "Expired"
+
+
+def _wygasle(z: TerminalOrder, t_ms: int) -> bool:
+    return z.status == "open" and z.expires_at is not None and _ms(z.expires_at) <= t_ms
 
 
 def _wypelnij_oczekujace(session, acc: Account, z: TerminalOrder, px: float, when: datetime) -> None:
@@ -562,7 +587,11 @@ def sync(session, acc: Account, now: datetime | None = None,
                 if z.status == "open" and z.symbol == m.sym and _ms(z.created_at) < t:
                     if tylko_redukcja and not z.reduce_only:
                         continue
-                    px = _wyzwolenie_zlecenia(z, c)
+                    if _wygasle(z, t):
+                        _wygas(z, kiedy)
+                        zmiana = True
+                        continue
+                    px = _wyzwolenie_zlecenia(z, c, kiedy)
                     if px is not None:
                         _wypelnij_oczekujace(session, acc, z, px, kiedy)
                         zmiana = True
@@ -591,6 +620,11 @@ def sync(session, acc: Account, now: datetime | None = None,
         d["end_bal"] = float(acc.balance or 0.0)
         d["pos"] = d.get("pos", False) or byla
 
+    # Wygasłe, a nie sprawdzone w pętli (rynek zamknięty, brak świec): też koniec.
+    for z in zl_lista:
+        if _wygasle(z, teraz_ms):
+            _wygas(z, now)
+    session.flush()
     poz = _open_positions(session, acc)
     acc.terminal_open = bool(poz or _open_orders(session, acc))
     acc.terminal_sync_at = now
@@ -877,6 +911,8 @@ def _order_dict(z: TerminalOrder) -> dict:
     return {"id": z.id, "symbol": z.symbol, "side": z.side, "kind": z.kind, "qty": z.qty, "price": z.price,
             "tp": z.tp, "sl": z.sl, "reduce_only": bool(z.reduce_only), "leverage": z.leverage,
             "status": z.status, "fill_price": z.fill_price, "note": z.note,
+            "limit_price": z.limit_price, "triggered": z.triggered_at is not None,
+            "expires_at": _iso(z.expires_at),
             "created_at": _iso(z.created_at), "done_at": _iso(z.done_at)}
 
 
@@ -1695,14 +1731,31 @@ class OrderIn(BaseModel):
     account_id: int | None = None
     symbol: str
     side: str = Field(pattern="^(buy|sell)$")
-    kind: str = Field(default="market", pattern="^(market|limit|stop)$")
+    kind: str = Field(default="market", pattern="^(market|limit|stop|stop_limit)$")
     qty: float = Field(gt=0, **_LICZBA)
     price: float | None = Field(default=None, gt=0, **_LICZBA)
+    limit_price: float | None = Field(default=None, gt=0, **_LICZBA)   # stop_limit
+    expires_at: datetime | None = None       # oczekujące: NULL = do odwołania
     leverage: float | None = None      # ignorowane: dźwignia jest z góry ustalona dla rynku
     tp: float | None = Field(default=None, ge=0, **_LICZBA)
     sl: float | None = Field(default=None, ge=0, **_LICZBA)
     reduce_only: bool = False
     max_slippage_pct: float = Field(default=MAX_SLIPPAGE * 100, gt=0, le=10, allow_inf_nan=False)
+
+
+MAX_WAZNOSC = timedelta(days=90)
+
+
+def _termin_wygasniecia(kiedy: datetime | None, teraz: datetime) -> datetime | None:
+    """Data wygaśnięcia z klienta (bez strefy = UTC). Przeszłość i ponad 90 dni = 400."""
+    if kiedy is None:
+        return None
+    kiedy = kiedy.astimezone(timezone.utc) if kiedy.tzinfo else kiedy.replace(tzinfo=timezone.utc)
+    if kiedy <= teraz + timedelta(seconds=30):
+        raise HTTPException(400, "Expiry must be in the future.")
+    if kiedy > teraz + MAX_WAZNOSC:
+        raise HTTPException(400, "Expiry can be at most 90 days ahead.")
+    return kiedy
 
 
 @router.post("/orders")
@@ -1777,18 +1830,25 @@ def api_order(payload: OrderIn, w: Who = Depends(who_trade)):
                 mid = None
             if mid is None:
                 raise HTTPException(503, "No price for this market right now.")
-            if payload.kind == "stop" and ((payload.side == "buy" and payload.price <= mid)
-                                           or (payload.side == "sell" and payload.price >= mid)):
+            if payload.kind in ("stop", "stop_limit") and ((payload.side == "buy" and payload.price <= mid)
+                                                         or (payload.side == "sell" and payload.price >= mid)):
                 raise HTTPException(400, "Stop price is already crossed. Use a market order.")
+            limit_px = None
+            if payload.kind == "stop_limit":
+                limit_px = payload.limit_price
+                if not limit_px:
+                    raise HTTPException(400, "Set a limit price for the stop-limit order.")
+            wygasa = _termin_wygasniecia(payload.expires_at, teraz)
             if payload.kind == "limit" and ((payload.side == "buy" and payload.price >= mid)
                                             or (payload.side == "sell" and payload.price <= mid)):
                 raise HTTPException(400, "Limit price is at or through the market. Use a market order.")
-            _tp_sl_ok(payload.side, payload.price, tp, sl)
+            wejscie = limit_px or payload.price
+            _tp_sl_ok(payload.side, wejscie, tp, sl)
             if not payload.reduce_only:
-                _check_open(session, acc, m, payload.side, qty, payload.price, lev)
+                _check_open(session, acc, m, payload.side, qty, wejscie, lev)
             session.add(TerminalOrder(account_id=acc.id, symbol=m.sym, side=payload.side, kind=payload.kind,
-                                      qty=qty, price=payload.price, leverage=lev, tp=tp, sl=sl,
-                                      reduce_only=payload.reduce_only, created_at=teraz))
+                                      qty=qty, price=payload.price, limit_price=limit_px, leverage=lev, tp=tp, sl=sl,
+                                      reduce_only=payload.reduce_only, created_at=teraz, expires_at=wygasa))
         acc.terminal_used = True
         acc.terminal_open = True
         if not bylo_otwarte:
@@ -1968,15 +2028,29 @@ def api_move_order(order_id: int, payload: OrderMoveIn, w: Who = Depends(who_tra
         mid = markets.mids({m.hl}).get(m.hl)
         if not mid:
             raise HTTPException(503, "No price for this market right now.")
-        if z.kind == "stop" and ((z.side == "buy" and payload.price <= mid) or (z.side == "sell" and payload.price >= mid)):
+        # Stop-limit przed wyzwoleniem przesuwa się jak stop (limit jedzie z nim o tyle samo),
+        # po wyzwoleniu jak limit.
+        jak = "limit" if z.kind == "limit" or (z.kind == "stop_limit" and z.triggered_at) else "stop"
+        if jak == "stop" and ((z.side == "buy" and payload.price <= mid) or (z.side == "sell" and payload.price >= mid)):
             raise HTTPException(400, "Stop price is already crossed. Use a market order.")
-        if z.kind == "limit" and ((z.side == "buy" and payload.price >= mid) or (z.side == "sell" and payload.price <= mid)):
+        if jak == "limit" and ((z.side == "buy" and payload.price >= mid) or (z.side == "sell" and payload.price <= mid)):
             raise HTTPException(400, "Limit price is at or through the market. Use a market order.")
-        _tp_sl_ok(z.side, payload.price, z.tp, z.sl)
+        if z.kind == "stop_limit":
+            nowy_limit = payload.price if z.triggered_at else z.limit_price + payload.price - z.price
+            if nowy_limit <= 0:
+                raise HTTPException(400, "Limit price must be above zero.")
+        wejscie = nowy_limit if z.kind == "stop_limit" else payload.price
+        _tp_sl_ok(z.side, wejscie, z.tp, z.sl)
         if not z.reduce_only:
-            _check_open(session, acc, m, z.side, z.qty, payload.price, float(z.leverage or m.max_lev))
+            _check_open(session, acc, m, z.side, z.qty, wejscie, float(z.leverage or m.max_lev))
         # Czas złożenia = teraz: starsze świece nie mogą wypełnić zlecenia po nowej cenie.
-        z.price, z.created_at = payload.price, _now()
+        if z.kind == "stop_limit":
+            z.limit_price = nowy_limit
+            if not z.triggered_at:
+                z.price = payload.price
+        else:
+            z.price = payload.price
+        z.created_at = _now()
         session.commit()
         poz = _open_positions(session, acc)
         return state_dict(session, acc, poz, _marks(session, acc, poz, _now()))
