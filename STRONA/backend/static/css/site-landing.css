@@ -242,3 +242,13 @@ html[data-theme=dark] .chal-face{box-shadow:inset 0 1px 0 rgba(255,255,255,.34),
 @media (max-width:900px){
   .aff-steps{grid-template-columns:1fr}
 }
+
+/* --- Karty A/B (Every +15%): baner z renderem z Figmy na całą szerokość karty, tło = tło renderu --- */
+.fork-card{overflow:hidden}
+.fork-art{margin:-22px -24px 18px;aspect-ratio:2/1;overflow:hidden;background:#e8f0f5;border-bottom:1px solid var(--line)}
+html[data-theme=dark] .fork-art{background:#08132a}
+.fork-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 35%;transition:transform .5s}
+.fork-card:hover .fork-art img{transform:scale(1.03)}
+.fork-art .si-dark,html[data-theme=dark] .fork-art .si-light{display:none}
+html[data-theme=dark] .fork-art .si-dark{display:block}
+@media (prefers-reduced-motion:reduce){.fork-card:hover .fork-art img{transform:none}}

@@ -256,6 +256,17 @@
      each other. They are one decision, so they are one section now: at +15% the
      trader either cashes out or moves up a plan. Both anchors stay alive
      (#scaling in the footer, #payouts in old links). -->
+{# Banery kart A/B: rendery z Figmy (static/img/fork), para jasny/ciemny jak w How it works. #}
+{% macro fork_pic(n, alt) -%}
+<div class="fork-art">
+{%- for t in ("light", "dark") -%}
+<img class="si-{{ t }}" src="/static/img/fork/{{ n }}-{{ t }}.webp?v={{ asset_v }}"
+  srcset="/static/img/fork/{{ n }}-{{ t }}.webp?v={{ asset_v }} 768w, /static/img/fork/{{ n }}-{{ t }}@2x.webp?v={{ asset_v }} 1536w"
+  sizes="(max-width:900px) 92vw, 580px" alt="{{ alt if t == 'light' else '' }}"
+  {%- if t == 'dark' %} aria-hidden="true"{% endif %} width="768" height="432" loading="lazy" decoding="async">
+{%- endfor -%}
+</div>
+{%- endmacro %}
 <section class="sec sec-tight" id="scaling">
   <div class="wrap">
     <div class="sec-head center" data-rv style="margin-bottom:26px">
@@ -266,13 +277,13 @@
     </div>
     <div class="fork">
       <div class="fork-card" id="payouts" data-rv>
+        {{ fork_pic("a", "An open wallet filling with gold coins next to a sealed certificate") }}
         <div class="fork-h"><span class="fork-n">A</span><h3>Take the payout</h3>
           <span class="fork-tag grad-text">up to 90%</span></div>
         <p>Rewards are bi-weekly by default — every 14 calendar days between requests on 2-Step and
            Instant. The On-demand Payout add-on ($299 on 2-Step, $399 on Instant) removes that wait.
            Ask for your share when a funded account is in profit: 90% on evaluation accounts and
-           70% on Instant Funding. On 2-Step accounts the challenge fee is credited as additional
-           vUSDT on the first payout; Instant Funding has no fee credit.</p>
+           70% on Instant Funding.</p>
         <ol class="fork-steps">
           <li><b>Request</b> profit on a funded account when the bi-weekly window is open — or anytime with On-demand.</li>
           <li><b>Verify once.</b> KYC is one-time, then each request is reviewed individually by our risk team.</li>
@@ -280,6 +291,7 @@
         </ol>
       </div>
       <div class="fork-card" data-rv>
+        {{ fork_pic("b", "Five navy pedestals rising like a staircase, gold coins on the tallest") }}
         <div class="fork-h"><span class="fork-n">B</span><h3>Move up a plan</h3>
           <span class="fork-tag grad-text">next size</span></div>
         <p>Skip the payout and the profit buys you the next account size from our pricing instead.
