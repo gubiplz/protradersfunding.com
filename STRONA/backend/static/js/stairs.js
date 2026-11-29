@@ -1,5 +1,7 @@
 /* Schody przez całą stronę główną (wariant A z dema, wybór usera 2026-11-29).
-   Jeden render szklanego stopnia z Figmy (static/img/hero/slab-{light,dark}.webp)
+   Jeden render szklanego stopnia z Figmy (static/img/hero/slab-{light,dark}-f.webp,
+   z wygaszeniem brzegów wypalonym w kanale alfa: maska CSS na każdym stopniu to osobna
+   powierzchnia renderowania na klatkę)
    ustawiany na spirali transformacjami CSS (2.5D: obraz zawsze przodem do kamery,
    głębia = skala, krycie, rozmycie) + złota wstęga w SVG. Każda sekcja LP to
    „przystanek”: spirala schodzi razem ze scrollem, a stopień przy aktualnej sekcji
@@ -22,7 +24,7 @@
 
   const PER = 3, N = (stops.length + 3) * PER;
   const dark = () => document.documentElement.dataset.theme === 'dark';
-  const src = () => dark() ? '/static/img/hero/slab-dark.webp' : '/static/img/hero/slab-light.webp';
+  const src = () => dark() ? '/static/img/hero/slab-dark-f.webp' : '/static/img/hero/slab-light-f.webp';
   const slabs = [], tags = [];
   /* etykieta przystanku = „pill” sekcji (Markets, Evaluation process…), a bez niej jej h2 */
   const label = s => { const e = s.querySelector('.pill, .eyebrow, h2'); return e ? e.textContent.trim().replace(/\s+/g, ' ').slice(0, 28) : ''; };
@@ -83,7 +85,11 @@
   let wasVisible = true;
 
   const lowFps = innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
-  let lastT = 0;
+  /* telefony i dotyk: bez ruchu „w spoczynku”. Schody ruszają się tylko ze scrollem, a gdy dojadą
+     na miejsce, pętla nic nie zapisuje do DOM — strona stojąca w miejscu nie rysuje żadnej klatki */
+  const calm = reduced || !fine || innerWidth < 760;
+  let lastT = 0, sig = '';
+  const show = (el, on) => { if (el._on !== on) { el._on = on; el.style.visibility = on ? '' : 'hidden'; } };
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
@@ -92,15 +98,20 @@
     const op = opacity();
     /* niewidoczne: nie rysujemy, ale pozycja trzyma się scrolla — inaczej po zjechaniu z hero
        schody „dogoniłyby” stronę same, przewijając się szybko bez udziału użytkownika */
-    if (op < .01) { f = PER + stopPos() * PER; sxS = null; if (wasVisible) { wasVisible = false; stage.style.opacity = 0; } return; }
-    if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; }
-    rib.style.opacity = Math.min(.45, op * .6).toFixed(3); ribHi.style.opacity = Math.min(.35, op * .5).toFixed(3);
+    if (op < .01) { f = PER + stopPos() * PER; sxS = null; if (wasVisible) { wasVisible = false; stage.style.opacity = 0; stage.style.visibility = 'hidden'; sig = ''; } return; }
+    if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; stage.style.visibility = ''; }
     /* przystanki mają być widoczne także w przygaszonym środku strony */
     const stopOp = Math.max(op, dark() ? .3 : .36), litOp = Math.max(op, .7);
     /* bezwładność + limit prędkości: przy szybkim scrollu schody nie „lecą”, tylko płynnie doganiają */
-    const df = (PER + stopPos() * PER - f) * (reduced ? 1 : .045);
-    f += reduced ? df : Math.max(-.08, Math.min(.08, df));           // bezwładność zamiast GSAP
+    const tf = PER + stopPos() * PER, df = (tf - f) * (reduced ? 1 : .045);
+    /* końcówkę dociągamy od razu: wykładniczy „ogon” trzymałby pętlę przy pracy jeszcze przez sekundy */
+    f = Math.abs(tf - f) < .004 ? tf : f + (reduced ? df : Math.max(-.08, Math.min(.08, df)));           // bezwładność zamiast GSAP
     const W = innerWidth, H = innerHeight, mob = W < 760;
+    /* wstęga: pełnoekranowe SVG z mieszaniem — przerysowanie ścieżki to raster całego ekranu.
+       W środku strony ma kilka procent krycia, więc na telefonie rysujemy ją dopiero, gdy ją widać */
+    const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
+    if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
+    if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
     const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = 900;
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
@@ -114,20 +125,28 @@
     for (let k = 1; k < anchors.length; k++) if (f <= anchors[k][0]) {
       const a = anchors[k - 1], b = anchors[k], t = smooth(a[0], b[0], f); sx = a[1] + (b[1] - a[1]) * t; break; }
     /* przejście między brzegami: osobna, wolna bezwładność z limitem (max ~0.25% szerokości na klatkę) */
-    if (sxS === null || reduced) sxS = sx;
+    if (sxS === null || reduced || Math.abs(sx - sxS) < .002) sxS = sx;
     else sxS += Math.max(-.0025, Math.min(.0025, (sx - sxS) * .025));
     side = sxS > .5 ? 1 : -1;
+    if (calm) {
+      /* nic się nie zmieniło od ostatniej klatki (pozycja, krycie, rozmiar okna, motyw) → zero pracy */
+      const s = f.toFixed(3) + '|' + op.toFixed(3) + '|' + W + '|' + H + '|' + (sxS === null ? '' : sxS.toFixed(4)) + (dark() ? 'd' : 'l');
+      if (s === sig) return;
+      sig = s;
+    }
     const lead = smooth(PER * .2, PER * 1.8, f);
     const cx = W * sxS + mx * 18, cy = H * (.62 - lead * .12) + my * 12;
     /* stały ruch: spirala powoli się obraca i „oddycha”, każdy stopień lekko się unosi */
-    const tt = (now - t0) / 1000, idle = reduced ? 0 : tt * .025 + Math.sin(tt / 3.2) * .03;
+    const tt = (now - t0) / 1000, idle = calm ? 0 : tt * .025 + Math.sin(tt / 3.2) * .03;
     const lit = Math.round(f), pts = [];
     for (let i = 0; i < N; i++) {
       const r = i - f, el = slabs[i];
       const tag = tags[i];
-      if (Math.abs(r) > 9) { if (el.style.opacity !== '0') el.style.opacity = 0; if (tag) tag.style.opacity = 0; continue; }
+      /* poza zasięgiem: visibility zamiast krycia 0 — przeglądarka zwalnia teksturę warstwy */
+      if (Math.abs(r) > 9) { show(el, false); if (tag) show(tag, false); continue; }
+      show(el, true); if (tag) show(tag, true);
       const th = r * .45 + idle + mx * .08;
-      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (reduced ? 0 : Math.sin(tt * .9 + i * .8) * 3);
+      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
       const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / 9);
       const isStop = !!tag, isLit = isStop && Math.abs(r) < .5;
@@ -155,14 +174,14 @@
       el.classList.toggle('lit', isLit);
       pts.push([px, py + 10 * k]);
     }
-    if (pts.length > 2) {
+    if (ribOn && pts.length > 2) {
       let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
       for (let i = 0; i < pts.length - 1; i++) {
         const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
         d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
       }
       rib.setAttribute('d', d); ribHi.setAttribute('d', d);
-      if (!reduced) ribHi.style.strokeDashoffset = (-tt * 140 % 1400).toFixed(0);   // błysk biegnący po wstędze
+      if (!calm) ribHi.style.strokeDashoffset = (-tt * 140 % 1400).toFixed(0);   // błysk biegnący po wstędze
     }
   }
   requestAnimationFrame(frame);
