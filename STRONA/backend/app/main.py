@@ -14890,18 +14890,16 @@ def _cfg_ctx(prods: list[dict]) -> dict | None:
     md = int(sel["min_trading_days"] or 0)
     if instant:
         path = [{"n": "&#10003;", "cap": "Funded · day one", "val": f'<span id="cfg-split">{split}%</span> split',
-                 "days": max(md, 1), "note": f"min {md} trading days to payout", "gold": True}]
+                 "days": max(md, 1), "note": f"{md} days to payout", "gold": True}]
     else:
         path = [
-            {"n": "1", "cap": "Phase 1", "val": f"+{sel['profit_target_p1']:g}% · ${tgt1:,}", "days": max(md, 1), "note": f"min {md} trading days"},
-            {"n": "2", "cap": "Phase 2", "val": f"+{sel.get('profit_target_p2') or 0:g}% · ${tgt2:,}", "days": max(md, 1), "note": f"min {md} trading days"},
-            {"n": "&#10003;", "cap": "Funded", "val": f'<span id="cfg-split">{split}%</span> split', "days": max(md, 1), "note": f"min {md} days to payout", "gold": True},
+            {"n": "1", "cap": "Phase 1", "val": f"+{sel['profit_target_p1']:g}% · ${tgt1:,}", "days": max(md, 1), "note": f"{md} days"},
+            {"n": "2", "cap": "Phase 2", "val": f"+{sel.get('profit_target_p2') or 0:g}% · ${tgt2:,}", "days": max(md, 1), "note": f"{md} days"},
+            {"n": "&#10003;", "cap": "Funded", "val": f'<span id="cfg-split">{split}%</span> split', "days": max(md, 1), "note": f"{md} days", "gold": True},
         ]
     first_days = md * len(path)
-    rules = [{"t": f"Daily loss {sel['max_daily_loss_pct']:g}%"},
-             {"t": f"Max loss {sel['max_overall_loss_pct']:g}%"},
-             {"t": "Static DD"},
-             {"t": "News ✓", "ok": True}]
+    rules = (f"Daily loss {sel['max_daily_loss_pct']:g}% · Max loss {sel['max_overall_loss_pct']:g}% · "
+             "Static drawdown · News trading allowed")
     return {
         "tabs": tabs,
         "sizes": [{"key": p["key"], "label": _size_label(p["account_size"]),

@@ -88,10 +88,10 @@
     const instant = p.steps === 0, sp = splitPct + '%', md = +p.min_trading_days || 0, every = +(el.dataset.every || 14);
     const t1 = Math.round(p.account_size * p.profit_target_p1 / 100), t2 = Math.round(p.account_size * (p.profit_target_p2 || 0) / 100);
     const sg = instant
-      ? [['&#10003;', 'Funded · day one', `<span id="cfg-split">${sp}</span> split`, `min ${md} trading days to payout`, 1]]
-      : [['1', 'Phase 1', `+${p.profit_target_p1}% · $${fmt(t1)}`, `min ${md} trading days`],
-         ['2', 'Phase 2', `+${p.profit_target_p2 || 0}% · $${fmt(t2)}`, `min ${md} trading days`],
-         ['&#10003;', 'Funded', `<span id="cfg-split">${sp}</span> split`, `min ${md} days to payout`, 1]];
+      ? [['&#10003;', 'Funded · day one', `<span id="cfg-split">${sp}</span> split`, `${md} days to payout`, 1]]
+      : [['1', 'Phase 1', `+${p.profit_target_p1}% · $${fmt(t1)}`, `${md} days`],
+         ['2', 'Phase 2', `+${p.profit_target_p2 || 0}% · $${fmt(t2)}`, `${md} days`],
+         ['&#10003;', 'Funded', `<span id="cfg-split">${sp}</span> split`, `${md} days`, 1]];
     const html = sg.map(([n, cap, val, note, g], i) =>
       `<div class="hx-sg${g ? ' gold' : ''}" style="--n:${Math.max(md, 1)};--i:${i}"><small>${cap}</small><b>${val}</b><div class="hx-bar"><span class="hx-node">${n}</span></div><em>${note}</em></div>`).join('')
       + '<div class="hx-pay"><small>&nbsp;</small><b>&nbsp;</b><div class="hx-bar"><span class="hx-node gold">' + COINS + '</span></div><em>Payout</em></div>';
@@ -102,10 +102,9 @@
       if (!still) { el.classList.remove('run'); void el.offsetWidth; el.classList.add('run'); }
     }
     const foot = $('#cfg-path-foot');
-    if (foot) foot.innerHTML = `<span>Earliest 1st payout <b>${md * sg.length} trading days</b></span><span>${od ? 'then on demand' : `then every ${every} days`}</span>`;
+    if (foot) foot.innerHTML = `1st payout after <b>${md * sg.length} trading days</b>, ${od ? 'then on demand' : `then every ${every} days`}`;
     const rules = $('#cfg-rules');
-    if (rules) rules.innerHTML = [`Daily loss ${p.max_daily_loss_pct}%`, `Max loss ${p.max_overall_loss_pct}%`, 'Static DD']
-      .map(t => `<span>${t}</span>`).join('') + '<span class="ok">News ✓</span>';
+    if (rules) rules.textContent = `Daily loss ${p.max_daily_loss_pct}% · Max loss ${p.max_overall_loss_pct}% · Static drawdown · News trading allowed`;
   }
 
   window.PTFHeroView = { nf, tabs, size, path };

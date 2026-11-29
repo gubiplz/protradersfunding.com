@@ -215,6 +215,7 @@ document.getElementById('bogoX').addEventListener('click',function(){
 {% if nl_popup %}
 <div class="nl-modal nl-v-{{ nl_popup.variant }}" id="nlModal" hidden data-delay="{{ nl_popup.delay_s }}"{% if nl_popup.ends_at %} data-ends="{{ nl_popup.ends_at }}"{% endif %}>
   <div class="nl-card" role="dialog" aria-modal="true" aria-labelledby="nlTitle">
+    <div class="nl-art" aria-hidden="true"><img src="/static/img/hero/newsletter.webp" alt="" width="1040" height="446" loading="lazy"></div>
     <button type="button" class="nl-x" id="nlX" aria-label="Close">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="nl-brand"><img src="/static/img/logo.png" alt="" width="34" height="34"><span>The {{ site_name }} newsletter</span></div>

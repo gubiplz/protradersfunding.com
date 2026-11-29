@@ -72,3 +72,10 @@ html[data-theme=dark] .final .fin-art .hx-art-l{display:none}
   :root:root body .grad-text:not(.hx-gold){animation:none}
   :is(.btn,.btn-ghost,.btn-p,.btn-o):active{transform:none}
 }
+
+/* ---------- popup newslettera: granatowy pas z renderem z Figmy (w obu motywach) ---------- */
+.nl-card .nl-art{margin:-34px -36px 22px;height:168px;border-radius:24px 24px 0 0;overflow:hidden;background:#0B1220;position:relative}
+.nl-card .nl-art img{width:100%;height:100%;object-fit:cover;object-position:60% 50%;display:block}
+.nl-card .nl-art::after{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:linear-gradient(transparent,rgba(11,18,32,.35))}
+.nl-card .nl-x{z-index:2;color:#e9eef5;background:rgba(11,18,32,.45);border-color:rgba(255,255,255,.18)}
+@media (max-width:560px){.nl-card .nl-art{margin:-28px -22px 18px;height:130px;border-radius:20px 20px 0 0}}
