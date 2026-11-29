@@ -2191,9 +2191,9 @@
     window.addEventListener('pointercancel', off);
   });
   posBar.addEventListener('click', (e) => {
+    if (pbDragged) { pbDragged = false; return; }   // the click that ends a drag from a handle
     const b = e.target.closest('[data-pbt]');
     if (!b) return;
-    if (pbDragged) { pbDragged = false; return; }   // the click that ends a drag from a handle
     const id = +b.closest('[data-pb]').dataset.pb;
     if (b.dataset.pbt === 'close') closePos(id, null, b);
     else if (b.dataset.pbt === 'rev') reversePos(id, b);
@@ -2286,7 +2286,7 @@
         applyState(await api(`/api/terminal/positions/${id}`, { method: 'PATCH', body: JSON.stringify({ account_id: S.accId, tp: tp || null, sl: sl || null }) }));
         toast('TP / SL updated', `${tp ? 'TP ' + px(S.m, tp) : 'No TP'} · ${sl ? 'SL ' + px(S.m, sl) : 'No SL'}`);
         stopTpsl();
-      } catch (er) { toast('Could not update', er.message, true); }
+      } catch (er) { toast('Could not update', er.message, true); if (tpslEd && tpslEd.line) stopTpsl(); }   // line mode has no ✓ / ✕ to close it with
     });
   }
   tpslBar.addEventListener('click', (e) => {
@@ -2313,6 +2313,7 @@
     h.classList.add('drag');
     let moved = false;
     const mv = (ev) => {
+      if (!tpslEd) return;   // Escape or a closed position ended the edit mid-drag
       let pt = null;
       try { pt = chart.convertFromPixel({ x: 40, y: ev.clientY - r.top }, { paneId: 'candle_pane', absolute: true }); } catch (er) {}
       if (pt && ok(pt.value) && pt.value > 0) { moved = true; tpslEd[k] = roundPx(m, pt.value); tpslRender(); }
@@ -2355,7 +2356,7 @@
     const key = want.map((w) => `${w.id}${w.k}`).join(',');
     if (gripBar.dataset.k !== key) {
       gripBar.dataset.k = key;
-      gripBar.innerHTML = want.map((w) => `<button type="button" class="t-grip ${w.k}" data-gp="${w.id}" data-gk="${w.k}" title="Drag to move ${w.k === 'tp' ? 'take profit' : 'stop loss'}" aria-label="Move ${w.k === 'tp' ? 'take profit' : 'stop loss'}"><i></i></button>`).join('');
+      gripBar.innerHTML = want.map((w) => `<button type="button" class="t-grip ${w.k}" data-gp="${w.id}" data-gk="${w.k}" title="Drag to move ${w.k === 'tp' ? 'take profit' : w.k === 'ord' ? 'this order' : 'stop loss'}" aria-label="Move ${w.k === 'tp' ? 'take profit' : w.k === 'ord' ? 'order' : 'stop loss'}"><i></i></button>`).join('');
     }
     if (!want.length) return;
     let pane = null;
@@ -3137,8 +3138,9 @@
       const v = priceAtY(ev.clientY - r.top);
       if (v != null) { S.ordDrag.v = roundPx(m, v); drawLines(); }
     };
-    const up = async () => {
+    const up = async (ev) => {
       window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (ev && ev.type === 'pointercancel') { S.ordDrag = null; return drawLines(); }   // a gesture the browser took over never moves a live order
       const price = S.ordDrag.v;
       if (price === o.price) { S.ordDrag = null; return drawLines(); }
       try {
