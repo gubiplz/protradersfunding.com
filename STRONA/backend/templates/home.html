@@ -415,18 +415,35 @@
 <!-- ============================ AFFILIATE ============================ -->
 <section class="sec sec-tight">
   <div class="wrap">
-    <div class="aff-band" data-rv>
-      <div style="flex:1;min-width:min(260px,100%)">
+    {# Dwie kolumny: tekst z klikalnymi linkami, trzy kroki i CTA; z prawej render z Figmy
+       (para jasny/ciemny, static/img/affiliate) z plakietką 10%. Ikony: Phosphor duotone (MIT). #}
+    <div class="aff-band aff2" data-rv>
+      <div class="aff-copy">
         <span class="pill">Affiliate program</span>
-        <h2 style="margin-top:12px">Refer traders, earn on every challenge</h2>
-        <p>Share your personal link and earn 10% on each purchase made by traders you refer.
-           Claim commission in the portal as store credit — or other Rewards options.
-           <a href="/affiliate-terms" style="color:var(--acc)">Affiliate Terms</a>.</p>
-        <div style="margin-top:22px"><a class="btn" href="/affiliate">Become an Affiliate</a></div>
+        <h2>Refer traders, earn on every challenge</h2>
+        <p>Share your personal link and earn <b>10%</b> on every purchase made by traders you refer,
+           not just the first one. Claim your commission in the portal as store credit or through the other
+           <a href="/portal?view=rewards">Rewards options</a>. Full rules in the
+           <a href="/affiliate-terms">Affiliate Terms</a>.</p>
+        <ol class="aff-steps">
+          <li><span class="aff-ic"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M218.34,119.6,183.6,154.34a46.58,46.58,0,0,1-44.31,12.26c-.31.34-.62.67-.95,1L103.6,202.34A46.630,46.630,0,1,1,37.66,136.4L72.4,101.66A46.6,46.6,0,0,1,116.71,89.4c.31-.34.62-.67,1-1L152.4,53.66a46.63,46.63,0,0,1,65.94,65.94Z" opacity="0.2"/><path d="M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,7.78,8.22H152a8,8,0,0,0,8-7.78A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z"/></svg></span>
+            <span><b>Share your link</b><small>Copy it from <a href="/portal?view=rewards">Rewards</a> in the portal.</small></span></li>
+          <li><span class="aff-ic"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M224,64l-12.16,66.86A16,16,0,0,1,196.1,144H70.55L56,64Z" opacity="0.2"/><path d="M230.14,58.87A8,8,0,0,0,224,56H62.68L56.6,22.57A8,8,0,0,0,48.73,16H24a8,8,0,0,0,0,16h18L67.56,172.29a24,24,0,0,0,5.330,11.27,28,28,0,1,0,44.4,8.44h45.42A27.75,27.75,0,0,0,160,204a28,28,0,1,0,28-28H91.17a8,8,0,0,1-7.87-6.57L80.13,152h116a24,24,0,0,0,23.61-19.71l12.16-66.86A8,8,0,0,0,230.14,58.87ZM104,204a12,12,0,1,1-12-12A12,12,0,0,1,104,204Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,200,204Zm4-74.57A8,8,0,0,1,196.1,136H77.22L65.590,72H214.41Z"/></svg></span>
+            <span><b>They start a challenge</b><small>Any plan, any size, <a href="#pricing">2-Step or Instant</a>.</small></span></li>
+          <li><span class="aff-ic"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M240,132c0,19.88-35.82,36-80,36-19.6,0-37.56-3.17-51.47-8.44h0C146.76,156.85,176,142,176,124V96.72h0C212.52,100.06,240,114.58,240,132ZM176,84c0-19.88-35.820-36-80-36S16,64.12,16,84s35.82,36,80,36S176,103.88,176,84Z" opacity="0.2"/><path d="M184,89.57V84c0-25.08-37.83-44-88-44S8,58.92,8,84v40c0,20.89,26.25,37.49,64,42.46V172c0,25.08,37.83,44,88,44s88-18.92,88-44V132C248,111.3,222.58,94.68,184,89.57ZM232,132c0,13.22-30.79,28-72,28-3.73,0-7.43-.13-11.08-.37C170.49,151.77,184,139,184,124V105.74C213.87,110.19,232,122.27,232,132ZM72,150.25V126.46A183.74,183.74,0,0,0,96,128a183.74,183.74,0,0,0,24-1.54v23.79A163,163,0,0,1,96,152,163,163,0,0,1,72,150.25Zm96-40.32V124c0,8.39-12.41,17.4-32,22.87V123.5C148.91,120.37,159.84,115.71,168,109.93ZM96,56c41.21,0,72,14.78,72,28s-30.79,28-72,28S24,97.22,24,84,54.79,56,96,56ZM24,124V109.93c8.16,5.78,19.09,10.44,32,13.57v23.37C36.41,141.4,24,132.39,24,124Zm64,48v-4.17c2.63.1,5.29.17,8,.17,3.88,0,7.67-.13,11.39-.35A121.92,121.92,0,0,0,120,171.41v23.46C100.41,189.4,88,180.39,88,172Zm48,26.25V174.4a179.48,179.48,0,0,0,24,1.6,183.74,183.74,0,0,0,24-1.54v23.79a165.45,165.45,0,0,1-48,0Zm64-3.38V171.5c12.91-3.13,23.84-7.790,32-13.57V172C232,180.39,219.59,189.4,200,194.87Z"/></svg></span>
+            <span><b>You earn 10%</b><small>On every purchase they make.</small></span></li>
+        </ol>
+        <div class="aff-cta"><a class="btn" href="/affiliate">Become an Affiliate</a>
+          <a class="aff-more" href="/affiliate">How it works <span aria-hidden="true">→</span></a></div>
       </div>
-      <div style="text-align:center">
-        <div class="aff-pct grad-text">10%</div>
-        <div class="muted" style="font-size:13.5px">of every referred purchase</div>
+      <div class="aff-art">
+        {%- for t in ("light", "dark") %}
+        <img class="si-{{ t }}" src="/static/img/affiliate/network-{{ t }}.webp?v={{ asset_v }}"
+          srcset="/static/img/affiliate/network-{{ t }}.webp?v={{ asset_v }} 640w, /static/img/affiliate/network-{{ t }}@2x.webp?v={{ asset_v }} 1280w"
+          sizes="(max-width:900px) 92vw, 460px" alt="{{ 'A referral network with gold coins flowing to the centre' if t == 'light' else '' }}"
+          {%- if t == 'dark' %} aria-hidden="true"{% endif %} width="640" height="480" loading="lazy" decoding="async">
+        {%- endfor %}
+        <div class="aff-badge"><b class="aff-pct grad-text">10%</b><span>of every referred purchase</span></div>
       </div>
     </div>
   </div>

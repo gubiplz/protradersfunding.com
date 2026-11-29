@@ -373,11 +373,11 @@ body:has(.side.open) :is(.hd-fab,.hd-peek){opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.hd-panel .chat-row.hd-in,.hd-panel .hd-typing{animation:none}}
 
 /* ===== Launcher: Phosphor duotone na tarczy w kolorze marki (Messenger-like, bez połysku) ===== */
-.hd-fab{background:linear-gradient(145deg,#14a394 0%,#0b7f73 55%,#08645b 100%);border-color:rgba(255,255,255,.18);
+:root:root .hd-fab{background:linear-gradient(145deg,#14a394 0%,#0b7f73 55%,#08645b 100%);border-color:rgba(255,255,255,.18);
   box-shadow:0 12px 28px -12px rgba(8,127,115,.75),0 2px 6px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}
-html[data-theme=dark] .hd-fab{background:linear-gradient(145deg,#2fc2b1 0%,#159e91 55%,#0d7a6f 100%);border-color:rgba(255,255,255,.2)}
-.hd-fab.on{border-color:rgba(255,255,255,.32)}
-@media (hover:hover){.hd-fab:hover{border-color:rgba(255,255,255,.4);box-shadow:0 16px 34px -12px rgba(8,127,115,.9),0 2px 6px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.26)}}
+html[data-theme=dark]:root:root .hd-fab{background:linear-gradient(145deg,#2fc2b1 0%,#159e91 55%,#0d7a6f 100%);border-color:rgba(255,255,255,.2)}
+:root:root .hd-fab.on{border-color:rgba(255,255,255,.32)}
+@media (hover:hover){:root:root .hd-fab:hover{border-color:rgba(255,255,255,.4);box-shadow:0 16px 34px -12px rgba(8,127,115,.9),0 2px 6px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.26)}}
 .hd-fab-chat svg{width:30px;height:30px}
 .hd-fab.ping::after{border-color:#36b9a9}
 
@@ -455,3 +455,12 @@ html[data-theme=dark] .hd-fab{background:linear-gradient(145deg,#2fc2b1 0%,#159e
 @keyframes hd-w{to{opacity:1;filter:none}}
 .hd-flow .bub-t{opacity:0;animation:hd-w .3s .6s forwards}
 @media (prefers-reduced-motion:reduce){.hd-flow .hd-w,.hd-flow .bub-t{animation:none;opacity:1;filter:none}}
+
+/* Dymek zostaje na dole także przy pasku cookies: na szerszych ekranach pasek kończy się przed nim
+   (consent.css), więc --ck-h liczy się tylko na telefonie; po zamknięciu paska dymek płynnie zjeżdża. */
+@media(min-width:761px){
+  .hd-fab.hd-public{bottom:24px}
+  .hd-peek.hd-public,.hd-panel.hd-public{bottom:92px}
+  .hd-panel.hd-public{height:min(620px,calc(100dvh - 200px))}
+}
+.hd-fab.hd-public,.hd-peek.hd-public{transition:bottom .35s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.34,1.4,.64,1),opacity .2s,box-shadow .25s,border-color .25s}
