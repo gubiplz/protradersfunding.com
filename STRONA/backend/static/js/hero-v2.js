@@ -138,26 +138,26 @@ document.addEventListener('DOMContentLoaded', function () {
     hero.addEventListener('pointerleave', () => { card.style.setProperty('--ry', '0deg'); card.style.setProperty('--rx', '0deg'); });
   }
 
-  /* mobile: render pod tekstem przesuwa się wolniej niż strona (paralaksa scrolla) */
-  const artM = document.querySelector('.hx-art-m');
-  if (artM && !reduced) addEventListener('scroll', () => {
-    if (scrollY < innerHeight * 1.5) artM.style.setProperty('--hx-sy', (scrollY * -.12).toFixed(1) + 'px');
-  }, { passive: true });
   const c = document.getElementById('hxDust');
   if (!c || reduced) return;
   const x = c.getContext('2d'); let w, h, ps = [], on = true, dark = false;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const mobile = innerWidth < 760;
+  const dpr = mobile ? 1 : Math.min(devicePixelRatio || 1, 2);   // telefon: tańszy canvas
   function size() {
     w = c.width = c.offsetWidth * dpr; h = c.height = c.offsetHeight * dpr;
-    const n = Math.min(60, Math.round(w * h / (34000 * dpr * dpr)));
+    const n = Math.min(mobile ? 22 : 60, Math.round(w * h / (34000 * dpr * dpr)));
     ps = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, r: (Math.random() * 1.3 + .4) * dpr, v: (Math.random() * .22 + .05) * dpr, a: Math.random() * 6.28, g: Math.random() < .6 }));
   }
   size(); addEventListener('resize', size, { passive: true });
   /* pył na całej stronie głównej (canvas fixed), pauza gdy karta w tle */
-  document.addEventListener('visibilitychange', () => { on = !document.hidden; if (on) loop(); });
-  loop();
-  function loop() {
-    if (!on) return;
+  /* jedna pętla naraz: wcześniej powrót do karty odpalał drugą i od tej chwili rysowały dwie */
+  let running = false, last = 0;
+  document.addEventListener('visibilitychange', () => { on = !document.hidden; if (on && !running) { running = true; requestAnimationFrame(loop); } });
+  running = true; requestAnimationFrame(loop);
+  function loop(now) {
+    if (!on) { running = false; return; }
+    if (mobile && now - last < 32) { requestAnimationFrame(loop); return; }   // telefon: ~30 kl./s
+    last = now;
     dark = document.documentElement.dataset.theme === 'dark';
     x.clearRect(0, 0, w, h);
     for (const p of ps) {

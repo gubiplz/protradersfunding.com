@@ -117,3 +117,10 @@ html[data-theme=dark] .aff-why-art .hx-art-l{display:none}
 .aff-why-pct .aff-pct{line-height:1}
 @media (max-width:760px){.aff-why-art{flex-basis:100%;max-width:340px;margin:0 auto}}
 @media (prefers-reduced-motion:reduce){.aff-why-art img{animation:none}}
+
+/* ---------- kratka tła (strona główna i portal) ---------- */
+/* ledwo widoczna kratka (z pierwszej wersji hero), nad rombami i kropkami PTF */
+.lp-grid{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(11,18,32,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(11,18,32,.035) 1px,transparent 1px);background-size:64px 64px;
+  -webkit-mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%);mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%)}
+html[data-theme=dark] .lp-grid{background-image:linear-gradient(rgba(160,195,210,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(160,195,210,.045) 1px,transparent 1px)}

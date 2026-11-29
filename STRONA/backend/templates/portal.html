@@ -50,6 +50,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
      against, so the buy modal and /api/checkout can never disagree. -->
 </head>
 <body data-payout-days="{{ payout_days or 14 }}" data-leverage-max="{{ leverage_max or 100 }}" data-leverage="{{ leverage_text or '' }}">
+<div class="lp-grid" aria-hidden="true"></div>
 
 <!-- ======================= AUTH (split screen) ======================= -->
 <div id="auth" class="auth-wrap hidden">
