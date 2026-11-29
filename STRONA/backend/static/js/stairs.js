@@ -93,15 +93,15 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    if (lowFps && now - lastT < 32) return;   // telefony i słabsze CPU: ~30 kl./s, ruch i tak jest wolny
+    /* słabsze CPU bez dotyku: ~30 kl./s. Na telefonie pełna płynność — przy 30 kl./s schody
+       szarpały względem treści przewijanej palcem w 60/120 Hz; koszt klatki trzyma mniejszy zasięg */
+    if (lowFps && !calm && now - lastT < 32) return;
     lastT = now;
     const op = opacity();
     /* niewidoczne: nie rysujemy, ale pozycja trzyma się scrolla — inaczej po zjechaniu z hero
        schody „dogoniłyby” stronę same, przewijając się szybko bez udziału użytkownika */
     if (op < .01) { f = PER + stopPos() * PER; sxS = null; if (wasVisible) { wasVisible = false; stage.style.opacity = 0; stage.style.visibility = 'hidden'; sig = ''; } return; }
     if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; stage.style.visibility = ''; }
-    /* przystanki mają być widoczne także w przygaszonym środku strony */
-    const stopOp = Math.max(op, dark() ? .3 : .36), litOp = Math.max(op, .7);
     /* bezwładność + limit prędkości: przy szybkim scrollu schody nie „lecą”, tylko płynnie doganiają */
     const tf = PER + stopPos() * PER, df = (tf - f) * (reduced ? 1 : .045);
     /* końcówkę dociągamy od razu: wykładniczy „ogon” trzymałby pętlę przy pracy jeszcze przez sekundy */
@@ -138,22 +138,23 @@
     const cx = W * sxS + mx * 18, cy = H * (.62 - lead * .12) + my * 12;
     /* stały ruch: spirala powoli się obraca i „oddycha”, każdy stopień lekko się unosi */
     const tt = (now - t0) / 1000, idle = calm ? 0 : tt * .025 + Math.sin(tt / 3.2) * .03;
-    const lit = Math.round(f), pts = [];
+    /* telefon: mniej stopni naraz — każdy to osobna warstwa składana co klatkę, a nad nimi
+       nagłówek i karta newslettera liczą rozmycie tła od nowa przy każdym ruchu */
+    const RNG = mob ? 5.5 : 9, pts = [];
     for (let i = 0; i < N; i++) {
       const r = i - f, el = slabs[i];
       const tag = tags[i];
       /* poza zasięgiem: visibility zamiast krycia 0 — przeglądarka zwalnia teksturę warstwy */
-      if (Math.abs(r) > 9) { show(el, false); if (tag) show(tag, false); continue; }
+      if (Math.abs(r) > RNG) { show(el, false); if (tag) show(tag, false); continue; }
       show(el, true); if (tag) show(tag, true);
       const th = r * .45 + idle + mx * .08;
       const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
-      const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / 9);
-      const isStop = !!tag, isLit = isStop && Math.abs(r) < .5;
-      const sc = k * (mob ? .62 : .78) * (isLit ? 1.22 : isStop ? 1.12 : 1);
+      const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / RNG);
+      const sc = k * (mob ? .62 : .78);
       el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)}) rotate(${(-th * 6).toFixed(2)}deg)`;
       const depth = fade * (.35 + .65 * front);
-      el.style.opacity = (depth * (isLit ? litOp : isStop ? stopOp : op)).toFixed(3);
+      el.style.opacity = (depth * op).toFixed(3);
       if (tag) {
         /* etykieta po stronie, gdzie jest miejsce: po prawej stopnia, a przy prawej krawędzi po lewej */
         const tw = tag._w || (tag._w = tag.offsetWidth || 200);
@@ -165,13 +166,11 @@
         const tx = side > 0 ? W - Math.max(12, (gutter - w) / 2) - w : Math.max(12, (gutter - w) / 2);
         const ty = Math.max(90, Math.min(H - 60, py - 40 * sc));
         tag.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) translateY(-50%)`;
-        tag.style.opacity = ((isLit ? 1 : Math.max(0, 1 - Math.abs(r) / 1.6) * .45) * (front > .5 ? 1 : .35) * (1 - finK)).toFixed(3);
+        tag.style.opacity = (Math.max(0, 1 - Math.abs(r) / 1.6) * .45 * (front > .5 ? 1 : .35) * (1 - finK)).toFixed(3);
         tag.style.zIndex = 101;
-        tag.classList.toggle('lit', isLit);
       }
       el.style.zIndex = Math.round(front * 100);
       /* głębia bez filter:blur — blur na ruchomych elementach co klatkę zjadał budżet klatki na telefonach */
-      el.classList.toggle('lit', isLit);
       pts.push([px, py + 10 * k]);
     }
     if (ribOn && pts.length > 2) {
