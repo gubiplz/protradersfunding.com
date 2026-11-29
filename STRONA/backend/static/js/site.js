@@ -578,25 +578,21 @@
       if (cfgSb && oferujeSb(p) && p.steps === 0) q.set('sb', '1');
       if (cfgCoupon) q.set('coupon', cfgCoupon);
       const open = flipped.has(p.key);
-      return `<article class="chal-card${same ? ' still nt' : ''} pal-${cfgTier}-${i}${i === star ? ' star' : ''}${p.popular ? ' hot' : ''}${open ? ' flip' : ''}">
+      const C = window.PTFChal;
+      return `<article class="chal-card${same ? ' still nt' : ''}${C.cls(p, cfgTier, i)}${i === star ? ' star' : ''}${p.popular ? ' hot' : ''}${open ? ' flip' : ''}">
         <div class="chal-flip" role="button" tabindex="0" aria-label="$${p.account_size.toLocaleString('en-US')} ${model}: show or hide the rules"><div class="chal-inner">
           <div class="chal-face chal-front">
             <i class="chal-lines"></i><i class="chal-glare"></i>
             <i class="chal-mark"></i>
             <i class="chal-logo"></i>
             <div class="chal-price">${cfgPct ? `<s>${usd(p.price_usd + addons)}</s>` : ''}<b>${usd(fee)}</b> <small>USD</small>${addons ? `<em>incl. ${usd(addons)} add-ons</em>` : ''}</div>
+            <div class="chal-tags">${C.chip(p)}${p.popular ? '<i>Best value</i>' : ''}</div>
             <div class="chal-size">
-              ${p.popular ? '<i>Best value</i>' : ''}
               ${upSize ? `<i>You trade ${sizeLabel(upSize)}</i>` : ''}
               <strong>$${p.account_size.toLocaleString('en-US')}</strong>
               <span>${model} ${tierName} · min. ${p.min_trading_days} days</span>
             </div>
-            <ul class="chal-specs">
-              <li><small>Target</small><b>${p.steps === 0 ? 'None' : p.profit_target_p1 + '%'}</b></li>
-              <li><small>Daily</small><b>${p.max_daily_loss_pct}%</b></li>
-              <li><small>Max DD</small><b>${p.max_overall_loss_pct}%</b></li>
-              <li><small>Split</small><b>${splitPct(p)}%</b></li>
-            </ul>
+            ${C.specs(p, splitPct(p))}
           </div>
           <div class="chal-face chal-back">
             <i class="chal-lines"></i>

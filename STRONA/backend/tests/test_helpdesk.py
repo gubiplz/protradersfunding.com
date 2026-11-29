@@ -119,7 +119,11 @@ def test_pieniadze_i_wyniki_ida_do_czlowieka_bez_modelu(klient, model, tekst):
     chat = _wyslij(h, tekst)
     assert model["wywolania"] == 0, "takie tematy nie trafiają do modelu"
     assert chat["status"] == "open"
-    assert chat["thread"][-1]["body"] == helpdesk.PRZEKAZANIE
+    # Sama prośba o człowieka (bez treści sprawy) dostaje od razu prośbę o szczegóły,
+    # żeby bilet u admina dało się załatwić; temat z treścią — zwykłe przekazanie.
+    odp = chat["thread"][-1]["body"]
+    assert odp.startswith(helpdesk.PRZEKAZANIE)
+    assert ("account login" in odp) is (tekst == "Can I talk to a human?")
 
 
 def test_kategoria_pieniedzy_przekazuje_nawet_gdy_model_odpowiedzial(klient, model):
@@ -706,3 +710,152 @@ def test_dymek_oznacza_rozmowy_klientow_z_darmowym_kontem(klient, model):
     s.commit(); s.close()
     rozmowy = {c["id"]: c for c in client.get("/api/admin/support/chats", headers=ADMIN).json()["chats"]}
     assert rozmowy[chat["id"]]["free"] is False
+
+
+# ---------------- jakość odpowiedzi i higiena biletów ----------------
+def _faq(pytanie, thread=None):
+    from app.main import _czat_wiedza
+    s = SessionLocal()
+    try:
+        b, produkty = _czat_wiedza(s)
+        return helpdesk.odpowiedz_z_faq((thread or []) + [{"author": "trader", "body": pytanie}], b, produkty)
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("pytanie,artykul", [
+    # Wcześniej: „How do I start a challenge?" (bo jego odpowiedź ma słowo „details").
+    ("How do I get my MT5 login details?", "Where do I find my MT5 login, password and server credentials?"),
+    ("I lost my MT5 password", "Where do I find my MT5 login, password and server credentials?"),
+    ("what server do I use", "Where do I find my MT5 login, password and server credentials?"),
+    ("can I trade during news?", "Is news trading allowed? Weekend holding? EAs?"),
+    ("can I use copy trading", "Are EAs and bots allowed, also in the Built-in Terminal?"),
+    ("can I have two accounts", "Can I run multiple challenges?"),
+    ("do you have a discount code", "Do you accept coupon codes?"),
+    ("How do I get my MT5 account?", "When do I get my MT5 account?"),
+    ("my mt5 says invalid account", "How do I log in to MT5 and connect my account to MT5?"),
+    ("how do I verify my identity", "How do I complete KYC identity verification?"),
+    ("do I need to install anything", "Do I need MT5 installed, or can I trade in the browser?"),
+])
+def test_faq_trafia_we_wlasciwy_artykul_i_daje_link(silnik_faq, pytanie, artykul):
+    w = _faq(pytanie)
+    assert w["subject"] == artykul and w["resolution"] == "answered"
+    assert helpdesk.link_wpisu(artykul) in w["reply"]
+
+
+def test_faq_niepewny_nie_zgaduje_tylko_daje_linki(silnik_faq):
+    w = _faq("Do you sell branded hoodies or merchandise?")
+    assert w["reply"].startswith(helpdesk.NIE_WIEM) and w["resolution"] == "answered"
+    assert "/faq#q-" in w["reply"] and w["reply"].count("• ") <= 3
+
+
+def test_faq_cele_i_limity_bez_rozmiaru_z_katalogu(silnik_faq):
+    s = SessionLocal()
+    try:
+        from app.models import Product
+        produkty = s.query(Product).all()
+        f = helpdesk.fakty(produkty)
+        p = next(p for p in produkty if p.active and p.steps >= 2)
+    finally:
+        s.close()
+    cel = _faq("What's the profit target?")["reply"]
+    assert f"{p.profit_target_p1:g}% in phase 1" in cel and "/objectives" in cel
+    dd = _faq("what is the max drawdown")["reply"]
+    assert f"{f.max_2step:g}% on 2-Step" in dd and f"{f.max_instant:g}% on Instant Funding" in dd
+    # „Jak się liczy" dalej dostaje wyjaśnienie z artykułu, nie same liczby.
+    assert "equity at the start of the trading day" in _faq("How is the daily loss limit calculated?")["reply"]
+
+
+@pytest.mark.parametrize("tekst", ["help", "problem", "it doesn't work", "hi", "thanks!", "test", "ok"])
+def test_zwroty_i_ogolniki_bez_modelu_i_bez_zespolu(klient, model, tekst):
+    h, _ = klient
+    model["odp"] = _odp(resolution="needs_human", category="other")   # model by eskalował — nie pytamy go
+    chat = _wyslij(h, tekst)
+    assert model["wywolania"] == 0 and chat["status"] == "bot" and chat["id"] not in _admin_ids()
+    if tekst in ("help", "problem", "it doesn't work"):
+        assert chat["thread"][-1]["body"].startswith(helpdesk.DOPYTAJ)
+        assert "account login" in chat["thread"][-1]["body"]
+
+
+def test_ogolnik_dopytuje_raz_a_potem_normalnie(klient, model):
+    h, _ = klient
+    model["odp"] = _odp()
+    chat = _wyslij(h, "help")
+    chat = _wyslij(h, "please help", chat["id"])
+    assert model["wywolania"] == 1, "drugi ogólnik z rzędu idzie już do asystenta"
+    # Dopytanie nie liczy się jako próba pomocy (przycisk / auto-przekazanie).
+    assert helpdesk.pomijana(chat["thread"][1]["body"])
+
+
+def test_model_chce_oddac_ogolnik_to_najpierw_dopytanie(klient, model):
+    h, _ = klient
+    model["odp"] = _odp(reply="Passing you on.", resolution="needs_human", category="other")
+    chat = _wyslij(h, "i got a problem with something")
+    assert chat["status"] == "bot" and chat["thread"][-1]["body"].startswith(helpdesk.DOPYTAJ)
+    # Z konkretami model może już przekazać.
+    chat = _wyslij(h, "The terminal shows 'trade disabled' on login 70012 when I open EURUSD", chat["id"])
+    assert chat["status"] == "open"
+
+
+def test_przekazanie_bez_obietnicy_czasu(klient, model):
+    h, _ = klient
+    model["odp"] = _odp(reply="Our team will get back to you within 24 hours.", resolution="needs_human",
+                        category="other", summary="")
+    chat = _wyslij(h, "The leaderboard shows my nickname twice since yesterday")
+    assert chat["status"] == "open" and chat["thread"][-1]["body"] == helpdesk.PRZEKAZANIE
+
+
+def _notatka(chat_id):
+    pelny = client.get(f"/api/admin/tickets/{chat_id}", headers=ADMIN).json()
+    return next(m["body"] for m in pelny["thread"] if m["author"] == "ai_note")
+
+
+def test_brief_dla_admina_przy_bramce_i_przycisku(klient, model):
+    h, _ = klient
+    chat = _wyslij(h, "Where is my payout? I requested it on Monday")
+    notka = _notatka(chat["id"])
+    assert "Category: payout" in notka and "Issue:" in notka and "requested it on Monday" in notka
+    assert "Needs: check this trader's payout" in notka and len(notka.splitlines()) <= 4
+    # Przycisk po odpowiedzi asystenta: zespół widzi, co asystent już odpowiedział.
+    model["odp"] = _odp(reply="Open Settings and use Change Password.", subject="Password change")
+    drugi = _wyslij(h, "How do I change my password?")
+    client.post(f"/api/me/chat/{drugi['id']}/human", headers=h)
+    notka = _notatka(drugi["id"])
+    assert "Tried: assistant answered" in notka and "Change Password" in notka
+    # Sama prośba o człowieka: w notatce wprost, że szczegółów brak.
+    trzeci = _wyslij(h, "Can I talk to a human?")
+    assert "no details yet" in _notatka(trzeci["id"])
+
+
+def test_ta_sama_wiadomosc_bez_wzgledu_na_znaki():
+    assert helpdesk.ta_sama("How do I log in to MT5?", "how do i log in to mt5")
+    assert helpdesk.ta_sama("ok!!", "OK")
+    assert not helpdesk.ta_sama("How do I log in to MT5?", "How do I log in on mobile?")
+    assert not helpdesk.ta_sama("??", "!!")
+
+
+def test_regulamin_do_cytowania_bez_pieniedzy():
+    reguly = helpdesk.regulamin(str(TEMPLATES / "legal" / "terms.html"), "PTF", "s@x", "UTC+2")
+    tekst = " ".join(t for _, t in reguly)
+    assert reguly and "{{" not in tekst and "UTC+2" in tekst
+    assert "A trading day is a server-time day on which the account had an open position." in tekst
+    assert not any(helpdesk._REGULA_O_PIENIADZACH.search(t) for _, t in reguly)
+    assert {e.split()[1] for e, _ in reguly} <= {"§2", "§3", "§4", "§6", "§7"}
+
+
+def test_prompt_kompaktowy_z_linkami_cytatem_i_w_budzecie(silnik_faq):
+    from app.main import _czat_wiedza
+    s = SessionLocal()
+    try:
+        b, produkty = _czat_wiedza(s)
+    finally:
+        s.close()
+    thread = [{"author": "trader", "body": "Can I use a VPN when I travel?"}]
+    p = helpdesk.prompt_kompaktowy(thread, b, produkty, "PTF", "s@x")
+    assert "Link: " in p and "/faq#q-can-i-trade-from-a-shared-device" in p
+    assert "Terms §6" in p and "VPN, a proxy" in p                # fragment regulaminu do zacytowania
+    assert "within 24h" in p and "ONE short question" in p          # zasady: bez obietnic czasu, jedno dopytanie
+    assert p.count("\nQ: ") <= 4                                    # tylko kilka wpisów, nie całe FAQ
+    assert len(p) < 9000, len(p)                                    # ~2K tokenów: mieści się w 8K TPM Groqa
+    pelny = helpdesk.prompt_systemowy("PTF", "s@x", str(TEMPLATES / "faq.html"), "", None)
+    assert "<rules" in pelny and "Link: " in pelny

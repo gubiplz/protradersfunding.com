@@ -79,3 +79,7 @@ html[data-theme=dark] .pf-ck{--ckbg:linear-gradient(180deg,rgba(22,30,46,.94),rg
 /* With the phone menu open the bar would sit over its first links: step aside until it closes. */
 body.menu-open .pf-ck{display:none}
 @media(prefers-reduced-motion:reduce){.pf-ck{animation:none}}
+
+/* Pasek prywatności nie wchodzi pod dymek czatu: na szerszych ekranach kończy się przed nim,
+   więc dymek zostaje przy dolnej krawędzi (helpdesk.css). Telefon: pasek na całą szerokość. */
+@media(min-width:761px){.pf-ck:not(.pf-ck-corner){right:96px}}

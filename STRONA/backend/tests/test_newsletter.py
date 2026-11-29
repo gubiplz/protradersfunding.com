@@ -119,7 +119,7 @@ def test_strona_kontaktu_i_faq_z_pomoca():
         assert faq.count("<summary>") == 57   # 56 + dwa dopisane przed 11.2026 − pytanie o MT5 i terminal naraz (26.11)
         home = c.get("/").text
         assert 'id="nlModal"' in home and 'data-source="footer"' in home
-        assert "/static/img/steps/step-1.webp" in home and "1. Choose your challenge" in home
+        assert "/static/img/steps/step-1-light.webp" in home and "1. Choose your challenge" in home
         assert "/contact" in c.get("/sitemap.xml").text
 
 

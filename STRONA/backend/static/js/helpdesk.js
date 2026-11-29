@@ -89,12 +89,9 @@
   var T_HELP = SVG('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>');
   var T_MSG = SVG('<path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/>');
 
-  /* Ikona dymka: ciemna szklana tarcza z białym dymkiem cienką kreską (jak karty
-     portalu); po otwarciu płynnie zamienia się w strzałkę w dół. */
-  var FAB_IKONY = '<span class="hd-fab-ic hd-fab-chat" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"'
-    + ' stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
-    + '<path d="M12 4.5c-4.7 0-8.5 3.2-8.5 7.2 0 2.1 1 4 2.7 5.3L5.5 20.5l4-1.9c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.2 8.5-7.2S16.7 4.5 12 4.5z"/>'
-    + '<path d="M8.6 11.7h6.8M8.6 14.4h4"/></svg></span>'
+  /* Ikona dymka: Phosphor „chat-circle-dots" duotone (ta sama biblioteka co ikony
+     panelu, MIT); po otwarciu płynnie zamienia się w strzałkę w dół. */
+  var FAB_IKONY = '<span class="hd-fab-ic hd-fab-chat" aria-hidden="true">' + (window.HD_CHAT_ICO || '<svg viewBox="0 0 256 256" fill="currentColor"><path d="M224,128A96,96,0,0,1,79.93,211.11h0L42.54,223.58a8,8,0,0,1-10.12-10.12l12.47-37.39h0A96,96,0,1,1,224,128Z" opacity="0.2"/><path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-4-1.08,7.85,7.85,0,0,0-2.53.42L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Zm12-88a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm-44,0a12,12,0,1,1-12-12A12,12,0,0,1,96,128Zm88,0a12,12,0,1,1-12-12A12,12,0,0,1,184,128Z"/></svg>') + '</span>'
     + '<span class="hd-fab-ic hd-fab-down" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
     + ' stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg></span>';
 
@@ -396,6 +393,33 @@
     return '<div class="chat"><div class="chat-row them first last by-ai"><div class="chat-who">'
       + (ASSIST ? NAZWA_AI : 'Support team') + '</div><div class="bub">' + esc(tekst) + '</div></div></div>';
   }
+  /* Słowa dymka wchodzą po kolei (opacity + lekki blur, tylko transform/opacity/filter),
+     razem najwyżej ~0,9 s — tekst jest od razu w DOM, więc kopiowanie i czytniki ekranu
+     widzą całość; animuje się tylko wygląd. */
+  function splyw(bub) {
+    if (!bub || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var wezly = [], tw = document.createTreeWalker(bub, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) { return n.parentNode.closest('.bub-t') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }
+    });
+    while (tw.nextNode()) wezly.push(tw.currentNode);
+    var slowa = 0;
+    wezly.forEach(function (n) { slowa += (n.nodeValue.match(/\S+/g) || []).length; });
+    if (slowa < 4) return;
+    var krok = Math.min(28, 900 / slowa), i = 0;
+    bub.classList.add('hd-flow');
+    wezly.forEach(function (n) {
+      var frag = document.createDocumentFragment();
+      n.nodeValue.split(/(\s+)/).forEach(function (cz) {
+        if (!cz) return;
+        if (/^\s+$/.test(cz)) { frag.appendChild(document.createTextNode(cz)); return; }
+        var s = document.createElement('span');
+        s.className = 'hd-w'; s.style.animationDelay = Math.round(i++ * krok) + 'ms';
+        s.textContent = cz; frag.appendChild(s);
+      });
+      n.parentNode.replaceChild(frag, n);
+    });
+  }
+
   function rysujRozmowe() {
     var body = el('hd-body'), foot = el('hd-foot');
     naglowekRozmowy();
@@ -424,12 +448,15 @@
     body.dataset.odcisk = odcisk;
     var naDol = body.dataset.chat !== klucz || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
     // Ile dymków było w TEJ rozmowie przed przerysowaniem — animujemy tylko nowe (jak w komunikatorze).
-    var bylo = body.dataset.chat === klucz ? body.querySelectorAll('.chat-row').length : -1;
+    // Nowa rozmowa dostaje id dopiero z pierwszą odpowiedzią — to nadal TA SAMA rozmowa.
+    var bylo = body.dataset.chat === klucz || body.dataset.chat === 'new' ? body.querySelectorAll('.chat-row').length : -1;
     body.dataset.chat = klucz;
     // Stary orb znika razem z treścią — wyłącz jego animację, zanim go nadpiszemy.
     if (ORB_OFF) { ORB_OFF(); ORB_OFF = null; }
     body.innerHTML = powitanie() + (thread.length
-      ? chatHtml(thread, { me: 'trader', names: { ai: NAZWA_AI, admin: AGENT.name + ' · ' + AGENT.team } })
+      ? chatHtml(thread, { me: 'trader', names: { ai: NAZWA_AI, admin: AGENT.name + ' · ' + AGENT.team },
+        // ✓ / ✓✓ Seen tylko w rozmowie z zespołem — asystent „czyta" od razu.
+        seenId: CHAT && CHAT.mode === 'team' ? (CHAT.team_seen_id || 0) : null })
       : '')
       // libraries.dev: prawdziwy ThinkingOrb (ptf-fx.js); bez bundla zostają stare kropki.
       + (CZEKA ? (window.PTFFx
@@ -469,7 +496,11 @@
     // Dopiero teraz: pole pisania pod spodem zmienia wysokość okna rozmowy.
     // Pusta rozmowa zostaje u góry — powitanie i pytania czyta się od początku.
     var wiersze = body.querySelectorAll('.chat-row'), nowe = bylo >= 0 && wiersze.length > bylo;
-    for (var w = Math.max(bylo, 0); bylo >= 0 && w < wiersze.length; w++) wiersze[w].classList.add('hd-in');
+    for (var w = Math.max(bylo, 0); bylo >= 0 && w < wiersze.length; w++) {
+      wiersze[w].classList.add('hd-in');
+      // Nowa odpowiedź asystenta albo konsultanta „spływa" słowo po słowie, jak w żywej rozmowie.
+      if (/\bby-(ai|admin)\b/.test(wiersze[w].className)) splyw(wiersze[w].querySelector('.bub'));
+    }
     if (!thread.length && !CZEKA) body.scrollTop = 0;
     // Nowy dymek albo „pisze…" w otwartej rozmowie: płynny zjazd na dół; wejście w rozmowę: od razu.
     else if (naDol) body.scrollTo({ top: body.scrollHeight, behavior: (nowe || CZEKA) && bylo >= 0 ? 'smooth' : 'auto' });
@@ -637,9 +668,14 @@
     CHAT = CHAT || { mode: 'assistant', status: 'bot', thread: [] };
     CHAT.thread = (CHAT.thread || []).concat([{ author: 'trader', body: tekst, ts: new Date().toISOString() }]);
     CZEKA = CHAT.mode === 'assistant';
+    try { navigator.vibrate && matchMedia('(pointer: coarse)').matches && navigator.vibrate(6); } catch (e) { /* brak */ }
     rysuj();
+    var start = Date.now();
     try {
       var r = await zapytaj('/api/me/chat', { method: 'POST', body: JSON.stringify({ message: tekst, chat_id: id || null }) });
+      // Odpowiedź z bazy FAQ przychodzi w 50 ms — „pisze…" mignęłoby i zniknęło.
+      // Chwila namysłu (~0,7 s) wygląda jak rozmowa, a nie jak automat.
+      if (CZEKA && Date.now() - start < 700) await new Promise(function (ok) { setTimeout(ok, 700 - (Date.now() - start)); });
       CHAT = r.chat; meta(r);
     } catch (e) {
       if (typeof toast === 'function') toast('Message not sent: ' + e.message, 'err');
@@ -657,6 +693,16 @@
       CHAT = r.chat; meta(r); rysuj(); planuj();
     } catch (e) { if (typeof toast === 'function') toast('Error: ' + e.message, 'err'); }
   }
+
+  // Trader pisze w rozmowie u zespołu → panel admina pokazuje „typing…" (najwyżej co 3 s).
+  var PISZE_OST = 0;
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'hd-inp' || !CHAT || !CHAT.id || CHAT.mode !== 'team' || CHAT.status === 'closed') return;
+    var teraz = Date.now();
+    if (!e.target.value.trim() || teraz - PISZE_OST < 3000) return;
+    PISZE_OST = teraz;
+    zapytaj('/api/me/chat/' + CHAT.id + '/typing', { method: 'POST' }).catch(function () {});
+  });
 
   window.openHelpdesk = function (chatId) { return otworz(+chatId || 0); };
   window.hdOpenPeek = function (id) { otworz(id); };
