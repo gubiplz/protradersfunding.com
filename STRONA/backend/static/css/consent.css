@@ -82,4 +82,4 @@ body.menu-open .pf-ck{display:none}
 
 /* Pasek prywatności nie wchodzi pod dymek czatu: na szerszych ekranach kończy się przed nim,
    więc dymek zostaje przy dolnej krawędzi (helpdesk.css). Telefon: pasek na całą szerokość. */
-@media(min-width:761px){.pf-ck:not(.pf-ck-corner){right:96px}}
+@media(min-width:761px){.pf-ck:not(.pf-ck-corner){left:96px;right:96px}}   /* symetrycznie: pasek na środku, dymek czatu wolny */

@@ -317,3 +317,12 @@ html[data-theme=dark] .lps-tag{mix-blend-mode:normal}
   #certs .cs-mini{flex-basis:220px}
   #certs .cs-mini .cert-card{transform:scale(.3548)}
 }
+
+/* ---- ikonka przewijania pod hero (myszka z kółkiem) ---- */
+.hx-cue{position:absolute;left:50%;bottom:22px;z-index:2;width:24px;height:36px;margin-left:-12px;border-radius:13px;
+  border:1.5px solid var(--hx-line2);opacity:.85;transition:opacity .2s ease,border-color .2s ease;animation:hxIn .9s var(--hx-ease) 1.2s backwards}
+.hx-cue::after{content:"";position:absolute;left:50%;top:7px;width:3px;height:7px;margin-left:-1.5px;border-radius:2px;
+  background:var(--hx-gold2);animation:hxCue 1.8s ease-in-out infinite}
+@keyframes hxCue{60%{transform:translateY(10px);opacity:0}100%{opacity:0}}
+@media (hover:hover) and (pointer:fine){.hx-cue:hover{opacity:1;border-color:var(--hx-gold2)}}
+@media (max-width:1100px),(max-height:760px){.hx-cue{display:none}}

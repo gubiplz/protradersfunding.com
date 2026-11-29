@@ -20,7 +20,7 @@
     (s.compareDocumentPosition(fin) & Node.DOCUMENT_POSITION_FOLLOWING));
   if (!stops.length) return;
 
-  const PER = 4, N = (stops.length + 3) * PER;
+  const PER = 3, N = (stops.length + 3) * PER;
   const dark = () => document.documentElement.dataset.theme === 'dark';
   const src = () => dark() ? '/static/img/hero/slab-dark.webp' : '/static/img/hero/slab-light.webp';
   const slabs = [], tags = [];
@@ -70,16 +70,16 @@
   }
   function opacity() {
     const vb = scrollY + innerHeight, mob = innerWidth < 760;
-    const mid = mob ? .09 : (dark() ? .1 : .12);
+    const mid = mob ? .055 : (dark() ? .06 : .075);
     const enter = smooth(geo.hb + innerHeight * .35, geo.hb + innerHeight * .95, vb);
     const toFin = smooth(geo.ft, geo.ft + geo.fh * .8, vb);
     /* za końcowym CTA (newsletter, stopka, teksty prawne) schody gasną */
     const out = 1 - smooth(geo.ft + geo.fh, geo.ft + geo.fh + innerHeight * .7, scrollY + innerHeight * .5);
     finK = toFin;
-    return Math.max(mid * enter, .8 * toFin) * out;
+    return Math.max(mid * enter, .62 * toFin) * out;
   }
 
-  let finK = 0, side = 1;
+  let finK = 0, side = 1, sxS = null;
   let f = PER + stopPos() * PER, mx = 0, my = 0;
   if (fine && !reduced) addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
   const t0 = performance.now();
@@ -90,35 +90,40 @@
     const op = opacity();
     if (op < .01) { if (wasVisible) { wasVisible = false; stage.style.opacity = 0; } return; }   // niewidoczne: nie liczymy
     if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; }
-    rib.style.opacity = ribHi.style.opacity = Math.min(1, op * 1.1).toFixed(3);
+    rib.style.opacity = ribHi.style.opacity = Math.min(.85, op * 1.05).toFixed(3);
     /* przystanki mają być widoczne także w przygaszonym środku strony */
-    const stopOp = Math.max(op, dark() ? .58 : .66), litOp = Math.max(op, .95);
-    f += (PER + stopPos() * PER - f) * (reduced ? 1 : .085);           // bezwładność zamiast GSAP
+    const stopOp = Math.max(op, dark() ? .3 : .36), litOp = Math.max(op, .7);
+    /* bezwładność + limit prędkości: przy szybkim scrollu schody nie „lecą”, tylko płynnie doganiają */
+    const df = (PER + stopPos() * PER - f) * (reduced ? 1 : .045);
+    f += reduced ? df : Math.max(-.08, Math.min(.08, df));           // bezwładność zamiast GSAP
     const W = innerWidth, H = innerHeight, mob = W < 760;
     const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = 900;
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
        tak żeby każdy przystanek stał przy wolnym brzegu swojej sekcji; na końcu wraca do środka */
-    const xs = mob ? [.42, .76, .24] : [.44, .87, .13];
+    const xs = mob ? [.46, .7, .3] : [.5, .8, .2];
     const anchors = [[0, xs[0]]];
     for (let k = 0; k < stops.length; k++) anchors.push([PER * (k + 1), k % 2 ? xs[2] : xs[1]]);
     anchors.push([PER * (stops.length + 1), mob ? .55 : .62]);
     let sx = anchors[anchors.length - 1][1];
     for (let k = 1; k < anchors.length; k++) if (f <= anchors[k][0]) {
       const a = anchors[k - 1], b = anchors[k], t = smooth(a[0], b[0], f); sx = a[1] + (b[1] - a[1]) * t; break; }
-    side = sx > .5 ? 1 : -1;
+    /* przejście między brzegami: osobna, wolna bezwładność z limitem (max ~0.25% szerokości na klatkę) */
+    if (sxS === null || reduced) sxS = sx;
+    else sxS += Math.max(-.0025, Math.min(.0025, (sx - sxS) * .025));
+    side = sxS > .5 ? 1 : -1;
     const lead = smooth(PER * .2, PER * 1.8, f);
-    const cx = W * sx + mx * 18, cy = H * (.62 - lead * .12) + my * 12;
+    const cx = W * sxS + mx * 18, cy = H * (.62 - lead * .12) + my * 12;
     /* stały ruch: spirala powoli się obraca i „oddycha”, każdy stopień lekko się unosi */
-    const tt = (now - t0) / 1000, idle = reduced ? 0 : tt * .06 + Math.sin(tt / 2.4) * .05;
+    const tt = (now - t0) / 1000, idle = reduced ? 0 : tt * .025 + Math.sin(tt / 3.2) * .03;
     const lit = Math.round(f), pts = [];
     for (let i = 0; i < N; i++) {
       const r = i - f, el = slabs[i];
       const tag = tags[i];
       if (Math.abs(r) > 9) { if (el.style.opacity !== '0') el.style.opacity = 0; if (tag) tag.style.opacity = 0; continue; }
-      const th = r * .62 + idle + mx * .12;
-      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (reduced ? 0 : Math.sin(tt * 1.3 + i * .8) * 5);
+      const th = r * .45 + idle + mx * .08;
+      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (reduced ? 0 : Math.sin(tt * .9 + i * .8) * 3);
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
       const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / 9);
       const isStop = !!tag, isLit = isStop && Math.abs(r) < .5;

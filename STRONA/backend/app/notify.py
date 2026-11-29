@@ -612,6 +612,26 @@ def _tekst_html(tekst: str) -> list[str]:
     return parts
 
 
+def _next_html(steps: list[tuple[str, str]]) -> str:
+    """Sekcja „What's next” — ponumerowane kroki w złotych kółkach. Same fakty z silnika
+    (bez obietnic czasu: patrz zasada PTF „no time promises”)."""
+    rows = "".join(
+        f'''<tr><td width="34" style="padding:0 12px 14px 0;vertical-align:top">
+          <div style="width:28px;height:28px;border-radius:14px;background:#e6cb94;background:linear-gradient(135deg,#f3dfae,#c6a15b);
+            color:#3a2a0c;font:700 13px/28px {_FONT};text-align:center">{i}</div></td>
+        <td style="padding:2px 0 14px;vertical-align:top">
+          <div style="font:600 14px/1.35 {_FONT};color:{_INK}">{t}</div>
+          <div style="font:400 13px/1.55 {_FONT};color:{_MUTE};margin-top:2px">{d}</div></td></tr>'''
+        for i, (t, d) in enumerate(steps, 1))
+    return f'''
+   <tr><td style="padding:34px 44px 0">
+     <div style="border-top:1px solid {_HAIR};padding-top:26px">
+       <div style="font:600 11px/1 {_FONT};letter-spacing:.14em;text-transform:uppercase;color:{_GOLD};margin:0 0 16px">What's next</div>
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>
+     </div>
+   </td></tr>'''
+
+
 def _note_html(text: str) -> str:
     return f"""
    <tr><td align="center" style="padding:22px 44px 0">
@@ -779,6 +799,33 @@ def _jako_kampania(event: str, ctx: dict) -> dict | None:
                 "ends_ts": _ts(ctx.get("ends_at")) if flash else None,
                 "fine_print": "We send occasional emails about new challenge tiers, promotions and platform updates."}
     return None
+
+
+_NEXT_STEPS: dict[str, list[tuple[str, str]]] = {
+    "welcome": [("Pick a challenge", "2-Step Evaluation or Instant Funding, from $25K to $2M."),
+                ("Get your login", "Your account details arrive by email after checkout."),
+                ("Trade in the Built-in Terminal", "Right in your browser, nothing to install.")],
+    "credentials": [("Log in to the Built-in Terminal", "Use the login and password above."),
+                    ("Trade toward the target", "Respect the daily and maximum loss limits."),
+                    ("Track it live", "Objectives and progress update in your dashboard.")],
+    "challenge_granted": [("Log in to the Built-in Terminal", "Use the login and password above."),
+                          ("Trade toward the target", "Respect the daily and maximum loss limits."),
+                          ("Track it live", "Objectives and progress update in your dashboard.")],
+    "phase_passed": [("Your next phase is live", "Same account, new objective, counters start fresh."),
+                     ("Keep the minimum trading days", "Each phase has its own minimum."),
+                     ("Then you are funded", "And you trade for performance rewards.")],
+    "account_funded": [("Complete KYC", "One-time verification in your dashboard."),
+                       ("Trade the minimum days", "Your plan's minimum before the first payout."),
+                       ("Request your payout", "Your share of the simulated profit, by the plan's split.")],
+    "payout_requested": [("We review the request", "Account, trading history and verification."),
+                         ("You get an email", "Once it is approved, add or confirm your wallet."),
+                         ("The transfer starts", "And a payout certificate is issued.")],
+    "payout_approved": [("Keep trading", "The account stays funded."),
+                        ("Next request", "Bi-weekly, or any time with the On-demand add-on."),
+                        ("Share your certificate", "Every payout gets a verifiable certificate.")],
+    "breached": [("Review what happened", "The details are in your dashboard."),
+                 ("Start fresh", "Pick a new challenge whenever you are ready.")],
+}
 
 
 def _render_html(event: str, ctx: dict, subject: str) -> str | None:
@@ -1221,6 +1268,9 @@ def _render_html(event: str, ctx: dict, subject: str) -> str | None:
         parts.append(_unsub_html(ctx.get("unsubscribe_url")))
     else:
         return None
+    nastepne = _NEXT_STEPS.get("payout_requested" if event == "payout_requested" else event)
+    if nastepne:
+        parts.append(_next_html(nastepne))
     return _shell(parts, ctx.get("preferences_url"))
 
 
