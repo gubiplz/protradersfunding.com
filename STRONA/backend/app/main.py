@@ -14845,6 +14845,15 @@ def _size_label(v: float) -> str:
     return f"${v / 1e6:g}M" if v >= 1_000_000 else f"${round(v / 1000)}K"
 
 
+# Plakietki przy rozmiarach w kreatorze hero. Etykiety opisowe, nie statystyka
+# sprzedaży (patrz catalog.POPULAR_SIZE); lustro CFG_BADGES w site.js.
+# „Best value” idzie za polem `popular` z katalogu, jak w sklepie.
+_HERO_BADGES = {
+    300_000: {"txt": "Sweet spot", "cls": "b-steel"},
+    1_000_000: {"txt": "7-figure account", "cls": "b-obsidian"},
+}
+
+
 def _cfg_ctx(prods: list[dict]) -> dict | None:
     """Domyślny stan konfiguratora hero renderowany SERWEROWO.
 
@@ -14868,10 +14877,40 @@ def _cfg_ctx(prods: list[dict]) -> dict | None:
             tabs.append({"id": gid, "name": nazwa, "on": grupa is items,
                          "from_usd": f"{min(p['price_usd'] for p in grupa):,.0f}"})
     instant = sel["steps"] == 0
+    n = len(items)
+    sel_idx = items.index(sel)
+    pct = lambda i: round(i / (n - 1) * 100, 4) if n > 1 else 0
+    tgt1 = round(sel["account_size"] * sel["profit_target_p1"] / 100)
+    tgt2 = round(sel["account_size"] * (sel.get("profit_target_p2") or 0) / 100)
+    split = f"{sel['profit_split_pct']:g}"
+    # Lustro renderCfgPath() z site.js — oś czasu z faktów planu: licznik dni
+    # handlu zeruje się przy awansie fazy (rules.py), więc każda faza 2-Step ma
+    # własne minimum, a funded czeka min_trading_days do 1. wypłaty
+    # (poller.payout_days_left); potem interwał PAYOUT_INTERVAL_DAYS.
+    md = int(sel["min_trading_days"] or 0)
+    if instant:
+        path = [{"n": "&#10003;", "cap": "Funded · day one", "val": f'<span id="cfg-split">{split}%</span> split',
+                 "days": max(md, 1), "note": f"{md} days to payout", "gold": True}]
+    else:
+        path = [
+            {"n": "1", "cap": "Phase 1", "val": f"+{sel['profit_target_p1']:g}% · ${tgt1:,}", "days": max(md, 1), "note": f"{md} days"},
+            {"n": "2", "cap": "Phase 2", "val": f"+{sel.get('profit_target_p2') or 0:g}% · ${tgt2:,}", "days": max(md, 1), "note": f"{md} days"},
+            {"n": "&#10003;", "cap": "Funded", "val": f'<span id="cfg-split">{split}%</span> split', "days": max(md, 1), "note": f"{md} days", "gold": True},
+        ]
+    first_days = md * len(path)
+    rules = (f"Daily loss {sel['max_daily_loss_pct']:g}% · Max loss {sel['max_overall_loss_pct']:g}% · "
+             "Static drawdown · News trading allowed")
     return {
         "tabs": tabs,
         "sizes": [{"key": p["key"], "label": _size_label(p["account_size"]),
-                   "on": p["key"] == sel["key"]} for p in items],
+                   "short": _size_label(p["account_size"]).lstrip("$"), "pct": pct(i),
+                   "on": p["key"] == sel["key"]} for i, p in enumerate(items)],
+        "sel_idx": sel_idx, "sel_pct": pct(sel_idx),
+        "size_full": f"${round(sel['account_size']):,}",
+        "badge": ({"txt": "Best value", "cls": "b-gold"} if sel.get("popular")
+                  else _HERO_BADGES.get(round(sel["account_size"]))),
+        "path": path, "rules": rules, "first_days": first_days,
+        "payout_every": max(0, int(settings.payout_interval_days)),
         "fee": f"{round(sel['price_usd']):,}", "fee_raw": round(sel["price_usd"]),
         "instant": instant,
         "target_pct": f"{sel['profit_target_p1']:g}",
@@ -14879,7 +14918,7 @@ def _cfg_ctx(prods: list[dict]) -> dict | None:
         "target_usd_raw": round(sel["account_size"] * sel["profit_target_p1"] / 100),
         "split": f"{sel['profit_split_pct']:g}",
         "cta_key": sel["key"],
-        "cta_label": f"Start with {_size_label(sel['account_size'])} → ${round(sel['price_usd']):,}",
+        "cta_label": f"Start {_size_label(sel['account_size'])} challenge",
         "promo_any": any(p["promo_upgrade_size"] for p in prods),
     }
 

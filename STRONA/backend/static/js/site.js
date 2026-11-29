@@ -725,21 +725,8 @@
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
   /* ---------- hero: challenge configurator ---------- */
-  /* First paint uses server-inlined data — numbers are written directly, the
-     0 -> value ramp would look like the panel loading twice. */
+  /* First paint uses server-inlined data; boot re-render must not animate. */
   let instantRender = false;
-  function tweenNum(el, to, fmtFn) {
-    if (!el) return;
-    const from = parseFloat(el.dataset.v || '0');
-    el.dataset.v = to;
-    if (reduced || instantRender) { el.textContent = fmtFn(to); return; }
-    const t0 = performance.now(), D = 340;
-    (function step(t) {
-      const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
-      el.textContent = fmtFn(from + (to - from) * e);
-      if (k < 1) requestAnimationFrame(step);
-    })(t0);
-  }
   let cfgStep = '2step', cfgKey = null;
 
   function renderConfigurator() {
@@ -756,33 +743,17 @@
     if (!items.some(p => p.key === cfgKey)) {
       cfgKey = (items.find(p => p.account_size === 100000) || items[items.length - 1]).key;
     }
-    $('#cfg-tabs').innerHTML = [['2step', '2-Step Evaluation'], ['instant', 'Instant Funding']]
-      .filter(([id]) => gs[id].length)
-      .map(([id, nm]) => `<button class="cfg-tab${id === cfgStep ? ' on' : ''}" data-step="${id}">${nm}<small>from $${fmt(Math.min(...gs[id].map(p => p.price_usd)))}</small></button>`).join('');
-    $$('#cfg-tabs .cfg-tab').forEach(b => b.addEventListener('click', () => { cfgStep = b.dataset.step; cfgKey = null; renderConfigurator(); }));
-    $('#cfg-sizes').innerHTML = items.map(p =>
-      `<button class="cfg-size${p.key === cfgKey ? ' on' : ''}" data-key="${p.key}">${sizeLabel(p.account_size)}</button>`).join('');
-    $$('#cfg-sizes .cfg-size').forEach(b => b.addEventListener('click', () => { cfgKey = b.dataset.key; renderConfigurator(); }));
-
+    renderCfgTabs(gs);
     const p = items.find(x => x.key === cfgKey);
+    renderCfgSize(items, p);
     const instant = p.steps === 0;
     const { promo: kodPromo, coupon: kodKupon, pct: kodPct } = readCode();
     /* Rabat musi byc widoczny TU, a nie dopiero w cenniku nizej: pole na kod
        stoi w tej karcie, wiec bez tego wpisanie WELCOME10 nie robilo nic. */
     const oplata = Math.round(p.price_usd * (1 - kodPct / 100) * 100) / 100;
-    tweenNum($('#cfg-fee'), oplata, v => '$' + fmt(Math.round(v)));
     const feeNote = $('#cfg-fee-note');
     if (feeNote) feeNote.hidden = instant;   // the fee credit exists on 2-Step plans only
-    /* Instant Funding has no phases — the row says so instead of printing
-       a "+0% = $0" target. */
-    $('#cfg-target-label').textContent = instant ? 'Profit target' : 'Profit target — Phase 1';
-    if (instant) {
-      $('#cfg-target').textContent = 'None. Funded from day one';
-    } else {
-      $('#cfg-target').innerHTML = `+${p.profit_target_p1}% = $<span id="cfg-tusd"></span>`;
-      tweenNum($('#cfg-tusd'), p.account_size * p.profit_target_p1 / 100, v => fmt(Math.round(v)));
-    }
-    $('#cfg-split').textContent = splitPct(p) + '%';
+    renderCfgPath(p);
 
     /* Promo block: the size the account is actually created with. The API sends
        promo_upgrade_size only while the promo is live, and the upgrade itself
@@ -844,15 +815,14 @@
          each surface shows and charges Split Boost only on a plan that offers it
          (steps === 0 && oferujeSb), so a stale "true" on 2-Step costs nothing and
          the choice comes back when the visitor returns to Instant. */
-      const chip = (id, on, txt) =>
-        `<button type="button" class="cfg-chip${on ? ' on' : ''}" data-a="${id}">${txt}</button>`;
+      const chip = (id, on, nm, cena) =>
+        `<button type="button" class="hx-add${on ? ' on' : ''}" data-a="${id}" aria-pressed="${on}"><span class="hx-sw" aria-hidden="true"></span>${nm}<em>+$${cena}</em></button>`;
       pasek.innerHTML =
-        chip('wt', cfgWt, `${cfgWt ? '✓ ' : '+ '}Weekend trading $${CENA_WT}`)
-        + (oferujeCt(p) ? chip('ct', cfgCt, `${cfgCt ? '✓ ' : '+ '}EA Allowed $${cenaCt(p)}`) : '')
-        + chip('od', cfgOd, `${cfgOd ? '✓ ' : '+ '}On-demand payouts $${cenaOd(p)}`)
-        + (p.steps === 0 && oferujeSb(p) ? chip('sb', cfgSb, `${cfgSb ? '✓ ' : '+ '}Split Boost $${cenaSb(p)}`) : '')
-        + '<span class="cfg-chip-note">News trading <b>included</b></span>';
-      $$('#cfg-addons .cfg-chip').forEach(b => b.addEventListener('click', e => {
+        chip('wt', cfgWt, 'Weekend trading', CENA_WT)
+        + (oferujeCt(p) ? chip('ct', cfgCt, 'EA Allowed', cenaCt(p)) : '')
+        + chip('od', cfgOd, 'On-demand payouts', cenaOd(p))
+        + (p.steps === 0 && oferujeSb(p) ? chip('sb', cfgSb, `Split Boost +${SB_PP}%`, cenaSb(p)) : '');
+      $$('#cfg-addons .hx-add').forEach(b => b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         if (b.dataset.a === 'wt') cfgWt = !cfgWt;
         else if (b.dataset.a === 'ct') cfgCt = !cfgCt;
@@ -865,11 +835,7 @@
            Replacing innerHTML here made the synthetic click land on the new
            Split Boost chip and toggle it straight back on. */
         b.classList.toggle('on', on);
-        const label = b.dataset.a === 'wt' ? `Weekend trading $${CENA_WT}`
-          : b.dataset.a === 'ct' ? `EA Allowed $${cenaCt(p)}`
-          : b.dataset.a === 'od' ? `On-demand payouts $${cenaOd(p)}`
-          : `Split Boost $${cenaSb(p)}`;
-        b.textContent = `${on ? '✓ ' : '+ '}${label}`;
+        b.setAttribute('aria-pressed', on);
         const splitEl = $('#cfg-split');
         if (splitEl) splitEl.textContent = splitPct(p) + '%';
         const feeBase = Math.round(p.price_usd * (1 - kodPct / 100) * 100) / 100;
@@ -884,8 +850,8 @@
           if (cfgSb && oferujeSb(p) && p.steps === 0) q.set('sb', '1');
           if (kodKupon) q.set('coupon', kodKupon);
           cta.href = '/portal?' + q.toString();
-          cta.textContent = `Start with ${sizeLabel(p.account_size)} → $${fmt(Math.round(feeBase + addNow))}`;
         }
+        setNF($('#cfg-fee'), Math.round(feeBase + addNow));
         clearTimeout(window._chalRedraw);
         window._chalAddonLock = true;
         window._chalRedraw = setTimeout(() => {
@@ -907,8 +873,31 @@
     if (cfgSb && oferujeSb(p) && p.steps === 0) q.set('sb', '1');
     if (kodKupon) q.set('coupon', kodKupon);   /* bez tego rabat ginal po klikniciu */
     cta.href = '/portal?' + q.toString();
-    cta.textContent = `Start with ${sizeLabel(p.account_size)} → $${fmt(Math.round(razem))}`;
+    cta.innerHTML = `Start ${sizeLabel(p.account_size)} challenge <span class="arr" aria-hidden="true">→</span>`;
+    setNF($('#cfg-fee'), Math.round(razem));
+    /* code field: collapsed unless opened or a code is applied */
+    const wrap = $('#cfg-codewrap'), tog = $('#cfg-code-tog');
+    if (wrap && tog) {
+      const open = cfgCodeOpen || applied;
+      wrap.classList.toggle('open', open);
+      tog.setAttribute('aria-expanded', open);
+      tog.textContent = applied ? 'Code applied' : (anyPromo ? 'Have a promo code?' : 'Have a code?');
+      if (!tog._b) { tog._b = 1; tog.addEventListener('click', () => {
+        cfgCodeOpen = !wrap.classList.contains('open'); renderConfigurator();
+        if (cfgCodeOpen) setTimeout(() => { const i = $('#cfg-code'); if (i) i.focus(); }, 220);
+      }); }
+    }
   }
+
+  /* ---------- hero v2: view lives in hero-v2.js (window.PTFHeroView), only on / ---------- */
+  var cfgCodeOpen = false;
+  var SB_PP = 10;   // catalog.SPLIT_BOOST_PP
+  function HV() { return window.PTFHeroView; }
+  function setNF(el, v) { if (!el) return; if (HV()) HV().nf(el, v); else el.textContent = '$' + fmt(Math.round(v)); }
+  function renderCfgTabs(gs) { if (HV()) HV().tabs(gs, cfgStep, id => { cfgStep = id; cfgKey = null; renderConfigurator(); }); }
+  function renderCfgSize(items, p) { if (HV()) HV().size(items, p, sizeLabel, key => { cfgKey = key; renderConfigurator(); }); }
+  function renderCfgPath(p) { if (HV()) HV().path(p, splitPct(p), cfgOd, reduced || instantRender); }
+  window.addEventListener('pf:nf-ready', () => { if ($('#cfg')) renderConfigurator(); });
 
   async function products() {
     /* #objBody counts too: /objectives is a page with the rules table and no

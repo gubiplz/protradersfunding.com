@@ -1,0 +1,81 @@
+/* ============================================================
+   PTF FX — wspólne mikrodetale z hero v2, ładowane jako OSTATNI arkusz
+   na stronach publicznych (base.html) i w portalu (portal.html).
+   Tylko dekoracja i feedback: zero zmian układu, zero logiki.
+   - połysk przelatujący po głównych CTA (idle co kilka sekund + na hover),
+   - wciśnięcie scale(.97) na wszystkim, co się klika,
+   - złoty shimmer w .grad-text,
+   - mieniąca się złoto-turkusowa ramka na kartach-„bohaterach” (.fx-rim),
+   - jedne krzywe ruchu: ease-out cubic-bezier(.23,1,.32,1).
+   prefers-reduced-motion wyłącza ruch (feedback koloru zostaje).
+   ============================================================ */
+:root{--fx-ease:cubic-bezier(.23,1,.32,1)}
+
+/* ---------- połysk na CTA ---------- */
+:is(.btn,.btn-p){position:relative;overflow:hidden;isolation:isolate}
+:is(.btn,.btn-p)::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
+  transform:translateX(-120%);animation:fxShine 5.5s var(--fx-ease) infinite 1.4s}
+/* pseudo-losowe przesunięcie, żeby kilka przycisków obok siebie nie błyskało naraz */
+:is(.btn,.btn-p):nth-of-type(2n)::after{animation-delay:-1.9s}
+:is(.btn,.btn-p):nth-of-type(3n)::after{animation-delay:-3.4s}
+:is(.btn,.btn-p):is(:disabled,[aria-disabled=true],.disabled)::after{animation:none;opacity:0}
+@keyframes fxShine{0%,62%{transform:translateX(-120%)}86%,100%{transform:translateX(120%)}}
+@media (hover:hover) and (pointer:fine){
+  :is(.btn,.btn-p):not(:disabled):hover::after{animation:fxShineOnce 700ms var(--fx-ease) forwards}
+}
+@keyframes fxShineOnce{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+/* złoty przycisk „Best value” — połysk cieplejszy */
+.chal-card.hot .btn::after{background:linear-gradient(110deg,transparent 30%,rgba(255,246,220,.7) 50%,transparent 70%)}
+
+/* ---------- wciśnięcie ---------- */
+:is(.btn,.btn-ghost,.btn-p,.btn-o,.ptog,.psize,.chal-btn,.cfg-chip,.rc-tab,.code-btn,.faq summary,[role=tab],.sb-link,.botnav-btn,.icon-btn){
+  transition-property:transform,box-shadow,background-color,border-color,color,filter,opacity;
+  transition-timing-function:var(--fx-ease)}
+:is(.btn,.btn-ghost,.btn-p,.btn-o,.ptog,.psize,.chal-btn,.cfg-chip,.rc-tab,.code-btn,[role=tab],.sb-link,.botnav-btn,.icon-btn):active:not(:disabled){
+  transform:scale(.97);transition-duration:120ms}
+@media (hover:none){:is(.btn,.btn-p):hover{transform:none}}
+
+/* ---------- złoty shimmer w wyróżnieniach nagłówków ---------- */
+:root:root body .grad-text:not(.hx-gold){
+  background-image:linear-gradient(100deg,#8a6528 0%,#a8813d 30%,#A17B39 42%,#caa25a 50%,#A17B39 58%,#8a6528 100%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fxGold 8s linear infinite}
+html[data-theme=dark]:root:root body .grad-text:not(.hx-gold){
+  background-image:linear-gradient(100deg,#a17b39 0%,#e6cb94 30%,#c6a15b 45%,#fff1cf 52%,#c6a15b 60%,#a17b39 100%)}
+@keyframes fxGold{to{background-position:-220% 0}}
+
+/* ---------- ramka „bohatera” ---------- */
+.fx-rim,.risk-card{position:relative;isolation:isolate}
+:is(.fx-rim,.risk-card)::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:1;
+  background:conic-gradient(from var(--fx-a),rgba(198,161,91,0),rgba(198,161,91,.7),rgba(54,185,169,.6),rgba(54,185,169,0) 40%,rgba(198,161,91,0) 70%,rgba(198,161,91,.5));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:fxRim 9s linear infinite}
+@property --fx-a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes fxRim{to{--fx-a:360deg}}
+
+/* ---------- FINAL CTA na LP: klamra z hero (ten sam render, wyciszony) ---------- */
+.final .fin-art{position:absolute;left:50%;top:50%;width:min(1200px,120vw);aspect-ratio:16/9;transform:translate(-26%,-50%);
+  pointer-events:none;z-index:0;opacity:.5;
+  -webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 52%),radial-gradient(60% 60% at 60% 50%,#000 30%,transparent 75%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 30%,#000 52%),radial-gradient(60% 60% at 60% 50%,#000 30%,transparent 75%);mask-composite:intersect}
+@media (max-width:760px){.final .fin-art{opacity:.25;transform:translate(-40%,-30%)}}
+.final .fin-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;animation:fxFloat 10s ease-in-out infinite}
+.final .fin-art .hx-art-d{display:none}
+html[data-theme=dark] .final .fin-art{opacity:.55;mix-blend-mode:screen}
+html[data-theme=dark] .final .fin-art .hx-art-d{display:block}
+html[data-theme=dark] .final .fin-art .hx-art-l{display:none}
+.final>.wrap{position:relative;z-index:1}
+@keyframes fxFloat{50%{transform:translateY(-12px) rotate(-.5deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  :is(.btn,.btn-p)::after,:is(.fx-rim,.risk-card)::before,.final .fin-art img{animation:none}
+  :root:root body .grad-text:not(.hx-gold){animation:none}
+  :is(.btn,.btn-ghost,.btn-p,.btn-o):active{transform:none}
+}
+
+/* ---------- popup newslettera: granatowy pas z renderem z Figmy (w obu motywach) ---------- */
+.nl-card .nl-art{margin:-34px -36px 22px;height:168px;border-radius:24px 24px 0 0;overflow:hidden;background:#0B1220;position:relative}
+.nl-card .nl-art img{width:100%;height:100%;object-fit:cover;object-position:60% 50%;display:block}
+.nl-card .nl-art::after{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:linear-gradient(transparent,rgba(11,18,32,.35))}
+.nl-card .nl-x{z-index:2;color:#e9eef5;background:rgba(11,18,32,.45);border-color:rgba(255,255,255,.18)}
+@media (max-width:560px){.nl-card .nl-art{margin:-28px -22px 18px;height:130px;border-radius:20px 20px 0 0}}
