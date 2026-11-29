@@ -123,7 +123,19 @@
       $('[data-syms]').innerHTML = list.map((x) => `<button type="button" data-sym="${x.sym}">${x.sym.replace('USD', '')}</button>`).join('');
       chart = klinecharts.init($('[data-chart]'), { styles: styles(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: 'en-US' });
       // The page keeps scrolling over the chart; zoom stays on Ctrl/⌘ + wheel and on pinch.
-      $('[data-chart]').addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { capture: true, passive: true });
+      /* klinecharts słucha kółka na SAMYM kontenerze i robi preventDefault, więc stopPropagation na tym
+         samym elemencie nic nie dawało i strona przestawała się przewijać nad wykresem. Przechwytujemy
+         piętro wyżej (capture na rodzicu), zanim zdarzenie dojdzie do wykresu. */
+      const chartEl = $('[data-chart]');
+      (chartEl.parentElement || chartEl).addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey || !chartEl.contains(e.target)) return;
+        e.stopImmediatePropagation();
+        /* Chrome nie przewija strony nad płótnem wykresu (zmierzone: 0 px), a czasem przewija
+           z opóźnieniem — więc zawsze blokujemy domyślną akcję i przewijamy sami, dokładnie raz. */
+        e.preventDefault();
+        const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+        if (dy) scrollBy({ top: dy, left: 0, behavior: 'instant' });
+      }, { capture: true, passive: false });
       // Same on touch: a vertical swipe scrolls the page, a sideways one pans the chart.
       const area = $('[data-chart]');
       let tx = 0, ty = 0, dir = null;

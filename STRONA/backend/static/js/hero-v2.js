@@ -144,11 +144,13 @@ document.addEventListener('DOMContentLoaded', function () {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   function size() {
     w = c.width = c.offsetWidth * dpr; h = c.height = c.offsetHeight * dpr;
-    const n = Math.min(70, Math.round(w * h / (30000 * dpr * dpr)));
+    const n = Math.min(60, Math.round(w * h / (34000 * dpr * dpr)));
     ps = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, r: (Math.random() * 1.3 + .4) * dpr, v: (Math.random() * .22 + .05) * dpr, a: Math.random() * 6.28, g: Math.random() < .6 }));
   }
   size(); addEventListener('resize', size, { passive: true });
-  new IntersectionObserver(es => { on = es[0].isIntersecting; if (on) loop(); }).observe(hero);
+  /* pył na całej stronie głównej (canvas fixed), pauza gdy karta w tle */
+  document.addEventListener('visibilitychange', () => { on = !document.hidden; if (on) loop(); });
+  loop();
   function loop() {
     if (!on) return;
     dark = document.documentElement.dataset.theme === 'dark';

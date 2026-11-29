@@ -567,8 +567,8 @@ _WHY_REMINDER = "Reminder and offer emails about your {site} account."
 def _button_html(label: str, url: str) -> str:
     return f"""
    <tr><td align="center" style="padding:32px 44px 4px">
-     <a href="{url}" style="display:inline-block;background:{_INK};color:#ffffff;text-decoration:none;
-       font:600 15px/1 {_FONT};padding:16px 36px;border-radius:999px">{label}</a>
+     <a href="{url}" style="display:inline-block;background:#087F73;background:linear-gradient(135deg,#0a8a7d,#07695f);color:#ffffff;text-decoration:none;
+       font:600 15px/1 {_FONT};padding:16px 36px;border-radius:999px;box-shadow:0 8px 20px -8px rgba(8,127,115,.55)">{label} &rarr;</a>
    </td></tr>"""
 
 
@@ -641,11 +641,33 @@ def _footer_links_html(prefs_url: str | None) -> str:
 
 
 def _shell(parts: list[str], prefs_url: str | None = None, logo_row: bool = True) -> str:
+    """Wspólna oprawa maili PTF. Pas z renderem z Figmy (static/img/email/header.jpg, te same
+    schody co na stronie) + wiersz z logo, na dole pasek „dlaczego PTF”. Kampanie
+    (logo_row=False) mają własny hero i dostają tylko dolny pasek."""
     brand = settings.site_name
-    logo = f"{settings.app_base_url}/static/img/logo.png"
-    naglowek = (f'''<tr><td align="center" style="padding:46px 44px 28px">
-     <img src="{logo}" width="46" height="46" alt="{brand}" style="display:block">
+    base = settings.app_base_url
+    logo = f"{base}/static/img/logo.png"
+    naglowek = (f'''<tr><td style="padding:0;line-height:0;background:#0B1220">
+     <img src="{base}/static/img/email/header.jpg" width="560" alt="{brand}" style="display:block;width:100%;height:auto;border:0">
+   </td></tr>
+   <tr><td style="padding:22px 44px 0">
+     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+       <td style="padding:0 10px 0 0;vertical-align:middle"><img src="{logo}" width="30" height="30" alt="" style="display:block"></td>
+       <td style="vertical-align:middle;font:600 14px/1 {_FONT};color:{_INK};letter-spacing:-.01em">{brand}</td>
+     </tr></table>
+     <div style="height:2px;margin:18px 0 6px;border-radius:2px;background:#c6a15b;background:linear-gradient(90deg,#e6cb94,#c6a15b 40%,rgba(198,161,91,0))"></div>
    </td></tr>''' if logo_row else "")
+    zalety = "".join(
+        f'''<td width="33%" style="padding:0 6px;vertical-align:top;text-align:center">
+          <div style="font:600 12.5px/1.3 {_FONT};color:{_INK}">{t}</div>
+          <div style="font:400 11.5px/1.45 {_FONT};color:{_FAINT};margin-top:3px">{d}</div></td>'''
+        for t, d in (("Built-in terminal", "Trade in your browser"),
+                     ("Static drawdown", "Clear, published rules"),
+                     ("Verifiable", "Every certificate has an ID")))
+    pasek = f'''<tr><td style="padding:8px 30px 0">
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+       style="border-top:1px solid #eee7da;padding-top:22px;margin-top:6px"><tr>{zalety}</tr></table>
+   </td></tr>'''
     return f"""<!doctype html><html><body style="margin:0;padding:0;background:#f5f5f7">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f7;padding:44px 14px">
  <tr><td align="center">
@@ -653,7 +675,8 @@ def _shell(parts: list[str], prefs_url: str | None = None, logo_row: bool = True
     style="max-width:560px;width:100%;background:#ffffff;border-radius:22px;overflow:hidden">
    {naglowek}
    {''.join(parts)}
-   <tr><td style="padding:0 0 46px"></td></tr>
+   {pasek}
+   <tr><td style="padding:0 0 34px"></td></tr>
   </table>
   <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
    <tr><td align="center" style="padding:26px 30px 0">
