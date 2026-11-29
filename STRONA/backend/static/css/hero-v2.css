@@ -92,11 +92,15 @@ html[data-theme=dark]:root:root body .hx .hx-gold{background-image:linear-gradie
   box-shadow:var(--hx-card-shadow);transform:perspective(1400px) rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg));
   transition:transform .6s var(--hx-ease);animation:hxCard .9s var(--hx-ease) .25s backwards}
 @keyframes hxCard{from{opacity:0;translate:0 18px}}
-.hx-card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;z-index:-1;pointer-events:none;
-  background:conic-gradient(from var(--hx-a),rgba(198,161,91,0),rgba(198,161,91,.75),rgba(54,185,169,.65),rgba(54,185,169,0) 40%,rgba(198,161,91,0) 70%,rgba(198,161,91,.55));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:hxRim 8s linear infinite}
-@property --hx-a{syntax:'<angle>';inherits:false;initial-value:0deg}
-@keyframes hxRim{to{--hx-a:360deg}}
+/* Biegnąca ramka: pierścień wycięty maską, a w nim obracany kwadrat ze stałym gradientem stożkowym.
+   Obrót to sam transform (kompozytor). Wcześniej animowany był kąt gradientu (@property), co
+   w każdej klatce przemalowywało i rastrowało od nowa całą szklaną kartę. */
+.hx-rim{position:absolute;inset:0;border-radius:inherit;padding:1px;z-index:-1;pointer-events:none;overflow:hidden;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.hx-rim i{position:absolute;left:50%;top:50%;width:320px;height:320px;margin:-160px 0 0 -160px;will-change:transform;
+  background:conic-gradient(rgba(198,161,91,0),rgba(198,161,91,.75),rgba(54,185,169,.65),rgba(54,185,169,0) 40%,rgba(198,161,91,0) 70%,rgba(198,161,91,.55));
+  transform:scale(5);animation:hxRim 8s linear infinite}
+@keyframes hxRim{from{transform:scale(5) rotate(0deg)}to{transform:scale(5) rotate(360deg)}}
 .hx-card::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
   background:radial-gradient(380px 240px at var(--mx,70%) var(--my,0%),rgba(54,185,169,.12),transparent 70%)}
 .hx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
@@ -275,8 +279,8 @@ html[data-theme=dark] .lp-stairs{mix-blend-mode:screen}
 .lps-svg{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light}
 html[data-theme=dark] .lps-svg{mix-blend-mode:screen}
 .lps-slabs{position:absolute;inset:0}
-.lps-slab{position:absolute;left:0;top:0;width:420px;height:auto;will-change:transform,opacity;contain:layout paint;
-  -webkit-mask-image:radial-gradient(closest-side,#000 72%,transparent);mask-image:radial-gradient(closest-side,#000 72%,transparent)}
+/* wygaszenie brzegów jest w kanale alfa obrazu (slab-*-f.webp), bez maski CSS na każdej warstwie */
+.lps-slab{position:absolute;left:0;top:0;width:420px;height:auto;will-change:transform,opacity;contain:layout paint}
 html[data-theme=dark] .lps-slab{mix-blend-mode:screen}
 .lps-slab.lit{filter:drop-shadow(0 0 24px rgba(54,185,169,.8)) drop-shadow(0 0 8px rgba(230,203,148,.9))!important}
 .lps-tag{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:10px;white-space:nowrap;
@@ -335,3 +339,10 @@ html[data-theme=dark] .lps-tag{mix-blend-mode:normal}
 /* telefon: bez izolacji hero — render (screen) miesza się z prawdziwym tłem strony; w izolowanej
    warstwie mieszał się z pustką i jego granatowe tło rysowało twardą krawędź nad schodami */
 @media (max-width:1100px){.hx{isolation:auto}.hx-art-m{z-index:-1}}
+
+/* ---- wydajność: telefon i dotyk ----
+   Poświata hero stoi w miejscu: dryf rozmytej warstwy 140% ekranu pod szklanym nagłówkiem
+   wymuszał liczenie rozmycia tła w każdej klatce, także podczas przewijania. */
+@media (max-width:1100px),(hover:none){.hx-aurora{animation:none}}
+/* telefon: ramka karty stoi. Jej ruch wymuszał 60 kl./s składania karty razem z rozmyciem tła pod nią. */
+@media (max-width:760px){.hx-rim i{animation:none;transform:scale(5) rotate(38deg)}}

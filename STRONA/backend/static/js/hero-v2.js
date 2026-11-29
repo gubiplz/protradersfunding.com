@@ -151,11 +151,15 @@ document.addEventListener('DOMContentLoaded', function () {
   size(); addEventListener('resize', size, { passive: true });
   /* pył na całej stronie głównej (canvas fixed), pauza gdy karta w tle */
   /* jedna pętla naraz: wcześniej powrót do karty odpalał drugą i od tej chwili rysowały dwie */
-  let running = false, last = 0;
-  document.addEventListener('visibilitychange', () => { on = !document.hidden; if (on && !running) { running = true; requestAnimationFrame(loop); } });
-  running = true; requestAnimationFrame(loop);
+  let running = false, last = 0, near = true;
+  const start = () => { if (on && near && !running) { running = true; requestAnimationFrame(loop); } };
+  document.addEventListener('visibilitychange', () => { on = !document.hidden; start(); });
+  /* telefon: pył tylko przy hero. Pełnoekranowy canvas odświeżany 30×/s pod szklanym nagłówkiem
+     trzymał kompozytor w ciągłej pracy na całej stronie, także w trakcie przewijania */
+  if (mobile && window.IntersectionObserver) new IntersectionObserver(es => { near = es[es.length - 1].isIntersecting; start(); }).observe(hero);
+  start();
   function loop(now) {
-    if (!on) { running = false; return; }
+    if (!on || !near) { running = false; if (!near) x.clearRect(0, 0, w, h); return; }
     if (mobile && now - last < 32) { requestAnimationFrame(loop); return; }   // telefon: ~30 kl./s
     last = now;
     dark = document.documentElement.dataset.theme === 'dark';

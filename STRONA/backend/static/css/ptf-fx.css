@@ -124,3 +124,6 @@ html[data-theme=dark] .aff-why-art .hx-art-l{display:none}
   background-image:linear-gradient(rgba(11,18,32,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(11,18,32,.035) 1px,transparent 1px);background-size:64px 64px;
   -webkit-mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%);mask-image:radial-gradient(120% 90% at 50% 40%,#000 30%,transparent 90%)}
 html[data-theme=dark] .lp-grid{background-image:linear-gradient(rgba(160,195,210,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(160,195,210,.045) 1px,transparent 1px)}
+
+/* ---- animacje w pętli stoją, gdy elementu nie ma na ekranie (klasę ustawia ptf-fx.js) ---- */
+.fx-off,.fx-off::before,.fx-off::after,.fx-off *,.fx-off *::before,.fx-off *::after{animation-play-state:paused!important}
