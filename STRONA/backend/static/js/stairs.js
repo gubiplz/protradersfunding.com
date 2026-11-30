@@ -23,6 +23,9 @@
   if (!stops.length) return;
 
   const PER = 3, N = (stops.length + 3) * PER;
+  /* Ruch w bok przy scrollu (user 2026-11-30, wariant d z dema): ~35 px na 100 px scrolla zamiast ~100–160.
+     SPIN = obrót stopnia na krok spirali; brzegi 60/40% zamiast 80/20% (przeskok środka co sekcję był głównym ruchem). */
+  const SPIN = .15, XS_DESK = [.5, .6, .4], XS_MOB = [.46, .56, .44];
   const dark = () => document.documentElement.dataset.theme === 'dark';
   const src = () => dark() ? '/static/img/hero/slab-dark-f.webp' : '/static/img/hero/slab-light-f.webp';
   const slabs = [], tags = [];
@@ -120,7 +123,7 @@
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
        tak żeby każdy przystanek stał przy wolnym brzegu swojej sekcji; na końcu wraca do środka */
-    const xs = mob ? [.46, .7, .3] : [.5, .8, .2];
+    const xs = mob ? XS_MOB : XS_DESK;
     const anchors = [[0, xs[0]]];
     for (let k = 0; k < stops.length; k++) anchors.push([PER * (k + 1), k % 2 ? xs[2] : xs[1]]);
     anchors.push([PER * (stops.length + 1), mob ? .55 : .62]);
@@ -150,7 +153,7 @@
       /* poza zasięgiem: visibility zamiast krycia 0 — przeglądarka zwalnia teksturę warstwy */
       if (Math.abs(r) > RNG) { show(el, false); if (tag) show(tag, false); continue; }
       show(el, true); if (tag) show(tag, true);
-      const th = r * .45 + idle + mx * .08;
+      const th = r * SPIN + idle + mx * .08;
       const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
       const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / RNG);
