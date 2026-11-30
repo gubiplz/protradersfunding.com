@@ -750,7 +750,6 @@ function bootRetry(msg){
 const AUTH_LIVE=[['Gold','xyz:GOLD',1,'$'],['S&P 500','xyz:SP500',1,''],['Bitcoin','BTC',0,'$'],['EUR/USD','xyz:EUR',5,'']];
 let authLiveT=0;
 async function loadAuthStats(){
-  authCube();
   try{const m=await api('/api/terminal/markets');if(m.markets&&m.markets.length>=10)$('auth-mkts').textContent=m.markets.length}catch(e){}
   clearInterval(authLiveT);
   const tick=async()=>{
@@ -767,53 +766,6 @@ async function loadAuthStats(){
   };
   tick();authLiveT=setInterval(tick,15000);
 }
-/* Gold coin: idle spin, tilts after the pointer, drag to spin with inertia. The edge is a
-   stack of thin discs between the two faces. Plain CSS 3D — nothing to download. */
-function authCube(){
-  const box=$('authCoin'),c=$('authCoinInner');
-  if(!box||!c||box.dataset.on)return;
-  box.dataset.on='1';
-  if(!c.children.length){
-    const T=7,n=14,h=[];
-    for(let i=0;i<n;i++)h.push(`<i class="ac-l${i%2?' edge':''}" style="--z:${(-T+i*(2*T)/(n-1)).toFixed(2)}px"></i>`);
-    h.push(`<div class="ac-face back" style="--z:${T}px"><img src="/static/img/logo.png" alt=""></div>`);
-    h.push(`<div class="ac-face front" style="--z:${T}px"><img src="/static/img/logo.png" alt=""></div>`);
-    c.innerHTML=h.join('');
-  }
-  /* The coin faces the visitor and sways a little; a drag spins it (with inertia) and it
-     settles face-on again. A coin that never stops spinning is seen edge-on half the time. */
-  const RED=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let spin=0,tilt=0,vy=0,vx=0,drag=null,hx=0,hy=0;
-  const paint=(t)=>{
-    const sway=RED?0:Math.sin(t/1900)*13,bob=RED?0:Math.sin(t/2400)*5;
-    c.style.transform=`rotateX(${(-10+bob+tilt+hy).toFixed(2)}deg) rotateY(${(-22+sway+spin+hx).toFixed(2)}deg)`;
-  };
-  const step=(t)=>{
-    if(!$('auth')||$('auth').classList.contains('hidden')){box.dataset.on='';return}
-    if(!drag){
-      spin+=vy;tilt+=vx;vy*=.95;vx*=.9;
-      if(Math.abs(vy)<.6){const home=Math.round(spin/360)*360;spin+=(home-spin)*.04}
-      tilt*=.96;
-    }
-    paint(t);requestAnimationFrame(step);
-  };
-  box.addEventListener('pointerdown',(e)=>{drag={x:e.clientX,y:e.clientY,t:performance.now()};box.setPointerCapture(e.pointerId);e.preventDefault()});
-  box.addEventListener('pointermove',(e)=>{
-    if(!drag)return;
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    spin+=dx*.6;tilt=Math.max(-30,Math.min(30,tilt-dy*.3));
-    vy=dx*.6;vx=-dy*.3;drag={x:e.clientX,y:e.clientY,t:performance.now()};
-  });
-  const up=()=>{if(drag&&performance.now()-drag.t>80){vx=0;vy=0}drag=null};
-  box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
-  const brand=box.parentElement;
-  if(!RED&&matchMedia('(hover:hover)').matches)brand.addEventListener('mousemove',(e)=>{
-    const r=brand.getBoundingClientRect();hx=((e.clientX-r.left)/r.width-.5)*14;hy=-((e.clientY-r.top)/r.height-.5)*10;
-  });
-  brand.addEventListener('mouseleave',()=>{hx=0;hy=0});
-  paint(0);requestAnimationFrame(step);
-}
-
 /* ---------- return from payment ---------- */
 async function handlePaymentReturn(){
   const q=new URLSearchParams(location.search);
@@ -4729,9 +4681,7 @@ async function openAcc(id){
       <h3>Transaction History</h3>
       <div id="tx-filter" class="tx-filter"></div>
       ${txTable(a,act)}
-    </div>
-
-    ${(a.payout_requests||[]).length?`<p class="muted" style="font-size:12.5px;margin-top:12px">Payout requests: ${a.payout_requests.map(r=>`${r.status} ($${fmt(r.trader_share)})`).join(', ')}</p>`:''}`;
+    </div>`;
   calRender();
   drawDetailChart();
   rollStats();

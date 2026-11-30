@@ -1826,33 +1826,7 @@ html:not(.pwa){overscroll-behavior-y:contain}
 .auth-live .al-i small{font-size:10px;color:var(--dim)}
 .auth-live .al-i b{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}
 .auth-live .al-i em{font-style:normal;font-size:9.5px;color:var(--dim)}
-/* Gold coin: a stack of thin discs gives it an edge, the pointer tilts it, dragging spins it.
-   Plain CSS 3D, nothing to download; sits in the empty right part of the brand column. */
-.auth-coin{--s:150px;position:absolute;right:72px;top:50%;width:var(--s);height:var(--s);margin-top:calc(var(--s)*-.62);
-  perspective:900px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-.auth-coin:active{cursor:grabbing}
-.auth-coin .ac-c{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
-.auth-coin .ac-l{position:absolute;inset:0;border-radius:50%;background:#9d6f22;transform:translateZ(var(--z))}
-.auth-coin .ac-l.edge{background:repeating-linear-gradient(90deg,#b8862b 0 2px,#7a5312 2px 4px)}
-.auth-coin .ac-face{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 38% 30%,#fff6d2 0%,#f3d583 18%,#d9ac4f 42%,#b07c2a 68%,#73501a 92%,#5a3d10 100%);
-  box-shadow:inset 0 0 0 5px rgba(255,255,255,.22),inset 0 0 0 6px rgba(70,45,8,.55),inset 0 0 28px rgba(70,45,8,.35);
-  backface-visibility:hidden;overflow:hidden}
-.auth-coin .ac-face::before{content:"";position:absolute;inset:9%;border-radius:50%;border:1px solid rgba(70,45,8,.3);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
-.auth-coin .ac-face::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.45) 50%,transparent 62%);
-  animation:ac-glare 5.5s ease-in-out infinite}
-@keyframes ac-glare{0%,55%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
-.auth-coin .ac-face img{width:50%;height:50%;object-fit:contain;opacity:.9;
-  filter:drop-shadow(0 1px 0 rgba(255,255,255,.4)) drop-shadow(0 -1px 1px rgba(60,35,0,.55))}
-.auth-coin .ac-face.back{transform:rotateY(180deg) translateZ(var(--z))}
-.auth-coin .ac-face.front{transform:translateZ(var(--z))}
-.auth-coin .ac-shadow{position:absolute;left:10%;right:10%;bottom:-30px;height:22px;border-radius:50%;
-  background:radial-gradient(ellipse at center,rgba(15,23,42,.3),transparent 70%);filter:blur(4px)}
-html[data-theme=dark] .auth-coin .ac-shadow{background:radial-gradient(ellipse at center,rgba(0,0,0,.65),transparent 70%)}
-@media(max-width:1400px){.auth-coin{--s:124px;right:44px}}
-@media(max-width:1200px){.auth-coin{display:none}}
-@media(prefers-reduced-motion:reduce){.auth-live .al-t i,.auth-coin .ac-face::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.auth-live .al-t i{animation:none}}
 .ot-title{display:flex;align-items:center;gap:9px;margin-bottom:6px}
 .pnl-pill{display:inline-block;font-family:var(--mono);font-weight:700;font-size:12.5px;
   border-radius:8px;padding:4px 10px;background:var(--bg3)}
@@ -2086,3 +2060,44 @@ body.imp-on .cookie-note{bottom:calc(12px + 42px + env(safe-area-inset-bottom))}
 /* Moneta vUSDT przed kwotą (VU() w portal-app.js), proporcje jak .cert-coin na certyfikacie. */
 .vu{white-space:nowrap}
 .vu-coin{display:inline-block;width:.8em;height:.8em;margin:0 .2em 0 0;vertical-align:-.08em}
+
+/* ---------- Ekran logowania: lewy panel w języku hero LP ----------
+   Granat + poświata teal/złoto + kratka jak .hx-bg, render schodów z Figmy po prawej,
+   wygaszony maską w stronę tekstu. Panel jest ciemny w obu motywach (plakat marki),
+   więc kolory tekstu ustawiamy lokalnie. Specyficzność .auth-wrap .auth-brand bije
+   nadpisania .auth-brand z theme-*-portal.css niezależnie od kolejności arkuszy. */
+.auth-wrap .auth-brand{--txt:#e8ecf5;--muted:#a3adc2;--dim:#7a849a;--line:rgba(255,255,255,.08);
+  color:var(--txt);background:#0b1220;border-right:1px solid rgba(255,255,255,.07);isolation:isolate}
+.auth-wrap .auth-brand>*:not(.auth-art){position:relative;z-index:1}
+.auth-art{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.auth-aurora{position:absolute;inset:-20%;filter:blur(20px);
+  background:radial-gradient(40% 35% at 18% 18%,rgba(21,158,145,.22),transparent 70%),
+    radial-gradient(35% 30% at 85% 85%,rgba(198,161,91,.14),transparent 70%),
+    radial-gradient(30% 30% at 60% 40%,rgba(54,185,169,.08),transparent 70%);
+  animation:authDrift 22s ease-in-out infinite alternate}
+@keyframes authDrift{to{transform:translate3d(3%,-2%,0) scale(1.05)}}
+.auth-grid{position:absolute;inset:0;opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:56px 56px;-webkit-mask-image:radial-gradient(80% 70% at 30% 40%,#000,transparent);
+  mask-image:radial-gradient(80% 70% at 30% 40%,#000,transparent)}
+.auth-art img{position:absolute;right:-2%;bottom:0;width:min(82%,820px);height:auto;
+  /* dwie maski (lewo + góra), część wspólna: render nie ma twardej krawędzi z żadnej strony tekstu */
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%),linear-gradient(180deg,transparent 0%,#000 30%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%),linear-gradient(180deg,transparent 0%,#000 30%);
+  mask-composite:intersect;
+  animation:authFloat 14s ease-in-out infinite alternate}
+@keyframes authFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(-1.2%,-1.6%,0)}}
+.auth-wrap .auth-brand .logo{color:var(--txt)}
+.auth-wrap .auth-back{color:var(--txt);border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04)}
+.auth-pitch h2{letter-spacing:-.02em}
+.auth-gold{background:linear-gradient(100deg,#dcb76e 0%,#f6e2b0 40%,#fff1cf 55%,#e6c27e 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.auth-wrap .auth-points svg{color:#36b9a9}
+.auth-wrap .auth-foot{max-width:360px}
+.auth-wrap .auth-pitch,.auth-wrap .auth-foot{text-shadow:0 1px 18px rgba(11,18,32,.9)}
+/* Wąski panel (laptopy): render wyjeżdża w prawo, żeby schody nie weszły pod tekst i stopkę. */
+.auth-wrap .auth-brand{container-type:inline-size}
+@container (max-width:800px){.auth-art img{right:-12%;width:86%}}
+@container (max-width:600px){.auth-art img{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.auth-aurora,.auth-art img{animation:none}}
