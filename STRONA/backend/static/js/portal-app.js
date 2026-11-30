@@ -3116,15 +3116,15 @@ const VIEWS={
   $('view').innerHTML=`
     <div class="stats-row">
       <div class="stat-tile"><div class="tile-ic green">${TI('wallet')}</div>
-        <div><div class="lbl">Total paid out</div><div class="val up">${fmt(data.summary.total_paid)} vUSDT</div></div></div>
+        <div><div class="lbl">Total paid out</div><div class="val up">${VU(fmt(data.summary.total_paid))}</div></div></div>
       <div class="stat-tile"><div class="tile-ic orange">${TI('cal')}</div>
         <div><div class="lbl">Pending requests</div><div class="val">${data.summary.pending}</div></div></div>
       <div class="stat-tile"><div class="tile-ic purple">${TI('dollar')}</div>
-        <div><div class="lbl">Available to request</div><div class="val">${fmt(data.summary.available)} vUSDT</div><div class="sub">${zablokowane<=0
+        <div><div class="lbl">Available to request</div><div class="val">${VU(fmt(data.summary.available))}</div><div class="sub">${zablokowane<=0
           ?'your split of current profits'
           :zablokowane>=(data.summary.available||0)-0.005
             ?'unlocks at the trading-day minimum'
-            :`${fmt(zablokowane)} vUSDT of it unlocks at the trading-day minimum`}</div></div></div>
+            :`${VU(fmt(zablokowane))} of it unlocks at the trading-day minimum`}</div></div></div>
     </div>
     <p class="muted" style="font-size:13px;margin:-6px 0 14px">${(()=>{
       const dni=data.summary.interval_days||14;
@@ -3146,21 +3146,21 @@ const VIEWS={
             pay out.</span>
         </div>
         <div class="so-act">
-          ${payoutBtn(a,av,'btn-o sm',`Take ${fmt(av)} vUSDT payout`)}
+          ${payoutBtn(a,av,'btn-o sm',`Take ${VU(fmt(av))} payout`)}
           <button class="btn-p sm" onclick="openScaleModal(${a.id},${a.initial_balance},${a.scale_up_to})">Move up to $${fmt0(a.scale_up_to)}</button>
         </div>
       </div>`}).join('')}
     ${funded.length?`<div class="panel" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <span class="muted" style="font-size:13px;margin-right:6px">Request a payout:</span>
       ${funded.map(a=>{const av=a.payout_available??0;
-        return payoutBtn(a,av,'btn-o sm',`${esc(a.login)} · ${fmt(av)} vUSDT available`)}).join('')}
+        return payoutBtn(a,av,'btn-o sm',`${esc(a.login)} · ${VU(fmt(av))} available`)}).join('')}
     </div>`:''}
     ${data.requests.length?`<div class="tbl-wrap"><table class="tbl sortable" data-tkey="portal.payout-req">
       <thead><tr><th>Date</th><th>Account</th><th>Profit</th><th>Requested</th><th>Method</th><th>Status</th></tr></thead>
       <tbody>`+data.requests.map(r=>`<tr>
         <td class="muted" data-sort="${esc(r.ts||'')}">${dstr(r.ts)}</td>
         <td class="num">${esc(r.account)}${r.ondemand?' <span style="font-size:10px;font-weight:700;letter-spacing:.4px;color:var(--orange,#f59e0b);border:1px solid currentColor;border-radius:6px;padding:1px 5px;vertical-align:1px">ON-DEMAND</span>':''}</td>
-        <td class="num">${fmt(r.profit_amount)} vUSDT</td><td class="num">${fmt(r.total??r.trader_share)} vUSDT</td>
+        <td class="num">${VU(fmt(r.profit_amount))}</td><td class="num">${VU(fmt(r.total??r.trader_share))}</td>
         <td class="muted">${esc(payoutMethodLabel(r.method,r.network))}${r.vusdt?`<div style="font-size:11px">${
           r.vusdt.explorer_url?`<a href="${esc(r.vusdt.explorer_url)}" target="_blank" rel="noopener">${esc(r.vusdt.status)} · view tx ↗</a>`
           :esc(r.vusdt.status)}</div>`:''}</td>
@@ -3180,13 +3180,13 @@ const VIEWS={
         <tbody>${data.history.map(h=>`<tr>
           <td class="muted" data-sort="${esc(h.ts||'')}">${dstr(h.ts)}</td>
           <td class="num">${esc(h.account)}</td>
-          <td class="num">${fmt(h.profit_amount)} vUSDT</td>
-          <td class="num up">+${fmt(h.trader_share)} vUSDT</td>
+          <td class="num">${VU(fmt(h.profit_amount))}</td>
+          <td class="num up">+${VU(fmt(h.trader_share))}</td>
           <td class="muted">${esc(payoutMethodLabel(h.method))}</td>
           <td>${h.cert_token?`<a class="btn-o sm" href="/payout/${esc(h.cert_token)}" target="_blank" rel="noopener">Certificate</a>`
                             :`<button class="btn-o sm" onclick="makePayoutCert(${h.id})">Get certificate</button>`}</td>
         </tr>`).join('')}</tbody></table></div>
-      <p class="muted" style="font-size:12.5px;margin-top:12px">Total paid out: <b>${fmt(data.summary.total_paid)} vUSDT</b></p>
+      <p class="muted" style="font-size:12.5px;margin-top:12px">Total paid out: <b>${VU(fmt(data.summary.total_paid))}</b></p>
     </div>`:''}`;
  },
 
@@ -4978,6 +4978,9 @@ async function makePayoutCert(id){
     window.open(r.url,'_blank','noopener'); go('payouts');
   }catch(e){toast('Error: '+e.message,'err')}
 }
+/* Kwota w vUSDT: moneta tokena przed liczbą zamiast „$", jak na certyfikacie
+   (cert-coin). Tylko do HTML — toasty idą przez textContent, tam zostaje napis. */
+function VU(kwota){return `<span class="vu"><img class="vu-coin" src="/static/img/vusdt.svg" alt="vUSDT">${kwota}</span>`}
 /* Etykieta metody wypłaty. Pusta metoda = trader nie podał jeszcze danych
    płatniczych (krok 2), więc nie zgadujemy tokena — stąd „—". */
 const PO_NET={TRC20:'TRC-20',BEP20:'BEP-20',POLYGON:'Polygon'};
@@ -5022,12 +5025,12 @@ function openPayoutModal(id,avail,size){
   w.onclick=e=>{if(e.target===w)w.remove()};
   w.innerHTML=`<div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
     <div class="modal-head"><h3>Request a payout</h3></div>
-    <p class="muted" style="font-size:12.5px;margin:2px 0 10px">Available on this account: <b>${fmt(avail)} vUSDT</b>, your split of current profit.</p>
-    ${avail<min?`<div class="po-min bad" role="alert"><b>Minimum payout: ${fmt(min)} vUSDT</b> on this account. Your available share is ${fmt(avail)} vUSDT, so you can request a payout once it reaches ${fmt(min)} vUSDT.</div>`
+    <p class="muted" style="font-size:12.5px;margin:2px 0 10px">Available on this account: <b>${VU(fmt(avail))}</b>, your split of current profit.</p>
+    ${avail<min?`<div class="po-min bad" role="alert"><b>Minimum payout: ${VU(fmt(min))}</b> on this account. Your available share is ${VU(fmt(avail))}, so you can request a payout once it reaches ${VU(fmt(min))}.</div>`
     :`<label class="muted" style="font-size:12px" for="po-amount">Amount (vUSDT, whole numbers)</label>
     <div class="po-amt"><input id="po-amount" class="inp" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${max}"
       oninput="this.classList.remove('bad')"><button type="button" class="btn-o sm" onclick="$('po-amount').value=${max};$('po-amount').classList.remove('bad')">Max</button></div>
-    <p class="muted" style="font-size:11.5px;margin:6px 0 2px">Minimum ${fmt0(min)} vUSDT on this account.</p>`}
+    <p class="muted" style="font-size:11.5px;margin:6px 0 2px">Minimum ${VU(fmt0(min))} on this account.</p>`}
     <ol class="po-steps">
       <li><b>Request.</b> Choose the amount and send the request.</li>
       <li><b>Review.</b> Our risk team checks the account, its trading history and your verification.</li>
@@ -5083,9 +5086,9 @@ async function openPayoutDetails(reqId,amount,refund){
     <div class="modal-head"><h3>Your payout is approved</h3></div>
     <p class="muted" style="font-size:12.5px;margin:2px 0 12px">Approved means your reward is confirmed. The transfer starts once you confirm where to send it.</p>
     <div class="po-sum">
-      <span>Approved payout</span><b>${fmt0(amount)} vUSDT</b>
-      ${refund?`<span>Challenge fee credit</span><b>+${fmt(refund)} vUSDT</b><span>You receive</span><b>${fmt(amount+refund)} vUSDT</b>`
-        :`<span>You receive</span><b>${fmt0(amount)} vUSDT</b>`}
+      <span>Approved payout</span><b>${VU(fmt0(amount))}</b>
+      ${refund?`<span>Challenge fee credit</span><b>+${VU(fmt(refund))}</b><span>You receive</span><b>${VU(fmt(amount+refund))}</b>`
+        :`<span>You receive</span><b>${VU(fmt0(amount))}</b>`}
     </div>
     ${zap?`<div class="po-wsel" role="radiogroup" aria-label="Payout wallet">
       <label class="po-wopt"><input type="radio" name="po-w" value="saved" checked onchange="poWallet()">

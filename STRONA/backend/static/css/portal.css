@@ -2083,3 +2083,6 @@ body.imp-on .cookie-note{bottom:calc(12px + 42px + env(safe-area-inset-bottom))}
 /* account detail: Objective lines On / Off */
 :root:root body .seg-mini .sw.sl-box button.on{background:none}
 .seg-mini .sw>.sl-ind{background:var(--pb-ink,var(--acc))}
+/* Moneta vUSDT przed kwotą (VU() w portal-app.js), proporcje jak .cert-coin na certyfikacie. */
+.vu{white-space:nowrap}
+.vu-coin{display:inline-block;width:.8em;height:.8em;margin:0 .2em 0 0;vertical-align:-.08em}
