@@ -27,7 +27,8 @@
   const SYMS = ['BTCUSD', 'ETHUSD', 'XAUUSD', 'SOLUSD'];
   const PERIODS = { '1m': { type: 'minute', span: 1 }, '5m': { type: 'minute', span: 5 }, '15m': { type: 'minute', span: 15 }, '1h': { type: 'hour', span: 1 } };
   const ROWS = 7;
-  const UP = '#2ebd85', DN = '#e0555f', LINE = '#26282d', MUTED = '#8b9099', TXT = '#e8eaee', PANEL = '#17181b';
+  // Chart colours come from the --lt-* variables in site-landing.css (dark or the LP's light theme).
+  const cv = (n) => getComputedStyle(box).getPropertyValue(n).trim();
   let F, chart, m, list = [], interval = '15m', strm = null, barCb = null, seq = 0, tab = 'book';
   let book = [[], []], tape = [], drawT = 0, lastMark = null, seen = false;
 
@@ -40,6 +41,7 @@
   const sz = (x) => (+x).toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : 3 });
 
   function styles() {
+    const UP = cv('--lt-up'), DN = cv('--lt-dn'), LINE = cv('--lt-line'), MUTED = cv('--lt-mut'), TXT = cv('--lt-txt'), PANEL = cv('--lt-cross');
     return {
       grid: { horizontal: { color: LINE }, vertical: { color: LINE } },
       candle: {
@@ -122,6 +124,8 @@
       list = SYMS.map((s) => d.markets.find((x) => x.sym === s)).filter(Boolean);
       $('[data-syms]').innerHTML = list.map((x) => `<button type="button" data-sym="${x.sym}">${x.sym.replace('USD', '')}</button>`).join('');
       chart = klinecharts.init($('[data-chart]'), { styles: styles(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: 'en-US' });
+      // site.js switches data-theme on <html> in place: repaint the chart with the other colours.
+      new MutationObserver(() => chart.setStyles(styles())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       // The page keeps scrolling over the chart; zoom stays on Ctrl/⌘ + wheel and on pinch.
       /* klinecharts słucha kółka na SAMYM kontenerze i robi preventDefault, więc stopPropagation na tym
          samym elemencie nic nie dawało i strona przestawała się przewijać nad wykresem. Przechwytujemy
