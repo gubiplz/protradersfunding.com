@@ -639,6 +639,16 @@ def _zamknij_na_wykresie(session, acc: Account, tr: Trade, pnl: float, now: date
     if po > poddaj:
         print(f"[tradebot] {acc.login}: brak świec dla {tr.symbol} od {poddaj} — zamknięcie syntetyczne", flush=True)
         tr.venue = None
+        # Wejście planu pochodzi z tabeli instrumentów (złoto ~2385 przy rynku ~3900): bez świec
+        # kotwiczymy je na bieżącym midzie, żeby wpis w historii stał przy prawdziwej cenie.
+        m = bot_ceny.rynek(tr.symbol)
+        try:
+            mid = markets.mids({m.hl}).get(m.hl) if m else None
+        except Exception:  # pragma: no cover - sieć
+            mid = None
+        inst = INSTRUMENTS.get(tr.symbol)
+        if mid and inst:
+            tr.open_price = _round_to(float(mid), inst.tick)
         _close_trade(tr, pnl, now)
         return True
     return False

@@ -101,6 +101,23 @@ def market_closed(m: Market, acc: Account, now: datetime | None = None) -> str |
     return None
 
 
+def _swiece_1m(coin: str, start_ms: int, end_ms: int) -> list[dict]:
+    """Świece 1m [start, end] takie, jak rysuje je wykres terminala: Hyperliquid, a na rynkach
+    z feedem brokera (FX, metale, JP225) świece z `terminal_candles` na ich miejscu, gdzie są
+    (sampledOver w terminal-feed.js). Po nich idą SL/TP, zlecenia i cena weekendowa — inaczej
+    knot z cienkiej książki Hyperliquida zamykał stop, którego na wykresie nie było."""
+    sw = {c["t"]: c for c in markets.candles_1m(coin, start_ms, end_ms)}
+    if coin in markets.PROBKOWANE:
+        from . import bot_ceny
+        try:
+            nasze = bot_ceny._zapisane(coin, "1m", start_ms, end_ms)
+        except Exception as e:  # pragma: no cover - baza
+            print(f"[terminal] zapisane świece {coin}: {e}", flush=True)
+            nasze = {}
+        sw.update({t: k for t, k in nasze.items() if start_ms <= t <= end_ms})
+    return [sw[t] for t in sorted(sw)]
+
+
 _ZAMROZONE: dict[tuple[str, int], float] = {}
 _ZAMROZONE_BLAD: dict[tuple[str, int], float] = {}   # klucz → kiedy (monotonic) ostatnio się nie udało
 
@@ -118,7 +135,7 @@ def _cena_weekendowa(coin: str, now: datetime) -> float | None:
         if time.monotonic() - _ZAMROZONE_BLAD.get(klucz, -1e9) < 60:
             return None
         try:
-            sw = markets.candles_1m(coin, koniec - 30 * 60_000, koniec - 1)
+            sw = _swiece_1m(coin, koniec - 30 * 60_000, koniec - 1)
         except Exception:
             sw = None
         if not sw:
@@ -509,7 +526,7 @@ def sync(session, acc: Account, now: datetime | None = None,
     if swiece_ok:
         for coin in coins:
             try:
-                swiece[coin] = {c["t"]: c for c in markets.candles_1m(coin, start_ms, teraz_ms)}
+                swiece[coin] = {c["t"]: c for c in _swiece_1m(coin, start_ms, teraz_ms)}
             except Exception as e:  # pragma: no cover - siec
                 swiece_ok = False
                 print(f"[terminal] świece {coin}: {e}", flush=True)

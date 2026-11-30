@@ -2754,14 +2754,14 @@ def account_activity(account_id: int, phase: str | None = None,
         ledger = []
         for t in trades:
             ledger.append({"kind": "trade", "ts": _naive(t.closed_at or t.opened_at),
-                           "day": (t.closed_at or t.opened_at).strftime("%Y-%m-%d"),
-                           "symbol": t.symbol, "side": t.side, "lots": round(t.lots, 2),
+                           "day": _dzien_serwera(t.closed_at or t.opened_at),
+                           "symbol": t.symbol, "side": t.side, "lots": round(t.lots, 4),
                            "pnl": round(t.pnl, 2), "balance": saldo_po(t.closed_at)})
         for p in payouts:
             # Z konta znika CAŁY zysk; trader dostaje z niego swój udział. W kolumnie
             # P&L musi stać kwota zdjęta z konta, inaczej saldo obok się nie zgadza.
             ledger.append({"kind": "payout", "ts": _naive(p.ts),
-                           "day": p.ts.strftime("%Y-%m-%d") if p.ts else None,
+                           "day": _dzien_serwera(p.ts),
                            "symbol": "Payout", "side": None, "lots": None,
                            "pnl": -round(p.profit_amount, 2),
                            "trader_share": round(p.trader_share, 2),
@@ -2772,7 +2772,7 @@ def account_activity(account_id: int, phase: str | None = None,
         days: dict[str, float] = {}
         if trades:
             for t in trades:
-                d = (t.closed_at or t.opened_at).strftime("%Y-%m-%d")
+                d = _dzien_serwera(t.closed_at or t.opened_at)
                 days[d] = round(days.get(d, 0.0) + t.pnl, 2)
         else:
             # Konto bez zapisanych transakcji: zostaje różnica sald ze snapshotów,
@@ -2784,7 +2784,7 @@ def account_activity(account_id: int, phase: str | None = None,
             wyplaty_dnia: dict[str, float] = {}
             for p in payouts:
                 if p.ts:
-                    k = p.ts.strftime("%Y-%m-%d")
+                    k = _dzien_serwera(p.ts)
                     wyplaty_dnia[k] = wyplaty_dnia.get(k, 0.0) + p.profit_amount
             for d, (first, last) in byday.items():
                 days[d] = round(last - first + wyplaty_dnia.get(d, 0.0), 2)
@@ -2797,6 +2797,7 @@ def account_activity(account_id: int, phase: str | None = None,
             # tutaj nie ma sensu bez stronicowania po stronie serwera: caly
             # ledger jedzie w jednej odpowiedzi razem z krzywa kapitalu.
             "ledger": [{k: v for k, v in r.items() if k != "ts"} for r in ledger[:LEDGER_MAX]],
+            "ledger_total": len(ledger),     # portal mówi, że lista to tylko najnowsze wpisy
         }
     finally:
         session.close()
@@ -2891,6 +2892,15 @@ def account_stats(account_id: int, phase: str | None = None,
         session.close()
 
 
+def _dzien_serwera(dt: datetime | None) -> str | None:
+    """Dzień transakcji w czasie serwera (UTC + SERVER_UTC_OFFSET_HOURS), jak w regułach:
+    dzień handlowy i reset dziennej straty liczą się w tym czasie, więc kalendarz i księga
+    też — inaczej transakcja z 23:30 UTC stała w kalendarzu dzień wcześniej niż w limicie."""
+    if dt is None:
+        return None
+    return (_naive_utc(dt) + timedelta(hours=settings.server_utc_offset_hours)).strftime("%Y-%m-%d")
+
+
 def _naive_utc(dt: datetime | None) -> datetime | None:
     """Data bez strefy, w UTC. Kolumny DateTime są naiwne, ale kod zapisuje do
     nich i `datetime.now(timezone.utc)`, i wartości odczytane z bazy — porównanie
@@ -2926,7 +2936,7 @@ def _recap_days(session, account_id: int, od: datetime, do: datetime,
     if trades:
         days: dict[str, float] = {}
         for t in trades:
-            d = (t.closed_at or t.opened_at).strftime("%Y-%m-%d")
+            d = _dzien_serwera(t.closed_at or t.opened_at)
             days[d] = round(days.get(d, 0.0) + t.pnl, 2)
         return days
     snaps = (session.query(EquitySnapshot)

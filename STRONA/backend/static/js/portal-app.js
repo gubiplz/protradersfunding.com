@@ -4630,7 +4630,7 @@ async function openAcc(id){
           <td class="num">${t.ticket}</td>
           <td class="num" data-sort="${esc(t.opened_at||'')}">${t.opened_at?dstr(t.opened_at):'—'}</td>
           <td><span class="tside ${t.side==='buy'?'buy':'sell'}">${esc(t.side)}</span></td>
-          <td class="num">${(t.lots??0).toFixed(2)}</td>
+          <td class="num">${lotsTxt(t.lots)}</td>
           <td class="num">${esc(t.symbol)}</td>
           <td><span class="pnl-pill ${t.pnl>=0?'up':'down'}">${t.pnl>=0?'+':'-'}$${fmt(Math.abs(t.pnl))}</span></td>
         </tr>`).join('')}</tbody>
@@ -4825,6 +4825,8 @@ function txPager(ile,strona){
       aria-label="Previous page">‹</button>${srodek}<button class="pg-btn pg-nav"
       onclick="txPage(${strona+1})" ${strona===stron?'disabled':''} aria-label="Next page">›</button>`;
 }
+/* Loty: terminal pozwala na mniej niż 0,01 (np. 0,004 BTC) — toFixed(2) pokazywało 0.00. */
+function lotsTxt(v){v=+v||0;return v&&Math.abs(v)<0.01?String(+v.toFixed(4)):v.toFixed(2)}
 function txPage(n){
   const tbl=$('tx-tbl'); if(!tbl||!tbl.tBodies[0])return;
   const wszystkie=[...tbl.tBodies[0].rows];
@@ -4848,10 +4850,13 @@ function txPage(n){
     : '';
   const info=$('tx-info');
   if(!info)return;
-  if(dzien&&!rows.length)info.textContent=`No entries for ${dday(dzien)} in the loaded history.`;
-  else info.textContent=rows.length<=TX_PER_PAGE
+  /* Serwer oddaje najnowsze LEDGER_MAX wpisów: bez tej uwagi „of 300 entries" udawało całą historię. */
+  const act=window._act||{}, tot=act.ledger_total||0, ma=(act.ledger||[]).length, cut=tot>ma;
+  const nota=cut?` Only the latest ${ma} of ${tot} entries are listed; the calendar and stats cover all of them.`:'';
+  if(dzien&&!rows.length)info.textContent=`No entries for ${dday(dzien)} in the loaded history.${nota}`;
+  else info.textContent=(rows.length<=TX_PER_PAGE
     ? `${rows.length} entr${rows.length===1?'y':'ies'}${dzien?' on '+dday(dzien):''}.`
-    : `Showing ${od+1}–${Math.min(od+TX_PER_PAGE,rows.length)} of ${rows.length} entries${dzien?' on '+dday(dzien):''}.`;
+    : `Showing ${od+1}–${Math.min(od+TX_PER_PAGE,rows.length)} of ${rows.length} entries${dzien?' on '+dday(dzien):''}.`)+nota;
 }
 function txInit(){
   const tbl=$('tx-tbl'); if(!tbl||!tbl.tBodies[0])return;
@@ -4880,7 +4885,7 @@ function txTable(a,act){
       <td class="muted" data-sort="${esc(r.day||'')}">${dday(r.day)}</td>
       <td class="num" style="font-weight:600">${esc(r.symbol)}</td>
       <td><span class="tside ${esc(r.side)}">${esc(r.side)}</span></td>
-      <td class="num" style="text-align:right">${(r.lots||0).toFixed(2)}</td>
+      <td class="num" style="text-align:right">${lotsTxt(r.lots)}</td>
       <td class="num ${r.pnl>=0?'up':'down'}" style="text-align:right">${money(r.pnl)}</td>
       <td class="num" style="text-align:right">${bal(r.balance)}</td></tr>`).join('')}
     </tbody></table></div>

@@ -2972,6 +2972,8 @@
         const size = `${lotsF(h.lots)} lots <span class="sub">${qtyF(m, h.qty)} ${esc(m.base)}</span>`;
         return `<tr${go(h.symbol, ts(h.opened_at), ts(h.closed_at), ` data-hid="${h.id}"`)}><td>${tm(h.closed_at)}</td><td>${sym(h.symbol)}</td><td>${side(h.side)}</td><td class="num">${size}</td><td class="num">${px(m, h.entry)}</td><td class="num">${px(m, h.close)}</td><td class="num ${cls(h.pnl)}">${sUsd(h.pnl)}</td><td class="num">${usd(h.fee)}</td><td><span class="t-pill ${h.reason === 'tp' ? 'ok' : ['sl', 'liquidation', 'stop_out', 'breach'].includes(h.reason) ? 'bad' : ''}">${R[h.reason] || esc(h.reason || '')}</span></td></tr>`;
       }), 'No closed positions yet', st.history.length);
+      // The state carries the last 100 closed positions; say so instead of passing it off as the whole history.
+      if (st.history.length >= 100) el.insertAdjacentHTML('beforeend', '<p class="t-hint" style="padding:8px 12px">The last 100 closed positions. The full history is in Report.</p>');
     } else if (S.ptab === 'ohist' || S.ptab === 'fills') {
       const list = S.ptab === 'fills' ? st.order_history.filter((o) => o.status === 'filled') : st.order_history;
       const K = KIND;
@@ -3497,7 +3499,7 @@
       <div class="t-rep-syms">${Object.entries(sym).sort((a, b) => b[1].n - a[1].n).map(([s, x]) => `<span>${esc(s)} <em>${x.n}</em> <b class="num ${cls(x.pnl)}">${sUsd(x.pnl)}</b></span>`).join('')}</div>
       <table><thead><tr><th>Closed</th><th>Market</th><th>Side</th><th class="num">PnL</th><th>Journal note</th></tr></thead><tbody>
       ${rows.slice(0, 200).map((r) => `<tr><td>${tm(r.closed_at)}</td><td>${esc(r.symbol)}</td><td class="${r.side === 'buy' ? 'up' : 'dn'}">${r.side === 'buy' ? 'Long' : 'Short'}</td><td class="num ${cls(r.pnl)}">${sUsd(r.pnl)}</td><td class="t-note"><input data-note="${r.id}" maxlength="500" value="${esc(r.note || '')}" placeholder="Add a note"></td></tr>`).join('')}
-      </tbody></table></div>`;
+      </tbody></table>${rows.length > 200 ? `<p class="t-hint" style="padding:8px 12px">The latest 200 of ${rows.length} trades are listed; the figures above cover all ${rows.length}.</p>` : ''}</div>`;
   }
   $('tTable').addEventListener('change', async (e) => {
     const n = e.target.closest('[data-note]');
