@@ -55,6 +55,10 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
 <!-- ======================= AUTH (split screen) ======================= -->
 <div id="auth" class="auth-wrap hidden">
   <div class="auth-brand">
+    {# Ten sam język co hero LP: szklane schody + złota wstęga na granacie (render z Figmy). #}
+    <div class="auth-art" aria-hidden="true"><div class="auth-aurora"></div><div class="auth-grid"></div>
+      <img class="auth-art-l" src="/static/img/auth/auth-stairs-light.webp" alt="" width="1280" height="960" loading="lazy" decoding="async">
+      <img class="auth-art-d" src="/static/img/auth/auth-stairs-dark.webp" alt="" width="1280" height="960" loading="lazy" decoding="async"></div>
     <div class="auth-top">
       <a class="auth-back" href="/" onclick="return authBack(event)" aria-label="Back to the previous page" title="Back">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
@@ -62,7 +66,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
       <a class="logo" href="/"><img src="/static/img/logo.png" alt="">{{ site_name }}</a>
     </div>
     <div class="auth-pitch">
-      <h2>Your funded journey<br>starts here.</h2>
+      <h2>Your funded journey<br><span class="auth-gold">starts here.</span></h2>
       <p>Log in to manage challenges, track objectives in real time and request payouts.</p>
       <div class="auth-points">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg> Simulated accounts and a Built-in Terminal on market prices</span>
@@ -73,10 +77,6 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
            terminal's list) and a small live strip from the order book. -->
       <p class="auth-facts" id="auth-facts">Leverage up to <b>1:{{ leverage_max }}</b> · <b id="auth-mkts">{{ terminal_markets }}</b> markets in the terminal</p>
       <div class="auth-live hidden" id="auth-live" aria-label="Live markets"></div>
-    </div>
-    <div class="auth-coin" id="authCoin" aria-hidden="true">
-      <div class="ac-c" id="authCoinInner"></div>
-      <i class="ac-shadow"></i>
     </div>
     <div class="auth-foot">All accounts are demo accounts with virtual funds in a simulated environment.
       Rewards are performance-based and discretionary.</div>

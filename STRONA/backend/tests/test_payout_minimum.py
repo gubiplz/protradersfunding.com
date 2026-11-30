@@ -47,7 +47,7 @@ def _wniosek(aid, h, kwota):
 def test_ponizej_500_odrzucone_nawet_na_malym_koncie():
     aid, h = _konto(10_000, 3_000)          # 2% = $200, więc rządzi $500
     r = _wniosek(aid, h, 499)
-    assert r.status_code == 400 and "$500" in r.json()["detail"]
+    assert r.status_code == 400 and "500 vUSDT" in r.json()["detail"]
     assert _wniosek(aid, h, 500).status_code == 200
 
 
@@ -55,14 +55,14 @@ def test_duze_konto_wymaga_2_procent():
     aid, h = _konto(1_000_000, 50_000)      # 2% = $20,000
     r = _wniosek(aid, h, 19_999)
     assert r.status_code == 400
-    assert "2% of your account size" in r.json()["detail"] and "$20,000.00" in r.json()["detail"]
+    assert "2% of your account size" in r.json()["detail"] and "20,000.00 vUSDT" in r.json()["detail"]
     assert _wniosek(aid, h, 20_000).status_code == 200
 
 
 def test_za_mala_dostepna_dzialka_nie_przejdzie():
     aid, h = _konto(100_000, 1_500)         # dostępne $1,500 < 2% = $2,000
     r = _wniosek(aid, h, 1_500)
-    assert r.status_code == 400 and "$2,000.00" in r.json()["detail"]
+    assert r.status_code == 400 and "2,000.00 vUSDT" in r.json()["detail"]
 
 
 def test_payout_minimum_liczy_wyzszy_prog():
