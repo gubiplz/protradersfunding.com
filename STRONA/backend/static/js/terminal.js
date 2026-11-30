@@ -2628,9 +2628,13 @@
     const key = S.sym + '|' + S.interval + '|' + (bars[0] ? bars[0].timestamp : '') + '|' + hist.map((h) => h.id).join(',');
     if (!force && key === tradesKey) return;
     tradesKey = key;
+    // A trade picked from the list keeps its tooltip through the redraw: centring an older trade
+    // loads earlier candles, which redraws the markers, and the tooltip vanished a second later.
+    const keep = tipMode === 'focus' && tipH && tipH.symbol === S.sym ? tipH.id : null;
     chart.removeOverlay({ groupId: 'ptfTrades' });
     tradeOv.clear();
     hideTip();
+    tipOv = null;
     const up = css('--up'), dn = css('--dn'), bg = css('--bg');
     hist.forEach((h) => {
       const fresh = S.justClosed.has(h.id) && !REDUCED;
@@ -2654,6 +2658,8 @@
       if (fresh && id) drawIn(id, ext);
     });
     S.justClosed.clear();
+    const o = keep != null && tradeOv.get(keep);
+    if (o) hoverTrade({ id: o.id, extendData: o.ext }, true);
   }
   function drawIn(id, ext) {
     const t0 = performance.now(), D = 520;
@@ -2816,7 +2822,10 @@
   const INT_ORDER = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
   function focusRow(tr) {
     const sym = tr.dataset.go, t0 = +tr.dataset.t0 || 0, t1 = +tr.dataset.t1 || 0;
-    if (!BY[sym] || !chart) return;
+    // Instruments the terminal doesn't list (AUDUSD, GER40 from older Trade BOT history) have no chart.
+    if (!BY[sym]) return toast(`${sym} has no chart here`, 'This market isn’t listed in the terminal, so the trade can’t be shown on a chart.');
+    if (!chart) return;
+    if (sym !== S.sym) closeTip();       // the old market's tooltip doesn't hang over the new chart
     const rec = { sym, t0: t0 || Date.now(), t1: t1 || 0, hid: +tr.dataset.hid || 0 };
     // Interval: the current one if 4 800 bars reach back to the trade, otherwise the first coarser one that does.
     const back = Date.now() - rec.t0;
@@ -2983,6 +2992,7 @@
         const t = ts(o.done_at || o.created_at);
         return `<tr${go(o.symbol, t, t)}><td>${tm(o.done_at || o.created_at)}</td><td>${sym(o.symbol)}</td><td>${K[o.kind] || o.kind}${o.reduce_only ? ' · RO' : ''}</td><td>${side(o.side)}</td><td class="num">${sizeCell(m, o.qty)}</td><td class="num">${o.price ? px(m, o.price) : 'Market'}</td><td class="num">${o.fill_price ? px(m, o.fill_price) : '—'}</td><td><span class="t-pill ${o.status === 'filled' ? 'ok' : o.status === 'rejected' ? 'bad' : ''}">${o.status}</span></td><td style="color:var(--muted);white-space:normal;min-width:180px">${esc(o.note || '')}</td></tr>`;
       }), S.ptab === 'fills' ? 'No trades yet' : 'No orders yet', list.length);
+      if (st.order_history.length >= 100) el.insertAdjacentHTML('beforeend', '<p class="t-hint" style="padding:8px 12px">The last 100 orders.</p>');
     } else if (S.ptab === 'rules') {
       const a = st.account, mt = a.metrics;
       const eq = a.balance + livePos().reduce((s, p) => s + (p.pnl || 0), 0);
