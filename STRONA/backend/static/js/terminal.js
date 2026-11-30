@@ -447,6 +447,8 @@
         } catch (e) {
           if (nr !== loadSeq) return;
           $('tChart').classList.remove('t-swap');
+          // A failed load drops its queued trade focus / range zoom; they'd fire at the next manual switch.
+          if (type === 'init') { pendingFocus = null; pendingRange = null; histLimit = 500; }
           callback([], { forward: false, backward: false });
           toast('Chart data unavailable', `${venueLbl()}: ${e.message}`, true);
         }
@@ -1238,8 +1240,12 @@
     const tick = async () => {
       if (document.hidden || !barCb || seq !== spotSeq) return;
       try {
-        const d = await (await fetch(`/api/terminal/candles?symbol=${S.sym}&interval=${S.interval}&limit=2`)).json();
-        if (seq !== spotSeq || !d.candles) return;
+        const int = S.interval, days = int === '1d' || int === '1w';
+        // The server builds bars up to 4h (and sends no quote for 1D/1W): there the live
+        // candle follows the last 1m close, as the toolbar price does.
+        const d = await (await fetch(`/api/terminal/candles?symbol=${S.sym}&interval=${days ? '1m' : int}&limit=2`)).json();
+        // An interval switch doesn't restream: a poll sent before it carries the old interval's bars.
+        if (seq !== spotSeq || int !== S.interval || !d.candles) return;
         if (d.quote) {
           const was = !!S.bq;
           S.bq = d.quote;
@@ -1248,6 +1254,7 @@
           if (!was) { S.trades = []; renderTrades(); srcNote(); }
           drawBook(); renderTicker();
         }
+        if (days) { const k = d.candles[d.candles.length - 1]; if (k) tickBar(k.close); return; }
         d.candles.forEach((k) => {
           if (!lastBar) return;
           if (k.timestamp === lastBar.timestamp) lastBar = { ...k, volume: lastBar.volume };
@@ -1997,7 +2004,7 @@
     $('tAccBtn').querySelector('.dot').classList.toggle('off', !(a && a.tradable));
   }
   const phaseLbl = (a) => (a.status === 'funded' || a.phase === 'funded' ? 'Funded' : a.phase === 'eval_2' ? 'Phase 2' : a.status === 'passed' ? 'Passed' : 'Phase 1');
-  const statusLbl = (a) => (a.tradable ? 'Active' : a.status === 'failed' ? 'Breached' : 'Not tradable');
+  const statusLbl = (a) => (a.tradable ? 'Active' : a.status === 'failed' ? 'Breached' : a.status === 'passed' ? 'Passed' : 'Not tradable');
 
   async function loadAccounts() {
     if (!S.logins.length) { S.token = null; S.accounts = []; renderUser(); renderTables(); renderAccount(); return; }
@@ -2050,7 +2057,7 @@
     const before = S.st;
     S.st = st;
     const a = S.accounts.find((x) => x.id === st.account.id);
-    if (a) Object.assign(a, { balance: st.account.balance, status: st.account.status, tradable: st.account.tradable });
+    if (a) Object.assign(a, { balance: st.account.balance, status: st.account.status, tradable: st.account.tradable, phase: st.account.phase });
     if (before) {
       notifyFills(before, st);
       const open = new Set(st.positions.map((p) => p.id));
@@ -2175,9 +2182,9 @@
     const up = csc('trBuy'), dn = csc('trSell'), acc = css('--acc'), warn = css('--warn');
     const line = (v, text, color, dod) => v && chart.createOverlay({ name: 'ptfLine', groupId: 'ptf', lock: true, points: [{ timestamp: ts, value: v }], extendData: { text, color, ...(dod || {}) } });
     if (csv('trAlerts')) S.alerts.filter((a) => a.sym === S.sym).forEach((a) => line(a.price, `Alert ${px(S.m, a.price)}`, css('--muted')));
-    if (!S.st) return;
     const was = posLines;
-    posLines = {};
+    posLines = {};            // before the sign-out return: otherwise the position chips stay on the chart
+    if (!S.st) return;
     if (csv('trPos')) livePos().filter((p) => p.symbol === S.sym).forEach((p) => {
       // The line only; the label, live result and buttons are the HTML chip (placePosBtns).
       const id = line(p.entry, '', p.side === 'buy' ? up : dn, { pos: true });
@@ -2218,7 +2225,7 @@
     livePos().filter((p) => p.symbol === S.sym).forEach((p) => {
       const L = posLines[p.id], el = L && posBar.querySelector(`[data-pb="${p.id}"]`);
       if (!el) return;
-      const m = BY[p.symbol] || S.m, mk = S.mids[m.hl] != null ? S.mids[m.hl] : p.mark;
+      const m = BY[p.symbol] || S.m, mk = p.mark;   // livePos: live mid, or Friday's mark at the weekend (as its USD)
       const pips = ok(mk) && ok(p.entry) ? ((mk - p.entry) * (p.side === 'buy' ? 1 : -1)) / pipOf(m) : null;
       const a = sgn(pips, 1), b = sgn(p.pnl, 2);
       const pe = el.querySelector('[data-pips]'), ue = el.querySelector('[data-usd]');
@@ -2581,7 +2588,9 @@
   const tradeOv = new Map();   // history id → { id: overlay id, ext } (a row click opens its tooltip)
   function drawTrades(force) {
     if (!chart) return;
-    const hist = S.showTrades && S.st ? (S.st.history || []).filter((h) => h.symbol === S.sym && h.opened_at && h.closed_at && h.entry && h.close).slice(0, 60) : [];
+    // Every trade of the list (the state sends the last 100): a cap of 60 left the oldest rows
+    // of a busy market off the chart, so a click on them centred an empty chart.
+    const hist = S.showTrades && S.st ? (S.st.history || []).filter((h) => h.symbol === S.sym && h.opened_at && h.closed_at && h.entry && h.close) : [];
     // Trade BOT entries (on_chart false) were priced on candles the broker feed rewrites later,
     // and each interval draws from a different source: their markers sit on the candle of that
     // moment as drawn now (clamped to its high/low), on every interval. The tooltip still shows
@@ -2615,7 +2624,8 @@
     };
     // The 15 s state refresh doesn't redraw trades when they haven't changed (hover stays).
     // First bar in the key: a reload with the same bar count still re-clamps to the new candles.
-    const key = S.sym + '|' + S.interval + '|' + bars.length + '|' + (bars[0] ? bars[0].timestamp : '') + '|' + hist.map((h) => h.id).join(',');
+    // No bar count: each new live candle changed it and the redraw closed an open trade tooltip.
+    const key = S.sym + '|' + S.interval + '|' + (bars[0] ? bars[0].timestamp : '') + '|' + hist.map((h) => h.id).join(',');
     if (!force && key === tradesKey) return;
     tradesKey = key;
     chart.removeOverlay({ groupId: 'ptfTrades' });
@@ -2962,6 +2972,8 @@
         const size = `${lotsF(h.lots)} lots <span class="sub">${qtyF(m, h.qty)} ${esc(m.base)}</span>`;
         return `<tr${go(h.symbol, ts(h.opened_at), ts(h.closed_at), ` data-hid="${h.id}"`)}><td>${tm(h.closed_at)}</td><td>${sym(h.symbol)}</td><td>${side(h.side)}</td><td class="num">${size}</td><td class="num">${px(m, h.entry)}</td><td class="num">${px(m, h.close)}</td><td class="num ${cls(h.pnl)}">${sUsd(h.pnl)}</td><td class="num">${usd(h.fee)}</td><td><span class="t-pill ${h.reason === 'tp' ? 'ok' : ['sl', 'liquidation', 'stop_out', 'breach'].includes(h.reason) ? 'bad' : ''}">${R[h.reason] || esc(h.reason || '')}</span></td></tr>`;
       }), 'No closed positions yet', st.history.length);
+      // The state carries the last 100 closed positions; say so instead of passing it off as the whole history.
+      if (st.history.length >= 100) el.insertAdjacentHTML('beforeend', '<p class="t-hint" style="padding:8px 12px">The last 100 closed positions. The full history is in Report.</p>');
     } else if (S.ptab === 'ohist' || S.ptab === 'fills') {
       const list = S.ptab === 'fills' ? st.order_history.filter((o) => o.status === 'filled') : st.order_history;
       const K = KIND;
@@ -3487,7 +3499,7 @@
       <div class="t-rep-syms">${Object.entries(sym).sort((a, b) => b[1].n - a[1].n).map(([s, x]) => `<span>${esc(s)} <em>${x.n}</em> <b class="num ${cls(x.pnl)}">${sUsd(x.pnl)}</b></span>`).join('')}</div>
       <table><thead><tr><th>Closed</th><th>Market</th><th>Side</th><th class="num">PnL</th><th>Journal note</th></tr></thead><tbody>
       ${rows.slice(0, 200).map((r) => `<tr><td>${tm(r.closed_at)}</td><td>${esc(r.symbol)}</td><td class="${r.side === 'buy' ? 'up' : 'dn'}">${r.side === 'buy' ? 'Long' : 'Short'}</td><td class="num ${cls(r.pnl)}">${sUsd(r.pnl)}</td><td class="t-note"><input data-note="${r.id}" maxlength="500" value="${esc(r.note || '')}" placeholder="Add a note"></td></tr>`).join('')}
-      </tbody></table></div>`;
+      </tbody></table>${rows.length > 200 ? `<p class="t-hint" style="padding:8px 12px">The latest 200 of ${rows.length} trades are listed; the figures above cover all ${rows.length}.</p>` : ''}</div>`;
   }
   $('tTable').addEventListener('change', async (e) => {
     const n = e.target.closest('[data-note]');
