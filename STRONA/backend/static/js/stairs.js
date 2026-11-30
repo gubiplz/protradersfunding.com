@@ -120,8 +120,18 @@
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
        tak żeby każdy przystanek stał przy wolnym brzegu swojej sekcji; na końcu wraca do środka */
-    /* stały brzeg (prawy, jak render w hero): przejazdy lewo/prawo między sekcjami wyglądały słabo */
-    sxS = mob ? .7 : .82;
+    /* tor: brzeg zmienia się między sekcjami (każdy przystanek przy wolnym brzegu swojej sekcji),
+       na końcu środek pod CTA. Przejazd liczony WPROST z pozycji scrolla, tylko w środkowych 40%
+       drogi między przystankami — bez osobnej bezwładności, która po małym scrollu sama
+       wlokła schody na drugą stronę jeszcze przez kilka sekund (user 2026-11-30) */
+    const xs = mob ? [.46, .7, .3] : [.5, .8, .2];
+    const anchors = [[0, xs[0]]];
+    for (let k = 0; k < stops.length; k++) anchors.push([PER * (k + 1), k % 2 ? xs[2] : xs[1]]);
+    anchors.push([PER * (stops.length + 1), mob ? .55 : .62]);
+    sxS = anchors[anchors.length - 1][1];
+    for (let k = 1; k < anchors.length; k++) if (f <= anchors[k][0]) {
+      const a = anchors[k - 1], b = anchors[k], span = b[0] - a[0];
+      sxS = a[1] + (b[1] - a[1]) * smooth(a[0] + span * .3, a[0] + span * .7, f); break; }
     side = sxS > .5 ? 1 : -1;
     if (calm) {
       /* nic się nie zmieniło od ostatniej klatki (pozycja, krycie, rozmiar okna, motyw) → zero pracy */
