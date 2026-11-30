@@ -468,7 +468,10 @@ def _ogon_mozliwy(session, acc: Account, tr: Trade, now: datetime) -> bool:
                                            Trade.status == "open", Trade.source == "terminal").first())
     zlecenie = (session.query(TerminalOrder.id).filter(TerminalOrder.account_id == acc.id, TerminalOrder.symbol == tr.symbol,
                                                        TerminalOrder.status == "open").first())
-    return not inne and not zlecenie
+    # Widoczna pozycja wchodzi w limit lotów konta: bez wolnej 0,01 nie otwieramy jej, bo
+    # 0,01 ponad limit oblewa konto (reguła wolumenu) — plan zamyka się wtedy jak zwykle.
+    miejsce = (not acc.max_lots or acc.max_lots <= 0) or _wolne_loty(session, acc) >= MIN_LOT - 1e-9
+    return not inne and not zlecenie and miejsce
 
 
 def _otworz_ogon(session, acc: Account, tr: Trade, now: datetime) -> bool:
@@ -480,10 +483,12 @@ def _otworz_ogon(session, acc: Account, tr: Trade, now: datetime) -> bool:
         mid = None
     if not mid:
         return False
+    przed = tr.lots
     if acc.max_lots and acc.max_lots > 0:
         tr.lots = min(float(tr.lots or 0.0), max(MIN_LOT, math.floor(_wolne_loty(session, acc) * 100) / 100))
     rng = random.Random(f"{acc.bot_seed}:tailopen:{tr.id}")
     if not bot_ceny.otworz_ogon(tr, INSTRUMENTS[tr.symbol], _point_value, tr.plan_pnl * OGON_CEL, mid, now, rng):
+        tr.lots = przed           # nieudane otwarcie nie przycina planu
         return False
     tr.qty = round(float(tr.lots) * m.contract, 8)
     tr.leverage = float(m.max_lev)
@@ -622,6 +627,10 @@ def _zamknij_na_wykresie(session, acc: Account, tr: Trade, pnl: float, now: date
             tr.lots = miejsce
         if po > czekaj:
             wolne = miejsce
+    if po <= czekaj:
+        # Przed LIVE_CZEKAJ tylko ten sam wolumen: bez sufitu `zamknij` brał tyle lotów, ile
+        # trzeba na plan (np. 68 lotów przy limicie 6), z pominięciem limitu konta.
+        wolne = float(tr.lots or 0.0)
     rng = random.Random(f"{acc.bot_seed}:live:{tr.id}")
     # Na wykresie pozycja trwa co najmniej tyle, ile najkrótsze trzymanie stylu.
     min_hold = trzymanie_stylu(acc.bot_style)[0]
