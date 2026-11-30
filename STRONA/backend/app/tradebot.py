@@ -541,6 +541,10 @@ def _prowadz_ogon(tr: Trade, now: datetime) -> bool:
 
 DOPASUJ_KLUCZ = "bot_trades_on_chart"          # AppSetting: {"cursor": id, "done": bool, liczniki}
 DOPASUJ_KOPIA = "bot_chart_bak:"               # AppSetting: wartości sprzed przeniesienia, per partia
+# Drugie przejście (2026-11-30): transakcje bota bez venue — zamknięte syntetycznie albo sprzed
+# żywych cen — mają wejście/wyjście wylosowane wokół ceny z tabeli INSTRUMENTS (GBPUSD ~1,27
+# przy wykresie ~1,35). Pierwsze przejście brało tylko venue='hyperliquid', więc ich nie ruszyło.
+DOPASUJ_KLUCZ_TABELA = "bot_trades_on_chart_table"
 
 
 def dopasuj_historie(limit: int = 40, budzet_s: float = 4.0) -> dict:
@@ -557,17 +561,22 @@ def dopasuj_historie(limit: int = 40, budzet_s: float = 4.0) -> dict:
         return {"skipped": True}
     session = SessionLocal()
     try:
-        row = session.get(AppSetting, DOPASUJ_KLUCZ)
-        try:
-            stan = json.loads(row.value) if row and row.value else {}
-        except ValueError:
-            stan = {}
-        if stan.get("done"):
+        przebiegi = ((DOPASUJ_KLUCZ, Trade.source != "terminal", Trade.venue == "hyperliquid"),
+                     (DOPASUJ_KLUCZ_TABELA, Trade.source == "bot", Trade.venue.is_(None)))
+        for klucz, zrodlo, venue in przebiegi:
+            row = session.get(AppSetting, klucz)
+            try:
+                stan = json.loads(row.value) if row and row.value else {}
+            except ValueError:
+                stan = {}
+            if not stan.get("done"):
+                break
+        else:
             return {"done": True}
         symbole = [s for s in INSTRUMENTS if (m := bot_ceny.rynek(s)) and m.hl in markets.PROBKOWANE]
         partia = (session.query(Trade)
-                  .filter(Trade.id > int(stan.get("cursor", 0)), Trade.status == "closed", Trade.source != "terminal",
-                          Trade.venue == "hyperliquid", Trade.symbol.in_(symbole))
+                  .filter(Trade.id > int(stan.get("cursor", 0)), Trade.status == "closed", zrodlo,
+                          venue, Trade.symbol.in_(symbole))
                   .order_by(Trade.id).limit(limit).all())
         start, kopia, licz = _time.monotonic(), [], {}
         limity = dict(session.query(Account.id, Account.max_lots)
@@ -596,11 +605,11 @@ def dopasuj_historie(limit: int = 40, budzet_s: float = 4.0) -> dict:
             stan[k] = int(stan.get(k, 0)) + v
         if kopia:
             session.merge(AppSetting(key=f"{DOPASUJ_KOPIA}{kopia[0][0]}", value=json.dumps(kopia)))
-        session.merge(AppSetting(key=DOPASUJ_KLUCZ, value=json.dumps(stan)))
+        session.merge(AppSetting(key=klucz, value=json.dumps(stan)))
         session.commit()
         if licz:
-            print(f"[tradebot] transakcje na świecach wykresu: {licz}, kursor {stan.get('cursor')}", flush=True)
-        return {"batch": licz, "cursor": stan.get("cursor"), "done": bool(stan.get("done"))}
+            print(f"[tradebot] transakcje na świecach wykresu ({klucz}): {licz}, kursor {stan.get('cursor')}", flush=True)
+        return {"pass": klucz, "batch": licz, "cursor": stan.get("cursor"), "done": bool(stan.get("done"))}
     finally:
         session.close()
 

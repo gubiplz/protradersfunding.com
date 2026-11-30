@@ -352,7 +352,7 @@ def test_przejscie_po_historii_bota_raz_z_kopia(zywe):
                    open_price=1.11152, close_price=1.10930)
     s.add(Trade(source="bot", venue="hyperliquid", **wspolne))
     s.add(Trade(source="terminal", venue="hyperliquid", **wspolne))       # trader: nietykalna
-    s.add(Trade(source="bot", venue=None, **wspolne))                     # syntetyczna: bez wykresu
+    s.add(Trade(source="bot", venue=None, **wspolne))                     # syntetyczna: drugie przejście
     s.commit()
     ids = [t.id for t in s.query(Trade).filter(Trade.account_id == aid, Trade.open_price == 1.11152).order_by(Trade.id).all()]
     s.close()
@@ -365,6 +365,17 @@ def test_przejscie_po_historii_bota_raz_z_kopia(zywe):
     assert (trader.open_price, synt.open_price) == (1.11152, 1.11152)
     kopia = json.loads(s.get(AppSetting, f"bot_chart_bak:{ids[0]}").value)
     assert kopia[0][:3] == [ids[0], 1.11152, 1.10930] and kopia[0][5] == 0.30
+    s.close()
+    assert tradebot.dopasuj_historie()["done"] is True               # koniec pierwszego przejścia
+    # Drugie przejście: transakcje bota bez venue (ceny z tabeli instrumentów) też na świece.
+    out = tradebot.dopasuj_historie()
+    assert out["pass"] == tradebot.DOPASUJ_KLUCZ_TABELA and out["batch"] == {"moved": 1} and out["cursor"] == ids[2]
+    s = SessionLocal()
+    trader, synt = s.get(Trade, ids[1]), s.get(Trade, ids[2])
+    assert _na_swiecy("xyz:EUR", synt.opened_at, synt.open_price) and _na_swiecy("xyz:EUR", synt.closed_at, synt.close_price)
+    assert (synt.pnl, synt.side, synt.venue) == (66.60, "sell", None)
+    assert trader.open_price == 1.11152                              # trader nietknięty
+    assert json.loads(s.get(AppSetting, f"bot_chart_bak:{ids[2]}").value)[0][:3] == [ids[2], 1.11152, 1.10930]
     s.close()
     assert tradebot.dopasuj_historie()["done"] is True and tradebot.dopasuj_historie() == {"done": True}
     s = SessionLocal()
