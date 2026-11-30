@@ -579,16 +579,19 @@ def dopasuj_historie(limit: int = 40, budzet_s: float = 4.0) -> dict:
                           venue, Trade.symbol.in_(symbole))
                   .order_by(Trade.id).limit(limit).all())
         start, kopia, licz = _time.monotonic(), [], {}
-        limity = dict(session.query(Account.id, Account.max_lots)
-                      .filter(Account.id.in_({t.account_id for t in partia})).all()) if partia else {}
+        from . import catalog
+        # Największy wolumen, jaki konto może mieć (jak w terminalu): max_lots albo domyślny z katalogu.
+        limity = {aid: float(ml or catalog.max_lots_for(ib or 0.0))
+                  for aid, ml, ib in session.query(Account.id, Account.max_lots, Account.initial_balance)
+                  .filter(Account.id.in_({t.account_id for t in partia})).all()} if partia else {}
         for tr in partia:
             if _time.monotonic() - start > budzet_s:
                 break
             przed = (tr.open_price, tr.close_price, tr.opened_at, tr.closed_at, tr.lots)
             zamkniety = tr.symbol not in CRYPTO_SYMBOLS
-            # Większy wolumen tylko do limitu lotów konta (bez limitu: najwyżej 10x pierwotny).
+            # Większy wolumen najwyżej do limitu lotów konta (bez żadnego limitu: najwyżej 10x pierwotny).
             limit_konta = limity.get(tr.account_id)
-            sufit = float(limit_konta) if limit_konta and limit_konta > 0 else 10 * float(tr.lots or 0.0)
+            sufit = limit_konta if limit_konta and limit_konta > 0 else 10 * float(tr.lots or 0.0)
             try:
                 wynik = bot_ceny.dopasuj(tr, INSTRUMENTS[tr.symbol], _point_value, sufit_lotow=sufit,
                                          pomin=(lambda ms: is_weekend(datetime.fromtimestamp(ms / 1000, tz=timezone.utc))) if zamkniety else None)
