@@ -88,7 +88,7 @@
   /* telefony i dotyk: bez ruchu „w spoczynku”. Schody ruszają się tylko ze scrollem, a gdy dojadą
      na miejsce, pętla nic nie zapisuje do DOM — strona stojąca w miejscu nie rysuje żadnej klatki */
   const calm = reduced || !fine || innerWidth < 760;
-  let lastT = 0, sig = '';
+  let lastT = 0, sig = '', prevT = 0, fadeAt = 0;
   const show = (el, on) => { if (el._on !== on) { el._on = on; el.style.visibility = on ? '' : 'hidden'; } };
   function frame(now) {
     requestAnimationFrame(frame);
@@ -102,10 +102,17 @@
        schody „dogoniłyby” stronę same, przewijając się szybko bez udziału użytkownika */
     if (op < .01) { f = PER + stopPos() * PER; sxS = null; if (wasVisible) { wasVisible = false; stage.style.opacity = 0; stage.style.visibility = 'hidden'; sig = ''; } return; }
     if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; stage.style.visibility = ''; }
-    /* bezwładność + limit prędkości: przy szybkim scrollu schody nie „lecą”, tylko płynnie doganiają */
-    const tf = PER + stopPos() * PER, df = (tf - f) * (reduced ? 1 : .045);
-    /* końcówkę dociągamy od razu: wykładniczy „ogon” trzymałby pętlę przy pracy jeszcze przez sekundy */
-    f = Math.abs(tf - f) < .004 ? tf : f + (reduced ? df : Math.max(-.08, Math.min(.08, df)));           // bezwładność zamiast GSAP
+    /* Podążanie za scrollem zależne od czasu (stała ~0.16 s), bez limitu prędkości. Duży przeskok
+       (szybki scroll, link w menu) nie jest „dokręcany” przez kilka sekund jak przy starym limicie
+       0.08 stopnia/klatkę: schody stają od razu na miejscu i pojawiają się w 0.25 s (user 2026-11-30). */
+    const dt = Math.min(.05, prevT ? (now - prevT) / 1000 : .016); prevT = now;
+    const tf = PER + stopPos() * PER;
+    const jump = !reduced && Math.abs(tf - f) > 2.5;
+    if (jump) fadeAt = now;
+    /* końcówkę dociągamy od razu: wykładniczy „ogon” trzymałby pętlę przy pracy */
+    f = reduced || jump || Math.abs(tf - f) < .004 ? tf : f + (tf - f) * (1 - Math.exp(-dt / .16));
+    const fadeK = Math.min(1, (now - fadeAt) / 250);
+    if (fadeK < 1 || stage._fk !== 1) { stage._fk = fadeK; stage.style.opacity = fadeK < 1 ? fadeK.toFixed(3) : 1; }
     const W = innerWidth, H = innerHeight, mob = W < 760;
     /* wstęga: pełnoekranowe SVG z mieszaniem — przerysowanie ścieżki to raster całego ekranu.
        W środku strony ma kilka procent krycia, więc na telefonie rysujemy ją dopiero, gdy ją widać */
@@ -115,7 +122,7 @@
     const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
     if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
     if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
-    const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = 900;
+    const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 52 : 72, F = 900;   // odstęp stopni: było 46/62
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
@@ -128,8 +135,10 @@
     for (let k = 1; k < anchors.length; k++) if (f <= anchors[k][0]) {
       const a = anchors[k - 1], b = anchors[k], t = smooth(a[0], b[0], f); sx = a[1] + (b[1] - a[1]) * t; break; }
     /* przejście między brzegami: osobna, wolna bezwładność z limitem (max ~0.25% szerokości na klatkę) */
-    if (sxS === null || reduced || Math.abs(sx - sxS) < .002) sxS = sx;
-    else sxS += Math.max(-.0025, Math.min(.0025, (sx - sxS) * .025));
+    /* przejazd na drugi brzeg: też zależny od czasu (~0.22 s), bez limitu 0.25% szerokości/klatkę,
+       przez który po szybkim scrollu schody sunęły na drugą stronę kilka sekund */
+    if (sxS === null || reduced || jump || Math.abs(sx - sxS) < .002) sxS = sx;
+    else sxS += (sx - sxS) * (1 - Math.exp(-dt / .22));
     side = sxS > .5 ? 1 : -1;
     if (calm) {
       /* nic się nie zmieniło od ostatniej klatki (pozycja, krycie, rozmiar okna, motyw) → zero pracy */
