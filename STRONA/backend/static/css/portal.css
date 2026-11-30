@@ -2062,22 +2062,33 @@ body.imp-on .cookie-note{bottom:calc(12px + 42px + env(safe-area-inset-bottom))}
 .vu-coin{display:inline-block;width:.8em;height:.8em;margin:0 .2em 0 0;vertical-align:-.08em}
 
 /* ---------- Ekran logowania: lewy panel w języku hero LP ----------
-   Granat + poświata teal/złoto + kratka jak .hx-bg, render schodów z Figmy po prawej,
-   wygaszony maską w stronę tekstu. Panel jest ciemny w obu motywach (plakat marki),
-   więc kolory tekstu ustawiamy lokalnie. Specyficzność .auth-wrap .auth-brand bije
-   nadpisania .auth-brand z theme-*-portal.css niezależnie od kolejności arkuszy. */
-.auth-wrap .auth-brand{--txt:#e8ecf5;--muted:#a3adc2;--dim:#7a849a;--line:rgba(255,255,255,.08);
-  color:var(--txt);background:#0b1220;border-right:1px solid rgba(255,255,255,.07);isolation:isolate}
-.auth-wrap .auth-brand>*:not(.auth-art){position:relative;z-index:1}
-.auth-art{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.auth-aurora{position:absolute;inset:-20%;filter:blur(20px);
-  background:radial-gradient(40% 35% at 18% 18%,rgba(21,158,145,.22),transparent 70%),
+   Tło + poświata teal/złoto + kratka jak .hx-bg, render schodów z Figmy po prawej
+   (osobny render na jasne i ciemne tło, jak stairs-{light,dark} w hero), wygaszony maską
+   w stronę tekstu. Specyficzność .auth-wrap .auth-brand bije nadpisania .auth-brand
+   z theme-*-portal.css niezależnie od kolejności arkuszy. */
+.auth-wrap .auth-brand{
+  --ab-bg:#eff2f5;--ab-grid:rgba(15,23,42,.05);--ab-shadow:rgba(239,242,245,.95);
+  --ab-aurora:radial-gradient(40% 35% at 18% 18%,rgba(21,158,145,.12),transparent 70%),
+    radial-gradient(35% 30% at 85% 85%,rgba(198,161,91,.14),transparent 70%),
+    radial-gradient(30% 30% at 60% 40%,rgba(54,185,169,.06),transparent 70%);
+  --ab-gold:linear-gradient(100deg,#8a6528 0%,#a8813d 30%,#b48a3f 50%,#caa25a 70%,#8a6528 100%);
+  --ab-check:#0f8a7e;--ab-back-bd:rgba(15,23,42,.12);--ab-back-bg:rgba(255,255,255,.6);
+  color:var(--txt);background:var(--ab-bg);border-right:1px solid var(--line);isolation:isolate;container-type:inline-size}
+html[data-theme=dark] .auth-wrap .auth-brand{
+  --txt:#e8ecf5;--muted:#a3adc2;--dim:#7a849a;--line:rgba(255,255,255,.08);
+  --ab-bg:#0b1220;--ab-grid:rgba(255,255,255,.035);--ab-shadow:rgba(11,18,32,.9);
+  --ab-aurora:radial-gradient(40% 35% at 18% 18%,rgba(21,158,145,.22),transparent 70%),
     radial-gradient(35% 30% at 85% 85%,rgba(198,161,91,.14),transparent 70%),
     radial-gradient(30% 30% at 60% 40%,rgba(54,185,169,.08),transparent 70%);
+  --ab-gold:linear-gradient(100deg,#dcb76e 0%,#f6e2b0 40%,#fff1cf 55%,#e6c27e 100%);
+  --ab-check:#36b9a9;--ab-back-bd:rgba(255,255,255,.14);--ab-back-bg:rgba(255,255,255,.04)}
+.auth-wrap .auth-brand>*:not(.auth-art){position:relative;z-index:1}
+.auth-art{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.auth-aurora{position:absolute;inset:-20%;filter:blur(20px);background:var(--ab-aurora);
   animation:authDrift 22s ease-in-out infinite alternate}
 @keyframes authDrift{to{transform:translate3d(3%,-2%,0) scale(1.05)}}
 .auth-grid{position:absolute;inset:0;opacity:.5;
-  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-image:linear-gradient(var(--ab-grid) 1px,transparent 1px),linear-gradient(90deg,var(--ab-grid) 1px,transparent 1px);
   background-size:56px 56px;-webkit-mask-image:radial-gradient(80% 70% at 30% 40%,#000,transparent);
   mask-image:radial-gradient(80% 70% at 30% 40%,#000,transparent)}
 .auth-art img{position:absolute;right:-2%;bottom:0;width:min(82%,820px);height:auto;
@@ -2087,17 +2098,17 @@ body.imp-on .cookie-note{bottom:calc(12px + 42px + env(safe-area-inset-bottom))}
   mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%),linear-gradient(180deg,transparent 0%,#000 30%);
   mask-composite:intersect;
   animation:authFloat 14s ease-in-out infinite alternate}
+.auth-art .auth-art-d,html[data-theme=dark] .auth-art .auth-art-l{display:none}
+html[data-theme=dark] .auth-art .auth-art-d{display:block}
 @keyframes authFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(-1.2%,-1.6%,0)}}
 .auth-wrap .auth-brand .logo{color:var(--txt)}
-.auth-wrap .auth-back{color:var(--txt);border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04)}
+.auth-wrap .auth-back{color:var(--txt);border-color:var(--ab-back-bd);background:var(--ab-back-bg)}
 .auth-pitch h2{letter-spacing:-.02em}
-.auth-gold{background:linear-gradient(100deg,#dcb76e 0%,#f6e2b0 40%,#fff1cf 55%,#e6c27e 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-.auth-wrap .auth-points svg{color:#36b9a9}
+.auth-gold{background:var(--ab-gold);-webkit-background-clip:text;background-clip:text;color:transparent}
+.auth-wrap .auth-points svg{color:var(--ab-check)}
 .auth-wrap .auth-foot{max-width:360px}
-.auth-wrap .auth-pitch,.auth-wrap .auth-foot{text-shadow:0 1px 18px rgba(11,18,32,.9)}
+.auth-wrap .auth-pitch,.auth-wrap .auth-foot{text-shadow:0 1px 18px var(--ab-shadow)}
 /* Wąski panel (laptopy): render wyjeżdża w prawo, żeby schody nie weszły pod tekst i stopkę. */
-.auth-wrap .auth-brand{container-type:inline-size}
 @container (max-width:800px){.auth-art img{right:-12%;width:86%}}
 @container (max-width:600px){.auth-art img{opacity:.5}}
 @media(prefers-reduced-motion:reduce){.auth-aurora,.auth-art img{animation:none}}

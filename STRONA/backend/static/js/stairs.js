@@ -22,7 +22,7 @@
     (s.compareDocumentPosition(fin) & Node.DOCUMENT_POSITION_FOLLOWING));
   if (!stops.length) return;
 
-  const PER = 3, N = (stops.length + 3) * PER;
+  const PER = 2, N = (stops.length + 3) * PER;   // 2 stopnie na sekcję (było 3): o 1/3 mniej drogi przy scrollu
   const dark = () => document.documentElement.dataset.theme === 'dark';
   const src = () => dark() ? '/static/img/hero/slab-dark-f.webp' : '/static/img/hero/slab-light-f.webp';
   const slabs = [], tags = [];
@@ -79,10 +79,9 @@
   }
 
   let finK = 0, edgeK = 0, side = 1, sxS = null;
-  let f = PER + stopPos() * PER, mx = 0, my = 0;
-  if (fine && !reduced) addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
+  let f = PER + stopPos() * PER;
   const t0 = performance.now();
-  let wasVisible = true;
+  let wasVisible = false;   // start „niewidoczne”: po odświeżeniu w połowie strony pierwsza klatka zdejmuje opacity:0 z CSS
 
   const lowFps = innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
   /* telefony i dotyk: bez ruchu „w spoczynku”. Schody ruszają się tylko ze scrollem, a gdy dojadą
@@ -103,9 +102,9 @@
     if (op < .01) { f = PER + stopPos() * PER; sxS = null; if (wasVisible) { wasVisible = false; stage.style.opacity = 0; stage.style.visibility = 'hidden'; sig = ''; } return; }
     if (!wasVisible) { wasVisible = true; stage.style.opacity = 1; stage.style.visibility = ''; }
     /* bezwładność + limit prędkości: przy szybkim scrollu schody nie „lecą”, tylko płynnie doganiają */
-    const tf = PER + stopPos() * PER, df = (tf - f) * (reduced ? 1 : .045);
+    const tf = PER + stopPos() * PER, df = (tf - f) * (reduced ? 1 : .16);
     /* końcówkę dociągamy od razu: wykładniczy „ogon” trzymałby pętlę przy pracy jeszcze przez sekundy */
-    f = Math.abs(tf - f) < .004 ? tf : f + (reduced ? df : Math.max(-.08, Math.min(.08, df)));           // bezwładność zamiast GSAP
+    f = Math.abs(tf - f) < .01 ? tf : f + (reduced ? df : Math.max(-.3, Math.min(.3, df)));           // bezwładność zamiast GSAP
     const W = innerWidth, H = innerHeight, mob = W < 760;
     /* wstęga: pełnoekranowe SVG z mieszaniem — przerysowanie ścieżki to raster całego ekranu.
        W środku strony ma kilka procent krycia, więc na telefonie rysujemy ją dopiero, gdy ją widać */
@@ -115,21 +114,14 @@
     const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
     if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
     if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
-    const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = 900;
+    /* user 2026-11-30: za mocno bujało i zjeżdżało — mniejszy promień, krótszy krok w dół */
+    const R = mob ? W * .26 : Math.min(250, W * .16), dy = mob ? 40 : 54, F = 900;
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
        tak żeby każdy przystanek stał przy wolnym brzegu swojej sekcji; na końcu wraca do środka */
-    const xs = mob ? [.46, .7, .3] : [.5, .8, .2];
-    const anchors = [[0, xs[0]]];
-    for (let k = 0; k < stops.length; k++) anchors.push([PER * (k + 1), k % 2 ? xs[2] : xs[1]]);
-    anchors.push([PER * (stops.length + 1), mob ? .55 : .62]);
-    let sx = anchors[anchors.length - 1][1];
-    for (let k = 1; k < anchors.length; k++) if (f <= anchors[k][0]) {
-      const a = anchors[k - 1], b = anchors[k], t = smooth(a[0], b[0], f); sx = a[1] + (b[1] - a[1]) * t; break; }
-    /* przejście między brzegami: osobna, wolna bezwładność z limitem (max ~0.25% szerokości na klatkę) */
-    if (sxS === null || reduced || Math.abs(sx - sxS) < .002) sxS = sx;
-    else sxS += Math.max(-.0025, Math.min(.0025, (sx - sxS) * .025));
+    /* stały brzeg (prawy, jak render w hero): przejazdy lewo/prawo między sekcjami wyglądały słabo */
+    sxS = mob ? .7 : .82;
     side = sxS > .5 ? 1 : -1;
     if (calm) {
       /* nic się nie zmieniło od ostatniej klatki (pozycja, krycie, rozmiar okna, motyw) → zero pracy */
@@ -138,9 +130,9 @@
       sig = s;
     }
     const lead = smooth(PER * .2, PER * 1.8, f);
-    const cx = W * sxS + mx * 18, cy = H * (.62 - lead * .12) + my * 12;
+    const cx = W * sxS, cy = H * (.62 - lead * .12);
     /* stały ruch: spirala powoli się obraca i „oddycha”, każdy stopień lekko się unosi */
-    const tt = (now - t0) / 1000, idle = calm ? 0 : tt * .025 + Math.sin(tt / 3.2) * .03;
+    const tt = (now - t0) / 1000;
     /* telefon: mniej stopni naraz — każdy to osobna warstwa składana co klatkę, a nad nimi
        nagłówek i karta newslettera liczą rozmycie tła od nowa przy każdym ruchu */
     const RNG = mob ? 5.5 : 9, pts = [];
@@ -150,8 +142,8 @@
       /* poza zasięgiem: visibility zamiast krycia 0 — przeglądarka zwalnia teksturę warstwy */
       if (Math.abs(r) > RNG) { show(el, false); if (tag) show(tag, false); continue; }
       show(el, true); if (tag) show(tag, true);
-      const th = r * .45 + idle + mx * .08;
-      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
+      const th = r * .38;
+      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy;
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
       const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / RNG);
       const sc = k * (mob ? .62 : .78);
