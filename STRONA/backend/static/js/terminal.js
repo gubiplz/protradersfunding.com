@@ -2581,7 +2581,9 @@
   const tradeOv = new Map();   // history id → { id: overlay id, ext } (a row click opens its tooltip)
   function drawTrades(force) {
     if (!chart) return;
-    const hist = S.showTrades && S.st ? (S.st.history || []).filter((h) => h.symbol === S.sym && h.opened_at && h.closed_at && h.entry && h.close).slice(0, 60) : [];
+    // Every trade of the list (the state sends the last 100): a cap of 60 left the oldest rows
+    // of a busy market off the chart, so a click on them centred an empty chart.
+    const hist = S.showTrades && S.st ? (S.st.history || []).filter((h) => h.symbol === S.sym && h.opened_at && h.closed_at && h.entry && h.close) : [];
     // Trade BOT entries (on_chart false) were priced on candles the broker feed rewrites later,
     // and each interval draws from a different source: their markers sit on the candle of that
     // moment as drawn now (clamped to its high/low), on every interval. The tooltip still shows
