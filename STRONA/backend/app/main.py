@@ -2261,18 +2261,18 @@ def _kwota_wyplaty(acc: Account, amount: float | None) -> float:
     else:
         raw = round(float(amount), 2)
         if raw != math.floor(raw):
-            raise HTTPException(400, "Enter a whole-dollar amount (no cents)")
+            raise HTTPException(400, "Enter a whole amount (no decimals)")
         share = float(math.floor(raw))
     if share <= 0:
         raise HTTPException(400, "The payout amount must be greater than zero")
     if share > available:
-        raise HTTPException(400, f"The amount exceeds your available share (${available:,.2f})")
+        raise HTTPException(400, f"The amount exceeds your available share ({available:,.2f} vUSDT)")
     if share < PAYOUT_MIN_USD:
-        raise HTTPException(400, f"The minimum payout is ${PAYOUT_MIN_USD:,.0f}")
+        raise HTTPException(400, f"The minimum payout is {PAYOUT_MIN_USD:,.0f} vUSDT")
     minimum = payout_minimum(acc)
     if share < minimum:
         raise HTTPException(400, f"The minimum payout is {PAYOUT_MIN_PCT:g}% of your account size "
-                                 f"— ${minimum:,.2f} on this ${float(acc.initial_balance):,.0f} account")
+                                 f"— {minimum:,.2f} vUSDT on this ${float(acc.initial_balance):,.0f} account")
     return share
 
 

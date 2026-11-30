@@ -2554,56 +2554,32 @@ const VIEWS={
  async _boardProfit(){
   const b=await api('/api/leaderboard');
   if(!b.length){$('board-body').innerHTML='<div class="empty"><h3>No ranked accounts yet</h3><p>The leaderboard fills up as traders make progress.</p></div>';return}
-  /* Kafelek pokazywal SUME EQUITY kont funded, czyli w ogromnej wiekszosci nasz
-     wlasny kapital: konto $200k z zyskiem $14k liczylo sie jako "$214,311". Ranking
-     jest o wynikach traderow, wiec sumujemy to, co faktycznie wypracowali —
-     equity ponad saldo startowe. Ujemne wyniki wchodza normalnie: to ma byc
-     dorobek grupy, a nie sama smietanka. */
-  const totalProfit=b.reduce((s,r)=>s+(r.profit_usd!=null?r.profit_usd:((r.equity||0)-(r.account_size||0))),0);
-  const best=b[0];
   const medal=['gold','silver','bronze'];
   let prevRanks=null;try{prevRanks=JSON.parse(localStorage.getItem('pf_board_prev')||'null')}catch(e){}
   const mv=(r,rank)=>{if(!prevRanks||prevRanks[r.trader]==null)return'';const d=prevRanks[r.trader]-rank;
     return d>0?` <span class="rank-up">▲${d}</span>`:d<0?` <span class="rank-down">▼${-d}</span>`:''};
-  const podium=b.slice(0,3).map((r,i)=>{
-    const pu=r.profit_usd!=null?r.profit_usd:(r.equity||0)-(r.account_size||0);
-    return `
+  const podium=b.slice(0,3).map((r,i)=>`
     <div class="pod-card${i===0?' first':''}">
       <div class="pod-rank">Rank #${i+1}</div>
       <div class="pod-medal ${medal[i]}">${ICO.trophy}</div>
       <div class="pod-name">${esc(r.trader)}${mv(r,i+1)}</div>
       <div style="margin:6px 0 2px"><span class="status ${r.status==='funded'?'funded':'active'}"><span class="dot"></span>${r.status==='funded'?'Funded':'Evaluation'}</span></div>
       <div class="pod-ret">${r.profit_pct>=0?'+':''}${r.profit_pct.toFixed(2)}%</div>
-      <div class="pod-profit ${pu>=0?'up':'down'}">${pu>=0?'+':'−'}$${fmt0(Math.abs(pu))} profit</div>
       <div class="pod-mini">
         <div><div class="l">Account</div><div class="v">$${fmt0(r.account_size)}</div></div>
         <div><div class="l">Stage</div><div class="v">${r.status==='funded'?'Funded':'Eval'}</div></div>
       </div>
-    </div>`}).join('');
+    </div>`).join('');
   $('board-body').innerHTML=`
-    <div class="stats-row">
-      <div class="stat-tile"><div class="tile-ic blue">${TI('layers')}</div>
-        <div><div class="lbl">Traders ranked</div><div class="val">${b.length}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic green">${TI('trend')}</div>
-        <div><div class="lbl">Profit earned</div><div class="val ${totalProfit>=0?'up':'down'}">${totalProfit<0?'−':'+'}$${fmt0(Math.abs(totalProfit))}</div>
-          <div class="sub">by ranked traders</div></div></div>
-      <div class="stat-tile"><div class="tile-ic purple">${TI('trophy')}</div>
-        <div><div class="lbl">Best return</div><div class="val up">+${best.profit_pct.toFixed(2)}%</div></div></div>
-      <div class="stat-tile"><div class="tile-ic orange">${TI('cal')}</div>
-        <div><div class="lbl">Updates</div><div class="val" style="font-size:17px">Live</div><div class="sub">all-time ranking</div></div></div>
-    </div>
     <div class="podium">${podium}</div>
     ${b.length>3?`<div class="tbl-wrap"><table class="tbl sortable" data-tkey="portal.board">
       <thead><tr><th style="width:52px">#</th><th>Trader</th><th>Account</th><th>Stage</th><th style="text-align:right">Profit</th></tr></thead>
-      <tbody>`+b.slice(3).map((r,i)=>{
-        const pu=r.profit_usd!=null?r.profit_usd:(r.equity||0)-(r.account_size||0);
-        return `<tr>
+      <tbody>`+b.slice(3).map((r,i)=>`<tr>
         <td class="num muted">${String(i+4).padStart(2,'0')}</td>
         <td>${esc(r.trader)}${mv(r,i+4)}</td>
         <td class="num muted">$${fmt0(r.account_size)}</td>
         <td><span class="status ${r.status==='funded'?'funded':'active'}"><span class="dot"></span>${r.status==='funded'?'Funded':'Evaluation'}</span></td>
-        <td class="num ${r.profit_pct>=0?'up':'down'}" style="text-align:right" data-sort="${r.profit_pct}">${r.profit_pct>=0?'+':''}${r.profit_pct.toFixed(2)}%
-          <div style="font-size:11px;opacity:.78">${pu>=0?'+':'−'}$${fmt0(Math.abs(pu))}</div></td></tr>`}).join('')+`
+        <td class="num ${r.profit_pct>=0?'up':'down'}" style="text-align:right" data-sort="${r.profit_pct}">${r.profit_pct>=0?'+':''}${r.profit_pct.toFixed(2)}%</td></tr>`).join('')+`
       </tbody></table></div>`:''}
     <p class="muted" style="font-size:11.5px;margin-top:12px">Funded accounts only, ranked by profit. Names are masked for privacy.</p>`;
   localStorage.setItem('pf_board_prev',JSON.stringify(Object.fromEntries(b.map((r,i)=>[r.trader,i+1]))));
@@ -3140,15 +3116,15 @@ const VIEWS={
   $('view').innerHTML=`
     <div class="stats-row">
       <div class="stat-tile"><div class="tile-ic green">${TI('wallet')}</div>
-        <div><div class="lbl">Total paid out</div><div class="val up">$${fmt(data.summary.total_paid)}</div></div></div>
+        <div><div class="lbl">Total paid out</div><div class="val up">${fmt(data.summary.total_paid)} vUSDT</div></div></div>
       <div class="stat-tile"><div class="tile-ic orange">${TI('cal')}</div>
         <div><div class="lbl">Pending requests</div><div class="val">${data.summary.pending}</div></div></div>
       <div class="stat-tile"><div class="tile-ic purple">${TI('dollar')}</div>
-        <div><div class="lbl">Available to request</div><div class="val">$${fmt(data.summary.available)}</div><div class="sub">${zablokowane<=0
+        <div><div class="lbl">Available to request</div><div class="val">${fmt(data.summary.available)} vUSDT</div><div class="sub">${zablokowane<=0
           ?'your split of current profits'
           :zablokowane>=(data.summary.available||0)-0.005
             ?'unlocks at the trading-day minimum'
-            :`$${fmt(zablokowane)} of it unlocks at the trading-day minimum`}</div></div></div>
+            :`${fmt(zablokowane)} vUSDT of it unlocks at the trading-day minimum`}</div></div></div>
     </div>
     <p class="muted" style="font-size:13px;margin:-6px 0 14px">${(()=>{
       const dni=data.summary.interval_days||14;
@@ -3170,21 +3146,21 @@ const VIEWS={
             pay out.</span>
         </div>
         <div class="so-act">
-          ${payoutBtn(a,av,'btn-o sm',`Take $${fmt(av)} payout`)}
+          ${payoutBtn(a,av,'btn-o sm',`Take ${fmt(av)} vUSDT payout`)}
           <button class="btn-p sm" onclick="openScaleModal(${a.id},${a.initial_balance},${a.scale_up_to})">Move up to $${fmt0(a.scale_up_to)}</button>
         </div>
       </div>`}).join('')}
     ${funded.length?`<div class="panel" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <span class="muted" style="font-size:13px;margin-right:6px">Request a payout:</span>
       ${funded.map(a=>{const av=a.payout_available??0;
-        return payoutBtn(a,av,'btn-o sm',`${esc(a.login)} · $${fmt(av)} available`)}).join('')}
+        return payoutBtn(a,av,'btn-o sm',`${esc(a.login)} · ${fmt(av)} vUSDT available`)}).join('')}
     </div>`:''}
     ${data.requests.length?`<div class="tbl-wrap"><table class="tbl sortable" data-tkey="portal.payout-req">
       <thead><tr><th>Date</th><th>Account</th><th>Profit</th><th>Requested</th><th>Method</th><th>Status</th></tr></thead>
       <tbody>`+data.requests.map(r=>`<tr>
         <td class="muted" data-sort="${esc(r.ts||'')}">${dstr(r.ts)}</td>
         <td class="num">${esc(r.account)}${r.ondemand?' <span style="font-size:10px;font-weight:700;letter-spacing:.4px;color:var(--orange,#f59e0b);border:1px solid currentColor;border-radius:6px;padding:1px 5px;vertical-align:1px">ON-DEMAND</span>':''}</td>
-        <td class="num">$${fmt(r.profit_amount)}</td><td class="num">$${fmt(r.total??r.trader_share)}</td>
+        <td class="num">${fmt(r.profit_amount)} vUSDT</td><td class="num">${fmt(r.total??r.trader_share)} vUSDT</td>
         <td class="muted">${esc(payoutMethodLabel(r.method,r.network))}${r.vusdt?`<div style="font-size:11px">${
           r.vusdt.explorer_url?`<a href="${esc(r.vusdt.explorer_url)}" target="_blank" rel="noopener">${esc(r.vusdt.status)} · view tx ↗</a>`
           :esc(r.vusdt.status)}</div>`:''}</td>
@@ -3204,13 +3180,13 @@ const VIEWS={
         <tbody>${data.history.map(h=>`<tr>
           <td class="muted" data-sort="${esc(h.ts||'')}">${dstr(h.ts)}</td>
           <td class="num">${esc(h.account)}</td>
-          <td class="num">$${fmt(h.profit_amount)}</td>
-          <td class="num up">+$${fmt(h.trader_share)}</td>
+          <td class="num">${fmt(h.profit_amount)} vUSDT</td>
+          <td class="num up">+${fmt(h.trader_share)} vUSDT</td>
           <td class="muted">${esc(payoutMethodLabel(h.method))}</td>
           <td>${h.cert_token?`<a class="btn-o sm" href="/payout/${esc(h.cert_token)}" target="_blank" rel="noopener">Certificate</a>`
                             :`<button class="btn-o sm" onclick="makePayoutCert(${h.id})">Get certificate</button>`}</td>
         </tr>`).join('')}</tbody></table></div>
-      <p class="muted" style="font-size:12.5px;margin-top:12px">Total paid out: <b>$${fmt(data.summary.total_paid)}</b></p>
+      <p class="muted" style="font-size:12.5px;margin-top:12px">Total paid out: <b>${fmt(data.summary.total_paid)} vUSDT</b></p>
     </div>`:''}`;
  },
 
@@ -5046,12 +5022,12 @@ function openPayoutModal(id,avail,size){
   w.onclick=e=>{if(e.target===w)w.remove()};
   w.innerHTML=`<div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
     <div class="modal-head"><h3>Request a payout</h3></div>
-    <p class="muted" style="font-size:12.5px;margin:2px 0 10px">Available on this account: <b>$${fmt(avail)}</b>, your split of current profit.</p>
-    ${avail<min?`<div class="po-min bad" role="alert"><b>Minimum payout: $${fmt(min)}</b> on this account. Your available share is $${fmt(avail)}, so you can request a payout once it reaches $${fmt(min)}.</div>`
-    :`<label class="muted" style="font-size:12px" for="po-amount">Amount (USD, whole dollars)</label>
+    <p class="muted" style="font-size:12.5px;margin:2px 0 10px">Available on this account: <b>${fmt(avail)} vUSDT</b>, your split of current profit.</p>
+    ${avail<min?`<div class="po-min bad" role="alert"><b>Minimum payout: ${fmt(min)} vUSDT</b> on this account. Your available share is ${fmt(avail)} vUSDT, so you can request a payout once it reaches ${fmt(min)} vUSDT.</div>`
+    :`<label class="muted" style="font-size:12px" for="po-amount">Amount (vUSDT, whole numbers)</label>
     <div class="po-amt"><input id="po-amount" class="inp" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${max}"
       oninput="this.classList.remove('bad')"><button type="button" class="btn-o sm" onclick="$('po-amount').value=${max};$('po-amount').classList.remove('bad')">Max</button></div>
-    <p class="muted" style="font-size:11.5px;margin:6px 0 2px">Minimum $${fmt0(min)} on this account.</p>`}
+    <p class="muted" style="font-size:11.5px;margin:6px 0 2px">Minimum ${fmt0(min)} vUSDT on this account.</p>`}
     <ol class="po-steps">
       <li><b>Request.</b> Choose the amount and send the request.</li>
       <li><b>Review.</b> Our risk team checks the account, its trading history and your verification.</li>
@@ -5067,9 +5043,9 @@ function openPayoutModal(id,avail,size){
 async function submitPayoutAsk(id,min,max){
   const pole=$('po-amount'), amount=Number((pole?.value||'').trim().replace(',','.'));
   const zle=t=>{pole.classList.add('bad');pole.focus();toast(t,'err')};
-  if(!Number.isFinite(amount)||amount!==Math.floor(amount))return zle('Enter a whole-dollar amount (no cents).');
-  if(amount<min)return zle(`The minimum payout on this account is $${fmt0(min)}.`);
-  if(amount>max)return zle(`The most you can request is $${fmt0(max)}.`);
+  if(!Number.isFinite(amount)||amount!==Math.floor(amount))return zle('Enter a whole amount (no decimals).');
+  if(amount<min)return zle(`The minimum payout on this account is ${fmt0(min)} vUSDT.`);
+  if(amount>max)return zle(`The most you can request is ${fmt0(max)} vUSDT.`);
   await busy($('po-send'),null,async()=>{
     try{await api(`/api/accounts/${id}/payout-request`,{method:'POST',body:JSON.stringify({amount})});
       $('po-modal').remove();
@@ -5107,9 +5083,9 @@ async function openPayoutDetails(reqId,amount,refund){
     <div class="modal-head"><h3>Your payout is approved</h3></div>
     <p class="muted" style="font-size:12.5px;margin:2px 0 12px">Approved means your reward is confirmed. The transfer starts once you confirm where to send it.</p>
     <div class="po-sum">
-      <span>Approved payout</span><b>$${fmt0(amount)}</b>
-      ${refund?`<span>Challenge fee credit</span><b>+$${fmt(refund)}</b><span>You receive</span><b>$${fmt(amount+refund)} ${tok}</b>`
-        :`<span>You receive</span><b>$${fmt0(amount)} ${tok}</b>`}
+      <span>Approved payout</span><b>${fmt0(amount)} vUSDT</b>
+      ${refund?`<span>Challenge fee credit</span><b>+${fmt(refund)} vUSDT</b><span>You receive</span><b>${fmt(amount+refund)} vUSDT</b>`
+        :`<span>You receive</span><b>${fmt0(amount)} vUSDT</b>`}
     </div>
     ${zap?`<div class="po-wsel" role="radiogroup" aria-label="Payout wallet">
       <label class="po-wopt"><input type="radio" name="po-w" value="saved" checked onchange="poWallet()">
@@ -5177,7 +5153,7 @@ async function submitPayoutDetails(reqId){
     try{const r=await api(`/api/me/payout-requests/${reqId}/details`,{method:'POST',body:JSON.stringify(body)});
       if(r.vusdt){poSent(r.id,r.vusdt);return 'keep'}
       $('po-modal').remove();
-      toast(`✅ Payment details confirmed: $${fmt(r.total??r.trader_share)} in USDT. We e-mail you once it is sent.`,'ok',8000);
+      toast(`✅ Payment details confirmed: ${fmt(r.total??r.trader_share)} vUSDT. We e-mail you once it is sent.`,'ok',8000);
       go('payouts');
     }catch(e){toast('Error: '+e.message,'err');if(v)poTurnstileReset()}
   });
