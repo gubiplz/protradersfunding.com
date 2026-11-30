@@ -110,7 +110,7 @@
   }
   let modalOpen = null;
   function openModal(id) { closeModal(); modalOpen = $(id); modalOpen.hidden = false; const f = modalOpen.querySelector('input:not([type=hidden]),button.t-btn,a.t-btn'); if (f && window.innerWidth > 980) setTimeout(() => f.focus(), 30); }
-  function closeModal() { if (modalOpen) { modalOpen.hidden = true; modalOpen = null; } }
+  function closeModal() { if (modalOpen) { const md = modalOpen; md.hidden = true; modalOpen = null; if (md.onclose) md.onclose(); } }
   $$('.t-modal').forEach((md) => md.addEventListener('click', (e) => { if (e.target === md || e.target.closest('[data-close]')) closeModal(); }));
   function confirmBox(title, html, okLabel, cls) {
     return new Promise((res) => {
@@ -189,33 +189,74 @@
   // Narrow screen: OHLC and indicator legend only under the crosshair (chart touch) —
   // a fixed one hid a quarter of the candles and the high label.
   const narrow = matchMedia('(max-width:980px)');
+
+  /* ---------- chart settings (right click → Settings…, as in TradingView) ----------
+     Only what the trader changed is saved (pf_term_chart). An empty colour follows the
+     theme, so dark / light keeps working under the trader's own colours. Chart type, time
+     zone and "Trades" keep their own keys (the toolbar buttons edit the same values). */
+  const CS_KEY = 'pf_term_chart';
+  const CS_DEF = {
+    body: true, upBody: '', dnBody: '', border: true, upBorder: '', dnBorder: '', wick: true, upWick: '', dnWick: '',
+    prevClose: false, prec: 'auto',
+    stTitle: true, stOhlc: true, stChg: true, stVol: true, stInd: true, stRule: 'auto',
+    axPos: 'right', axRev: false, axMode: 'normal', axSize: '12', lastLine: true, lastLabel: true, hiLo: true,
+    cross: true, crossStyle: 'dashed', crossColor: '',
+    bgType: 'solid', bg: '', bg2: '', gridV: true, gridH: true, gridStyle: 'dashed', gridColor: '', lineColor: '', textColor: '', wm: false,
+    trPos: true, trOrd: true, trTpsl: true, trAlerts: true, trBuy: '', trSell: '',
+  };
+  // Theme colour behind each colour field (what "Theme" shows and resolves to).
+  const CS_THEME = {
+    upBody: '--up', dnBody: '--dn', upBorder: '--up', dnBorder: '--dn', upWick: '--up', dnWick: '--dn', crossColor: '--muted',
+    bg: '--bg', bg2: '--bg', gridColor: '--line', lineColor: '--line', textColor: '--muted', trBuy: '--up', trSell: '--dn',
+  };
+  const csLoad = () => { const o = ls.json(CS_KEY, {}), r = {}; Object.keys(CS_DEF).forEach((k) => { if (o[k] !== undefined && typeof o[k] === typeof CS_DEF[k]) r[k] = o[k]; }); return r; };
+  let CS = csLoad();
+  const csv = (k) => (CS[k] !== undefined ? CS[k] : CS_DEF[k]);
+  const csc = (k) => csv(k) || css(CS_THEME[k]);                // resolved colour
+  const LSTYLE = { solid: { style: 'solid', dashedValue: [2, 2] }, dashed: { style: 'dashed', dashedValue: [4, 3] }, dotted: { style: 'dashed', dashedValue: [1, 3] } };
+  const lstyle = (k) => LSTYLE[csv(k)] || LSTYLE.dashed;
+  // "#rrggbb" + alpha suffix; other formats (rgba from the colour picker) pass as they are.
+  const hexA = (c, a) => (/^#[0-9a-f]{6}$/i.test(c) ? c + a : c);
+  const precOf = () => (csv('prec') === 'auto' ? S.m.px_dec : +csv('prec'));
+
   function chartStyles() {
-    const up = css('--up'), dn = css('--dn'), line = css('--line'), muted = css('--muted'), txt = css('--txt'), panel = css('--panel3'), acc = css('--acc');
-    const rule = narrow.matches ? 'follow_cross' : 'always';
+    const up = csc('upBody'), dn = csc('dnBody'), line = csc('gridColor'), axLine = csc('lineColor'), muted = css('--muted'), tick = csc('textColor'),
+      txt = css('--txt'), panel = css('--panel3'), acc = css('--acc'), cross = csc('crossColor'), NONE = 'rgba(0,0,0,0)';
+    const rule = { always: 'always', follow_cross: 'follow_cross', none: 'none' }[csv('stRule')] || (narrow.matches ? 'follow_cross' : 'always');
+    // Body off = hollow; border off = same colour as the body (as in TradingView).
+    const upB = csv('body') ? up : NONE, dnB = csv('body') ? dn : NONE;
+    const upBr = csv('border') ? csc('upBorder') : up, dnBr = csv('border') ? csc('dnBorder') : dn;
+    const upW = csv('wick') ? csc('upWick') : NONE, dnW = csv('wick') ? csc('dnWick') : NONE;
+    const legend = [];
+    if (csv('stOhlc')) legend.push({ title: 'O ', value: '{open}' }, { title: 'H ', value: '{high}' }, { title: 'L ', value: '{low}' }, { title: 'C ', value: '{close}' });
+    if (csv('stChg')) legend.push({ title: 'Chg ', value: '{change}' });
+    if (csv('stVol')) legend.push({ title: 'Vol ', value: '{volume}' });
+    const xs = csv('lastLine'), cmp = csv('prevClose') ? 'previous_close' : 'current_open', axSize = +csv('axSize') || 12;
     return {
-      grid: { horizontal: { color: line }, vertical: { color: line } },
+      grid: { horizontal: { show: csv('gridH'), color: line, size: 1, ...lstyle('gridStyle') }, vertical: { show: csv('gridV'), color: line, size: 1, ...lstyle('gridStyle') } },
       candle: {
         type: S.ctype,
-        bar: { upColor: up, downColor: dn, noChangeColor: muted, upBorderColor: up, downBorderColor: dn, noChangeBorderColor: muted, upWickColor: up, downWickColor: dn, noChangeWickColor: muted },
+        bar: { compareRule: cmp, upColor: upB, downColor: dnB, noChangeColor: muted, upBorderColor: upBr, downBorderColor: dnBr, noChangeBorderColor: muted, upWickColor: upW, downWickColor: dnW, noChangeWickColor: muted },
         area: { lineColor: acc, backgroundColor: [{ offset: 0, color: acc + '33' }, { offset: 1, color: acc + '00' }] },
         priceMark: {
-          high: { color: muted }, low: { color: muted },
-          last: { upColor: up, downColor: dn, noChangeColor: muted, line: { style: 'dashed', dashedValue: [1, 3], size: 1 }, text: { color: '#fff' } },
+          high: { show: csv('hiLo'), color: muted }, low: { show: csv('hiLo'), color: muted },
+          last: { show: xs || csv('lastLabel'), compareRule: cmp, upColor: up, downColor: dn, noChangeColor: muted, line: { show: xs, style: 'dashed', dashedValue: [1, 3], size: 1 }, text: { show: csv('lastLabel'), color: '#fff' } },
         },
         tooltip: {
           showRule: rule,
-          title: { show: true, color: txt, size: 14, template: `${S.sym} · ${INT_LBL[S.interval]} · ${venueLbl()}` },
+          title: { show: csv('stTitle'), color: txt, size: 14, template: `${S.sym} · ${INT_LBL[S.interval]} · ${venueLbl()}` },
           // Time is on the axis under the crosshair — without it the legend fits one line.
-          legend: { color: muted, size: 12, template: [{ title: 'O ', value: '{open}' }, { title: 'H ', value: '{high}' }, { title: 'L ', value: '{low}' }, { title: 'C ', value: '{close}' }, { title: 'Chg ', value: '{change}' }, { title: 'Vol ', value: '{volume}' }] },
+          legend: { color: muted, size: 12, template: legend },
         },
       },
-      indicator: { tooltip: { showRule: rule, title: { color: muted }, legend: { color: muted } }, bars: [{ upColor: up + '80', downColor: dn + '80', noChangeColor: muted }] },
-      xAxis: { axisLine: { color: line }, tickLine: { color: line }, tickText: { color: muted } },
-      yAxis: { axisLine: { color: line }, tickLine: { color: line }, tickText: { color: muted } },
-      separator: { color: line, activeBackgroundColor: acc + '33' },
+      indicator: { tooltip: { showRule: csv('stInd') ? rule : 'none', title: { color: muted }, legend: { color: muted } }, bars: [{ upColor: hexA(up, '80'), downColor: hexA(dn, '80'), noChangeColor: muted }] },
+      xAxis: { axisLine: { color: axLine }, tickLine: { color: axLine }, tickText: { color: tick, size: axSize } },
+      yAxis: { axisLine: { color: axLine }, tickLine: { color: axLine }, tickText: { color: tick, size: axSize } },
+      separator: { color: axLine, activeBackgroundColor: acc + '33' },
       crosshair: {
-        horizontal: { line: { color: muted }, text: { backgroundColor: panel, borderColor: panel, color: txt } },
-        vertical: { line: { color: muted }, text: { backgroundColor: panel, borderColor: panel, color: txt } },
+        show: csv('cross'),
+        horizontal: { line: { color: cross, ...lstyle('crossStyle') }, text: { backgroundColor: panel, borderColor: panel, color: txt, size: axSize } },
+        vertical: { line: { color: cross, ...lstyle('crossStyle') }, text: { backgroundColor: panel, borderColor: panel, color: txt, size: axSize } },
       },
       overlay: { line: { color: acc }, point: { color: acc, borderColor: acc + '55', activeColor: acc, activeBorderColor: acc + '55' }, rect: { color: acc + '22', borderColor: acc }, polygon: { color: acc + '22', borderColor: acc }, text: { color: txt } },
     };
@@ -466,7 +507,7 @@
     const s = chart.getSymbol(), p = chart.getPeriod();
     let zrobione = false;
     if (!s || s.ticker !== S.sym) {
-      chart.setSymbol({ ticker: S.sym, pricePrecision: S.m.px_dec, volumePrecision: Math.min(S.m.qty_dec, 4) });
+      chart.setSymbol({ ticker: S.sym, pricePrecision: precOf(), volumePrecision: Math.min(S.m.qty_dec, 4) });
       zrobione = !!p;
     }
     if (!p || p.type !== want.type || p.span !== want.span) { chart.setPeriod(want); zrobione = true; }
@@ -476,7 +517,8 @@
   function afterInit() {
     $('tChart').classList.remove('t-swap');
     loadDrawn();
-    if (axType !== 'normal') applyAxis();   // a new chart keeps the % / log choice
+    if (axType !== 'normal' || csv('axPos') !== 'right' || csv('axRev')) applyAxis();   // a new chart keeps the % / log, side and inversion choice
+    applyCanvas();
     drawLines();          // new market's position lines and history markers at once, not after the next refresh
     if (pendingRange) { const r = pendingRange; pendingRange = null; setTimeout(() => fitRange(r), 30); }
     drawLines();
@@ -714,7 +756,7 @@
   let inds = ls.json('pf_term_inds', ['VOL']);
   function addInd(n) {
     if (IND_MAIN.some(([k]) => k === n)) chart.createIndicator({ name: n, paneId: 'candle_pane' }, true);
-    else { chart.createIndicator({ name: n, paneId: 'pane_' + n }); chart.setPaneOptions({ id: 'pane_' + n, height: n === 'VOL' ? 72 : 96 }); }
+    else { chart.createIndicator({ name: n, paneId: 'pane_' + n }); chart.setPaneOptions({ id: 'pane_' + n, height: n === 'VOL' ? 72 : 96 }); if (csv('axPos') === 'left') chart.overrideYAxis({ paneId: 'pane_' + n, position: 'left' }); }
   }
   function loadIndicators() { inds.forEach(addInd); }
   function toggleInd(n) {
@@ -764,9 +806,14 @@
   /* % and log are toggles (a second click goes back to linear); "auto" turns auto-scale back on
      after a drag on the price axis and lights up while auto-scale is on, as in TradingView.
      overrideYAxis with the current type is the reset: it re-arms auto-scale and keeps log / %. */
-  let axType = 'normal';
+  let axType = ['percentage', 'logarithm'].includes(csv('axMode')) ? csv('axMode') : 'normal';
   const yAxis = () => { try { return chart.getYAxes({ paneId: 'candle_pane' })[0]; } catch (er) { return null; } };
-  function applyAxis() { if (chart) chart.overrideYAxis({ paneId: 'candle_pane', name: axType }); }
+  function applyAxis() {
+    if (!chart) return;
+    const position = csv('axPos') === 'left' ? 'left' : 'right';
+    chart.overrideYAxis({ position });   // indicator panes (volume, RSI…) follow the price scale's side
+    chart.overrideYAxis({ paneId: 'candle_pane', name: axType, position, reverse: !!csv('axRev') });
+  }
   function syncAxis() {
     const a = yAxis(), auto = !a || a.getAutoCalcTickFlag();
     $$('[data-ax]', $('tAxis')).forEach((x) => x.classList.toggle('on', x.dataset.ax === 'auto' ? auto : x.dataset.ax === axType));
@@ -774,7 +821,7 @@
   $('tAxis').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ax]');
     if (!b || !chart) return;
-    if (b.dataset.ax !== 'auto') axType = axType === b.dataset.ax ? 'normal' : b.dataset.ax;
+    if (b.dataset.ax !== 'auto') { axType = axType === b.dataset.ax ? 'normal' : b.dataset.ax; csSet({ axMode: axType }); }
     applyAxis();
     syncAxis();
   });
@@ -786,7 +833,7 @@
   $('tShot').onclick = () => {
     if (!chart) return;
     const a = document.createElement('a');
-    a.href = chart.getConvertPictureUrl(true, 'png', css('--bg'));
+    a.href = chart.getConvertPictureUrl(true, 'png', csc('bg'));
     a.download = `${S.sym}-${S.interval}.png`;
     a.click();
   };
@@ -2125,22 +2172,22 @@
     chart.removeOverlay({ groupId: 'ptf' });
     drawTrades();             // also without state: after sign-out trades leave the chart
     const ts = lastBar ? lastBar.timestamp : Date.now();
-    const up = css('--up'), dn = css('--dn'), acc = css('--acc'), warn = css('--warn');
+    const up = csc('trBuy'), dn = csc('trSell'), acc = css('--acc'), warn = css('--warn');
     const line = (v, text, color, dod) => v && chart.createOverlay({ name: 'ptfLine', groupId: 'ptf', lock: true, points: [{ timestamp: ts, value: v }], extendData: { text, color, ...(dod || {}) } });
-    S.alerts.filter((a) => a.sym === S.sym).forEach((a) => line(a.price, `Alert ${px(S.m, a.price)}`, css('--muted')));
+    if (csv('trAlerts')) S.alerts.filter((a) => a.sym === S.sym).forEach((a) => line(a.price, `Alert ${px(S.m, a.price)}`, css('--muted')));
     if (!S.st) return;
     const was = posLines;
     posLines = {};
-    livePos().filter((p) => p.symbol === S.sym).forEach((p) => {
+    if (csv('trPos')) livePos().filter((p) => p.symbol === S.sym).forEach((p) => {
       // The line only; the label, live result and buttons are the HTML chip (placePosBtns).
       const id = line(p.entry, '', p.side === 'buy' ? up : dn, { pos: true });
       if (id) posLines[p.id] = { id, ts, entry: p.entry, side: p.side, lots: lotsOf(S.m, p.qty), opened: p.opened_at ? Date.parse(p.opened_at) : null, hotUntil: was[p.id] && was[p.id].hotUntil };
-      if (!(tpslEd && tpslEd.id === p.id) && tpslVis.has(p.id)) {
+      if (csv('trTpsl') && !(tpslEd && tpslEd.id === p.id) && tpslVis.has(p.id)) {
         line(p.tp, 'TP ' + px(S.m, p.tp), acc);
         line(p.sl, `SL ${px(S.m, p.sl)}${p.trail ? ' · trailing' : ''}`, warn);
       }
     });
-    S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => line(S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : ordPx(o), `${ordTag(o)} ${lotsOf(S.m, o.qty)}`, o.side === 'buy' ? up : dn));
+    if (csv('trOrd')) S.st.orders.filter((o) => o.symbol === S.sym).forEach((o) => line(S.ordDrag && S.ordDrag.id === o.id ? S.ordDrag.v : ordPx(o), `${ordTag(o)} ${lotsOf(S.m, o.qty)}`, o.side === 'buy' ? up : dn));
   }
   // Live result in the position chip (pips and USD, shown on hover): each price tick
   // changes only those two numbers.
@@ -3177,7 +3224,7 @@
     return (h ? p2(h) + ':' : '') + p2(m) + ':' + p2(sec);
   }
   function placeCd() {
-    if (!chart || !lastBar || cTab !== 'chart') { cdEl.hidden = true; return; }
+    if (!chart || !lastBar || cTab !== 'chart' || !csv('lastLabel')) { cdEl.hidden = true; return; }
     const step = F.MS[S.interval];
     let end = lastBar.timestamp + step;
     if (end <= Date.now()) end = Math.floor(Date.now() / step + 1) * step;   // no new candle yet
@@ -3194,7 +3241,7 @@
     const txt = cdText(end - Date.now());
     if (cdEl.textContent !== txt) cdEl.textContent = txt;
     cdEl.style.width = Math.round(Math.min(w, szerTekstu(px(S.m, lastBar.close)) + 12)) + 'px';
-    cdEl.style.transform = `translate(${Math.round($('tChart').clientWidth - w)}px,${Math.round(y + 10)}px)`;
+    cdEl.style.transform = `translate(${csv('axPos') === 'left' ? 0 : Math.round($('tChart').clientWidth - w)}px,${Math.round(y + 10)}px)`;
     cdEl.classList.toggle('dn', lastBar.close < lastBar.open);
   }
   (function cdLoop() { if (!document.hidden) placeCd(); requestAnimationFrame(cdLoop); })();
@@ -3219,7 +3266,7 @@
     if (v == null || !S.m) { plus.hidden = true; return; }
     plusPx = roundPx(S.m, v);
     plus.hidden = false;
-    plus.style.transform = `translate(${Math.round(r.width - w - 26)}px,${Math.round(y - 10)}px)`;
+    plus.style.transform = `translate(${Math.round(csv('axPos') === 'left' ? w + 6 : r.width - w - 26)}px,${Math.round(y - 10)}px)`;
   });
   $('tChart').addEventListener('mouseleave', () => { if (plusMenu.hidden) plus.hidden = true; });
   ['mousedown', 'mouseup', 'click'].forEach((t) => [plus, plusMenu].forEach((el) => el.addEventListener(t, (e) => e.stopPropagation())));
@@ -3618,7 +3665,7 @@
     const light = document.documentElement.dataset.theme !== 'light';
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
     ls.set('pf_term_theme', light ? 'light' : 'dark');
-    if (chart) { chart.setStyles(chartStyles()); drawLines(); drawTrades(true); }
+    if (chart) { chart.setStyles(chartStyles()); applyCanvas(); drawLines(); drawTrades(true); }
     mmTheme();
   };
   if ($('tMMTheme')) $('tMMTheme').onclick = () => $('tTheme').click();
@@ -3763,6 +3810,7 @@
       btn('hidedraw', 'Hide drawings', $('tHideDraw').classList.contains('on') ? '<span class="chk">✓</span>' : ''));
     if (drawn.length) it.push(btn('cleardraw', `Remove ${drawn.length} drawing${drawn.length > 1 ? 's' : ''}`));
     if (inds.length) it.push(btn('rmind', `Remove ${inds.length} indicator${inds.length > 1 ? 's' : ''}`));
+    it.push('<hr>', btn('settings', GEAR + 'Settings…'));
     closeMenus();
     ctxMenu.innerHTML = it.join('');
     ctxMenu.hidden = false;
@@ -3793,6 +3841,7 @@
     } else if (a === 'trades') $('tShowTrades').click();
     else if (a === 'hidedraw') $('tHideDraw').click();
     else if (a === 'cleardraw') $('tClearDraw').click();
+    else if (a === 'settings') openChartSettings();
     else if (a === 'rmind') {
       inds.forEach((n) => chart.removeIndicator({ name: n }));
       inds = [];
@@ -3802,6 +3851,241 @@
   document.addEventListener('keydown', (e) => {
     if (e.altKey && e.code === 'KeyR' && !e.target.closest('input,textarea,select')) { e.preventDefault(); resetView(); }
   });
+
+  /* ---------- chart settings dialog (right click → Settings…) ----------
+     One schema renders every tab. Changes preview live on a draft; Ok saves it, Cancel,
+     Esc or a click outside put back the look from when the dialog opened. */
+  const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const LINE_OPTS = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
+  const CS_TABS = [
+    ['symbol', 'Symbol', '<path d="M7 3v4M7 17v4M17 3v6M17 19v2"/><rect x="5" y="7" width="4" height="10" rx="1"/><rect x="15" y="9" width="4" height="10" rx="1"/>', [
+      { t: 'h', l: 'Candles' },
+      { t: 'sel', k: 'ctype', l: 'Chart type', o: [['candle_solid', 'Candles'], ['candle_stroke', 'Hollow candles'], ['ohlc', 'Bars'], ['area', 'Area']] },
+      { t: 'chk', k: 'body', l: 'Body', c: ['upBody', 'dnBody'] },
+      { t: 'chk', k: 'border', l: 'Borders', c: ['upBorder', 'dnBorder'] },
+      { t: 'chk', k: 'wick', l: 'Wick', c: ['upWick', 'dnWick'] },
+      { t: 'chk', k: 'prevClose', l: 'Color bars based on previous close' },
+      { t: 'h', l: 'Data' },
+      { t: 'sel', k: 'prec', l: 'Precision', o: () => [['auto', `Default (${S.m.px_dec})`], ...[0, 1, 2, 3, 4, 5].map((d) => [String(d), d ? '0.' + '0'.repeat(d - 1) + '1' : '1'])] },
+      { t: 'sel', k: 'tz', l: 'Time zone', o: () => [['', `Auto · ${zoneName(Intl.DateTimeFormat().resolvedOptions().timeZone)}`], ...ZONES.map((z) => [z, `${zoneName(z)} (${utcOff(z)})`])] },
+    ]],
+    ['status', 'Status line', '<path d="M4 6h16M4 12h10M4 18h6"/>', [
+      { t: 'h', l: 'Symbol' },
+      { t: 'chk', k: 'stTitle', l: 'Title' },
+      { t: 'chk', k: 'stOhlc', l: 'Open, high, low and close values' },
+      { t: 'chk', k: 'stChg', l: 'Bar change values' },
+      { t: 'chk', k: 'stVol', l: 'Volume' },
+      { t: 'h', l: 'Indicators' },
+      { t: 'chk', k: 'stInd', l: 'Indicator titles and values' },
+      { t: 'h', l: 'Visibility' },
+      { t: 'sel', k: 'stRule', l: 'Show status line', o: [['auto', 'Auto'], ['always', 'Always'], ['follow_cross', 'Only under the crosshair'], ['none', 'Never']] },
+    ]],
+    ['scales', 'Scales and lines', '<path d="M20 4v16M20 8h-3M20 12h-5M20 16h-3M4 20h12"/>', [
+      { t: 'h', l: 'Price scale' },
+      { t: 'sel', k: 'axPos', l: 'Scale position', o: [['right', 'Right'], ['left', 'Left']] },
+      { t: 'sel', k: 'axMode', l: 'Scale mode', o: [['normal', 'Regular'], ['percentage', 'Percent'], ['logarithm', 'Logarithmic']] },
+      { t: 'chk', k: 'axRev', l: 'Invert scale' },
+      { t: 'sel', k: 'axSize', l: 'Text size', o: ['10', '11', '12', '13', '14'].map((v) => [v, v + ' px']) },
+      { t: 'h', l: 'Labels and lines' },
+      { t: 'chk', k: 'lastLabel', l: 'Last price label' },
+      { t: 'chk', k: 'lastLine', l: 'Last price line' },
+      { t: 'chk', k: 'hiLo', l: 'High and low price marks' },
+      { t: 'h', l: 'Crosshair' },
+      { t: 'chk', k: 'cross', l: 'Crosshair', c: ['crossColor'], s: 'crossStyle' },
+    ]],
+    ['canvas', 'Canvas', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', [
+      { t: 'h', l: 'Chart basic styles' },
+      { t: 'sel', k: 'bgType', l: 'Background', o: [['solid', 'Solid'], ['gradient', 'Gradient']], c: ['bg', 'bg2'] },
+      { t: 'chk', k: 'gridV', l: 'Vertical grid lines' },
+      { t: 'chk', k: 'gridH', l: 'Horizontal grid lines' },
+      { t: 'clr', k: 'gridColor', l: 'Grid lines', s: 'gridStyle' },
+      { t: 'clr', k: 'lineColor', l: 'Scale lines' },
+      { t: 'clr', k: 'textColor', l: 'Scale text' },
+      { t: 'h', l: 'Watermark' },
+      { t: 'chk', k: 'wm', l: 'Symbol watermark' },
+    ]],
+    ['trading', 'Trading', '<path d="M4 17 9 11l4 4 7-8"/>', [
+      { t: 'h', l: 'On the chart' },
+      { t: 'chk', k: 'trPos', l: 'Positions' },
+      { t: 'chk', k: 'trOrd', l: 'Pending orders' },
+      { t: 'chk', k: 'trTpsl', l: 'Take profit and stop loss' },
+      { t: 'chk', k: 'trAlerts', l: 'Price alerts' },
+      { t: 'chk', k: 'trTrades', l: 'Closed trades' },
+      { t: 'h', l: 'Colors' },
+      { t: 'clr', k: 'trBuy', l: 'Buy lines' },
+      { t: 'clr', k: 'trSell', l: 'Sell lines' },
+    ]],
+  ];
+  const CS_LBL = { upBody: 'Up', dnBody: 'Down', upBorder: 'Up', dnBorder: 'Down', upWick: 'Up', dnWick: 'Down', bg: 'Top', bg2: 'Bottom' };
+  // Saved settings without the defaults; chart type, time zone and Trades keep their own keys.
+  const csClean = (d) => { const o = {}; Object.keys(CS_DEF).forEach((k) => { if (d[k] !== undefined && d[k] !== CS_DEF[k]) o[k] = d[k]; }); return o; };
+  function csSet(patch) { CS = csClean({ ...CS, ...patch }); ls.set(CS_KEY, JSON.stringify(CS)); }
+  const csState = () => ({ ...CS_DEF, ...CS, ctype: S.ctype, tz: TZ, trTrades: S.showTrades });
+
+  // Background (solid / gradient) and the symbol watermark: HTML under the transparent canvas.
+  function applyCanvas() {
+    const el = $('tChart');
+    el.style.background = csv('bgType') === 'gradient' ? `linear-gradient(180deg, ${csc('bg')}, ${csc('bg2')})` : csv('bg');
+    let wm = $('tWm');
+    if (!csv('wm')) { if (wm) wm.remove(); return; }
+    if (!wm) { wm = document.createElement('div'); wm.id = 'tWm'; wm.className = 't-wm'; wm.setAttribute('aria-hidden', 'true'); el.prepend(wm); }
+    wm.innerHTML = `<b>${esc(S.sym)}</b><span>${esc(S.interval)} · ${esc(venueLbl())}</span>`;
+  }
+  function csApply(d) {
+    const prec = csv('prec');
+    CS = csClean(d);
+    if (d.ctype !== S.ctype) { S.ctype = d.ctype; ls.set('pf_term_ctype', S.ctype); }
+    if (d.tz !== TZ) { TZ = d.tz; ls.set('pf_term_tz', TZ); if (chart) chart.setTimezone(tzOf()); clock(); renderTables(); }
+    if (d.trTrades !== S.showTrades) $('tShowTrades').click();
+    axType = d.axMode;
+    if (!chart) return;
+    chart.setStyles(chartStyles());
+    applyAxis(); syncAxis();
+    if (prec !== csv('prec')) chart.setSymbol({ ticker: S.sym, pricePrecision: precOf() });
+    applyCanvas();
+    drawLines();
+  }
+
+  let csDraft = null, csSnap = null, csTab = ls.get('pf_term_cstab', 'symbol');
+  const csDlg = $('tChartSet');
+  csDlg.onclose = () => { csPop.hidden = true; if (csSnap) csApply(csSnap); csSnap = csDraft = null; };
+  function openChartSettings() {
+    csSnap = csState();
+    csDraft = csState();
+    if (!CS_TABS.some((t) => t[0] === csTab)) csTab = 'symbol';
+    renderCsTabs();
+    renderCsPane();
+    openModal('tChartSet');
+    const t = $('tCsTabs').querySelector('[aria-selected="true"]');
+    if (t) setTimeout(() => t.focus(), 30);
+  }
+  function renderCsTabs() {
+    $('tCsTabs').innerHTML = CS_TABS.map(([id, name, ic]) => `<button type="button" role="tab" id="tCsT-${id}" data-cstab="${id}" aria-controls="tCsPane" aria-selected="${id === csTab}" tabindex="${id === csTab ? 0 : -1}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${esc(name)}</button>`).join('');
+  }
+  const swatch = (k) => {
+    const v = csDraft[k], c = v || css(CS_THEME[k]);
+    return `<button type="button" class="t-sw${v ? '' : ' theme'}" data-csclr="${k}" style="--c:${esc(c)}" aria-label="${esc(CS_LBL[k] || 'Color')} color${v ? '' : ' (theme)'}" title="${v ? '' : 'Theme color'}"></button>`;
+  };
+  const selHtml = (k, opts, lbl, id) => `<select data-cs="${k}"${id ? ` id="${id}"` : ` aria-label="${esc(lbl)}"`}>${opts.map(([v, n]) => `<option value="${esc(v)}"${String(csDraft[k]) === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  function renderCsPane() {
+    const tab = CS_TABS.find((t) => t[0] === csTab);
+    $('tCsPane').setAttribute('aria-labelledby', 'tCsT-' + csTab);
+    $('tCsPane').innerHTML = tab[3].map((r) => {
+      if (r.t === 'h') return `<h3>${esc(r.l)}</h3>`;
+      const id = 'tCs-' + r.k;
+      const sws = (r.c || []).filter((k) => k !== 'bg2' || csDraft.bgType === 'gradient').map(swatch).join('');
+      const sty = r.s ? selHtml(r.s, LINE_OPTS, r.l + ' line style') : '';
+      if (r.t === 'chk') return `<div class="t-csrow"><label class="t-cschk" for="${id}"><input type="checkbox" id="${id}" data-cs="${r.k}"${csDraft[r.k] ? ' checked' : ''}>${esc(r.l)}</label><span class="t-csctl">${sws}${sty}</span></div>`;
+      if (r.t === 'clr') return `<div class="t-csrow"><span class="t-cslbl">${esc(r.l)}</span><span class="t-csctl">${swatch(r.k)}${sty}</span></div>`;
+      const opts = typeof r.o === 'function' ? r.o() : r.o;
+      return `<div class="t-csrow"><label class="t-cslbl" for="${id}">${esc(r.l)}</label><span class="t-csctl">${sws}${selHtml(r.k, opts, r.l, id)}</span></div>`;
+    }).join('');
+  }
+  function csChange(k, v) {
+    csDraft[k] = v;
+    csApply(csDraft);
+    if (k === 'bgType') renderCsPane();
+  }
+  $('tCsTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cstab]');
+    if (!b) return;
+    csTab = b.dataset.cstab; ls.set('pf_term_cstab', csTab);
+    csPop.hidden = true;
+    renderCsTabs(); renderCsPane();
+    $('tCsTabs').querySelector(`[data-cstab="${csTab}"]`).focus();
+  });
+  // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+  $('tCsTabs').addEventListener('keydown', (e) => {
+    const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    if (!(e.key in keys) && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const ids = CS_TABS.map((t) => t[0]), i = ids.indexOf(csTab);
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : (i + keys[e.key] + ids.length) % ids.length;
+    $('tCsTabs').querySelector(`[data-cstab="${ids[n]}"]`).click();
+  });
+  $('tCsPane').addEventListener('change', (e) => {
+    const el = e.target.closest('[data-cs]');
+    if (el) csChange(el.dataset.cs, el.type === 'checkbox' ? el.checked : el.value);
+  });
+  $('tCsPane').addEventListener('click', (e) => { const b = e.target.closest('[data-csclr]'); if (b) { e.stopPropagation(); openCsPop(b); } });
+  $('tCsOk').onclick = () => { ls.set(CS_KEY, JSON.stringify(CS)); csSnap = null; closeModal(); };
+  $('tCsCancel').onclick = closeModal;
+  $('tCsX').onclick = closeModal;
+  $('tCsReset').onclick = () => {
+    csDraft = { ...csDraft, ...CS_DEF, ctype: 'candle_solid', tz: '', trTrades: true };
+    csApply(csDraft); renderCsPane();
+  };
+  // Tab stays inside the dialog.
+  csDlg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const f = $$('button,select,input', csDlg.querySelector('.t-card')).filter((x) => x.offsetParent && x.tabIndex >= 0);
+    if (!f.length) return;
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  });
+
+  /* Colour popover: palette, any colour, opacity, or back to the theme colour. */
+  const PALETTE = ['#ffffff', '#d1d4dc', '#b2b5be', '#9598a1', '#787b86', '#5d606b', '#434651', '#2a2e39', '#131722', '#000000',
+    '#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#673ab7', '#9c27b0', '#e91e63',
+    '#faa1a4', '#ffcc80', '#fff59d', '#a5d6a7', '#70ccbd', '#80deea', '#90bff9', '#b39ddb', '#ce93d8', '#f48fb1',
+    '#b22833', '#f57c00', '#fbc02d', '#388e3c', '#056656', '#0097a7', '#1848cc', '#512da8', '#7b1fa2', '#c2185b'];
+  const h2 = (n) => Math.round(+n).toString(16).padStart(2, '0');
+  function parseC(c) {
+    let m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c || '');
+    if (m) return { hex: '#' + m[1].toLowerCase(), a: m[2] ? parseInt(m[2], 16) / 255 : 1 };
+    m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/i.exec(c || '');
+    if (m) return { hex: '#' + h2(m[1]) + h2(m[2]) + h2(m[3]), a: m[4] != null ? +m[4] : 1 };
+    return { hex: '#888888', a: 1 };
+  }
+  const mkC = (hex, a) => (a >= 0.995 ? hex : `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${+a.toFixed(2)})`);
+  const csPop = document.createElement('div');
+  csPop.className = 't-menu t-cpop';
+  csPop.hidden = true;
+  csPop.setAttribute('role', 'dialog');
+  csPop.setAttribute('aria-label', 'Pick a color');
+  document.body.appendChild(csPop);
+  let popKey = null;
+  function openCsPop(btn) {
+    popKey = btn.dataset.csclr;
+    const cur = parseC(csDraft[popKey] || css(CS_THEME[popKey]));
+    csPop.innerHTML = `<div class="t-cpal">${PALETTE.map((c) => `<button type="button" data-pc="${c}" style="--c:${c}" aria-label="${c}"${cur.hex === c ? ' class="on"' : ''}></button>`).join('')}</div>
+      <div class="t-cprow"><label class="t-cpcus"><input type="color" value="${cur.hex}" data-pcus>Custom</label>
+      <button type="button" class="t-cpth${csDraft[popKey] ? '' : ' on'}" data-pth>Theme color</button></div>
+      <label class="t-cpop-a"><span>Opacity</span><input type="range" min="0" max="100" value="${Math.round(cur.a * 100)}" data-pa><b class="num">${Math.round(cur.a * 100)}%</b></label>`;
+    csPop.hidden = false;
+    const r = btn.getBoundingClientRect();
+    Object.assign(csPop.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto' });
+    csPop.style.left = Math.max(8, Math.min(r.left, innerWidth - csPop.offsetWidth - 8)) + 'px';
+    const below = r.bottom + 6, above = r.top - csPop.offsetHeight - 6;
+    csPop.style.top = (below + csPop.offsetHeight < innerHeight - 8 || above < 8 ? below : above) + 'px';
+    const first = csPop.querySelector('.on') || csPop.querySelector('button');
+    if (first) first.focus();
+  }
+  function popSet(v) {
+    csDraft[popKey] = v;
+    csApply(csDraft);
+    const b = $('tCsPane').querySelector(`[data-csclr="${popKey}"]`);
+    if (b) { b.style.setProperty('--c', v || css(CS_THEME[popKey])); b.classList.toggle('theme', !v); }
+    csPop.querySelector('[data-pth]').classList.toggle('on', !v);
+  }
+  const popA = () => +csPop.querySelector('[data-pa]').value / 100;
+  csPop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const p = e.target.closest('[data-pc]');
+    if (p) { $$('[data-pc]', csPop).forEach((x) => x.classList.toggle('on', x === p)); csPop.querySelector('[data-pcus]').value = p.dataset.pc; popSet(mkC(p.dataset.pc, popA())); }
+    if (e.target.closest('[data-pth]')) { popSet(''); csPop.hidden = true; }
+  });
+  csPop.addEventListener('input', (e) => {
+    const hex = csPop.querySelector('[data-pcus]').value;
+    if (e.target.matches('[data-pa]')) csPop.querySelector('.t-cpop-a b').textContent = e.target.value + '%';
+    if (e.target.matches('[data-pcus]')) $$('[data-pc]', csPop).forEach((x) => x.classList.remove('on'));
+    popSet(mkC(hex, popA()));
+  });
+  csPop.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); csPop.hidden = true; const b = $('tCsPane').querySelector(`[data-csclr="${popKey}"]`); if (b) b.focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!csPop.hidden && !e.target.closest('.t-cpop')) csPop.hidden = true; });
+  $('tChartSetBtn').onclick = openChartSettings;
 
   /* ---------- menu (burger) — as on the PTF site, when links don't fit the header ---------- */
   function setMenu(open) {

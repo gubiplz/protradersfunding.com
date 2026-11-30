@@ -92,7 +92,7 @@ def test_pelna_sciezka_prosba_odblokowanie_kwota_wyplata(monkeypatch):
         # Centy odpadają — kwota tylko w pełnych dolarach.
         r = c.post(f"/api/me/payout-requests/{rid}/details", headers=h,
                    json={"amount": "300,50", "network": "trc-20", "address": PORTFEL["address"]})
-        assert r.status_code == 400 and "whole-dollar" in r.json()["detail"]
+        assert r.status_code == 400 and "whole amount" in r.json()["detail"]
         assert _status(rid) == "unlocked"
 
         # Krok 2: kwota całkowita + portfel USDT.
