@@ -79,6 +79,10 @@ os.environ.setdefault("TRAFFIC_SWEEP_SEC", "0")
 # rate-limitu włącza go sam (monkeypatch main._RL_DISABLED + czysty licznik).
 os.environ["RATE_LIMIT_OFF"] = "true"
 
+# Testy panelu wystawiają sobie tokeny admina wprost (auth.make_token). 2FA admina
+# sprawdza test_admin_2fa.py, który włącza je sam (monkeypatch settings.admin_2fa).
+os.environ["ADMIN_2FA"] = "false"
+
 # Trade BOT na żywych cenach pyta Hyperliquid o świece. Testy silnika bota liczą
 # na ceny syntetyczne (bez sieci); testy trybu żywego włączają go same
 # (monkeypatch BOT_LIVE_PRICES + podstawione świece).

@@ -17,6 +17,7 @@ import io
 import json
 import math
 import os
+import urllib.parse
 import urllib.request
 import random
 import re
@@ -58,7 +59,7 @@ from . import markets, terminal
 from . import academy
 from . import legal
 from .config import get_settings
-from .db import SessionLocal, init_db, mark_schema_current, schema_fingerprint, zamek_migracji
+from .db import SessionLocal, engine, init_db, mark_schema_current, schema_fingerprint, zamek_migracji
 from .models import (LEAD_LOST_STATUSES, LEAD_STATUSES, LOST_REASONS,
                      Account, AchievementReward, AppSetting, Breach, Certificate,
                      ChannelPost, ConsentRecord,
@@ -969,10 +970,10 @@ class LoginIn(BaseModel):
 
 SESSION_COOKIE = "pf_session"
 
-# Prosty rate-limit per proces (endpointy auth: credential stuffing, mail-bombing
-# przez /forgot i masowe zakladanie kont). Na serverless chroni per-instancje —
-# swiadome minimum bez zewnetrznego magazynu; okno przesuwne 60 s.
-_RL_HITS: dict[tuple[str, str], list[float]] = {}
+# Rate-limit endpointów auth (credential stuffing, mail-bombing przez /forgot,
+# masowe zakładanie kont). Liczniki w bazie, bo na Vercelu każda instancja ma
+# własną pamięć; pamięć zostaje tylko jako zapas, gdy baza nie odpowiada.
+_RL_HITS: dict[str, list[float]] = {}
 _RL_DISABLED = os.getenv("RATE_LIMIT_OFF", "false").lower() == "true"
 # Wzorzec mieszka teraz w `fields`, zeby serwer i formularze mialy jedna regule.
 _EMAIL_RX = fields.EMAIL_RX
@@ -983,21 +984,42 @@ def _client_ip(request: Request) -> str:
             or (request.client.host if request.client else "")).split(",")[0].strip()
 
 
-def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> None:
+def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60,
+                klucz: str | None = None) -> None:
+    """Najwyżej `limit` prób na `window` s; domyślnie per IP, `klucz` zamiast IP (np. konto)."""
     if _RL_DISABLED:
         return
-    ip = (request.headers.get("x-forwarded-for")
-          or (request.client.host if request.client else "?")).split(",")[0].strip()
+    key = f"{bucket}:{klucz or _client_ip(request) or '?'}"[:160]
     now = time.time()
-    key = (bucket, ip)
-    hits = [t for t in _RL_HITS.get(key, []) if now - t < window]
-    if len(hits) >= limit:
+    try:
+        n = _rl_policz_w_bazie(key, int(now // window * window))
+    except Exception as e:  # pragma: no cover - logowanie ważniejsze niż licznik
+        print(f"[rate-limit] baza nie odpowiada, licznik w pamięci: {e}")
+        n = _rl_policz_w_pamieci(key, now, window)
+    if n > limit:
         raise HTTPException(429, "Too many attempts. Try again in a minute.")
-    hits.append(now)
+
+
+def _rl_policz_w_bazie(key: str, okno: int) -> int:
+    from sqlalchemy import text
+    with engine.begin() as conn:
+        n = conn.execute(text(
+            "INSERT INTO rate_limits (key, window_start, hits) VALUES (:k, :w, 1) "
+            "ON CONFLICT (key, window_start) DO UPDATE SET hits = rate_limits.hits + 1 "
+            "RETURNING hits"), {"k": key, "w": okno}).scalar_one()
+        if random.random() < 0.01:
+            conn.execute(text("DELETE FROM rate_limits WHERE window_start < :t"),
+                         {"t": int(time.time()) - 86_400})
+    return n
+
+
+def _rl_policz_w_pamieci(key: str, now: float, window: int) -> int:
+    hits = [t for t in _RL_HITS.get(key, []) if now - t < window] + [now]
     _RL_HITS[key] = hits
     if len(_RL_HITS) > 10_000:                      # GC starych wpisow
-        for k in [k for k, v in _RL_HITS.items() if not v or now - v[-1] > window]:
+        for k in [k for k, v in _RL_HITS.items() if now - v[-1] > 600]:
             _RL_HITS.pop(k, None)
+    return len(hits)
 
 
 # Limit wyżej trzyma liczniki w pamięci jednej instancji, a na Vercelu każda ma
@@ -1043,6 +1065,71 @@ def _ustaw_ciasteczko_sesji(response: Response, token: str) -> None:
     response.set_cookie(SESSION_COOKIE, token, max_age=auth.TOKEN_MAX_AGE,
                         httponly=True, samesite="lax",
                         secure=settings.app_base_url.startswith("https"))
+
+
+def _sesja_albo_2fa(response: Response, tr: Trader) -> dict:
+    """Wynik udanego logowania: sesja, a dla admina najpierw bilet do kodu TOTP.
+
+    Jedyne miejsce wydające sesję po haśle/Google/resecie — nowa ścieżka
+    logowania z pominięciem tej funkcji ominęłaby 2FA admina.
+    """
+    if auth.wymaga_2fa(tr):
+        wynik = {"mfa_required": True,
+                 "mfa_ticket": auth.make_mfa_ticket(tr.id, tr.password_hash),
+                 "enroll": not tr.totp_secret}
+        if not tr.totp_secret:
+            sekret = auth.totp_new_secret()
+            uri = (f"otpauth://totp/{urllib.parse.quote(settings.site_name)}:"
+                   f"{urllib.parse.quote(tr.email)}?secret={sekret}"
+                   f"&issuer={urllib.parse.quote(settings.site_name)}")
+            wynik.update(secret=sekret, qr_svg=_qr_svg(uri))
+        return wynik
+    token = auth.make_token(tr.id, tr.password_hash)
+    _ustaw_ciasteczko_sesji(response, token)
+    return {"token": token}
+
+
+class MfaIn(BaseModel):
+    ticket: str = Field(max_length=500)
+    code: str = Field(max_length=12)
+    secret: str | None = Field(default=None, max_length=64)   # tylko przy parowaniu
+
+
+@app.post("/api/auth/2fa")
+def admin_2fa(payload: MfaIn, request: Request, response: Response):
+    """Drugi krok logowania admina: kod z aplikacji wymienia bilet na sesję.
+
+    Bez sparowanej aplikacji pierwszy poprawny kod zapisuje sekret z kodu QR.
+    Limit także per konto, bo bilet przeżywa zmianę IP, a kod ma tylko 10^6 wartości.
+    """
+    _rate_limit(request, "admin_2fa", 5)
+    bilet = auth.parse_mfa_ticket(payload.ticket)
+    if bilet is None:
+        raise HTTPException(401, "This sign-in has expired. Log in again")
+    tid, pwf = bilet
+    _rate_limit(request, "admin_2fa_konto", 10, 3600, klucz=str(tid))
+    session = SessionLocal()
+    try:
+        tr = session.get(Trader, tid)
+        if not tr or not tr.is_admin or pwf != auth._pw_fp(tr.password_hash):
+            raise HTTPException(401, "This sign-in has expired. Log in again")
+        sekret = tr.totp_secret or (payload.secret or "").strip().upper()
+        if len(sekret) < 32:
+            raise HTTPException(400, "Scan the QR code first")
+        if not auth.totp_ok(sekret, payload.code):
+            raise HTTPException(401, "Wrong code. Check that the time on your phone is set "
+                                     "automatically and try again")
+        if not tr.totp_secret:
+            tr.totp_secret = sekret
+            session.commit()
+            print(f"[auth] admin {tr.id}: sparowano aplikację 2FA")
+        token = auth.make_token(tr.id, tr.password_hash, mfa=True)
+        _ustaw_ciasteczko_sesji(response, token)
+        return {"token": token, "trader": {"id": tr.id, "email": tr.email,
+                "full_name": tr.full_name, "is_admin": True,
+                "referral_code": tr.referral_code}}
+    finally:
+        session.close()
 
 
 @app.post("/api/auth/logout")
@@ -1156,9 +1243,7 @@ def reset_password(payload: ResetIn, response: Response):
         telemetry.track("account_claimed" if odebral_konto else "password_reset", tr.id)
         # Auto-login po udanym resecie — nowy token jest zwiazany z nowym haslem,
         # wszystkie starsze sesje wlasnie umarly.
-        token = auth.make_token(tr.id, tr.password_hash)
-        _ustaw_ciasteczko_sesji(response, token)
-        return {"ok": True, "token": token,
+        return {"ok": True, **_sesja_albo_2fa(response, tr),
                 "trader": {"id": tr.id, "email": tr.email, "full_name": tr.full_name,
                            "is_admin": tr.is_admin, "referral_code": tr.referral_code}}
     finally:
@@ -1379,9 +1464,7 @@ def login(payload: LoginIn, request: Request, response: Response):
             tr.last_login_country = kraj
             session.commit()
         telemetry.track("login", tr.id)
-        token = auth.make_token(tr.id, tr.password_hash)
-        _ustaw_ciasteczko_sesji(response, token)
-        return {"token": token, "trader": {"id": tr.id, "email": tr.email,
+        return {**_sesja_albo_2fa(response, tr), "trader": {"id": tr.id, "email": tr.email,
                 "full_name": tr.full_name, "is_admin": tr.is_admin, "referral_code": tr.referral_code}}
     finally:
         session.close()
@@ -1510,9 +1593,7 @@ def google_login(payload: GoogleAuthIn, request: Request, response: Response):
         session.commit()   # domyka linkowanie google_sub u już zweryfikowanych
         telemetry.track("account_claimed" if odebral_konto
                         else ("signup" if nowy else "login"), tr.id, google=True)
-        token = auth.make_token(tr.id, tr.password_hash)
-        _ustaw_ciasteczko_sesji(response, token)
-        return {"token": token, "trader": {"id": tr.id, "email": tr.email,
+        return {**_sesja_albo_2fa(response, tr), "trader": {"id": tr.id, "email": tr.email,
                 "full_name": tr.full_name, "is_admin": tr.is_admin,
                 "referral_code": tr.referral_code}}
     finally:
@@ -4922,7 +5003,8 @@ def me_password(payload: PasswordIn, trader: Trader = Depends(auth.current_trade
         telemetry.track("password_set" if ustawia_pierwsze else "password_changed", tr.id)
         # Zmiana hasla uniewaznia wszystkie starsze sesje (odcisk hasla w
         # tokenie) — swiezy token pozwala TEJ sesji dzialac dalej bez wylogowania.
-        return {"ok": True, "token": auth.make_token(tr.id, tr.password_hash)}
+        # Sesja admina dotarła tu z mfa (auth.current_trader odbija inne), więc nowa też je ma.
+        return {"ok": True, "token": auth.make_token(tr.id, tr.password_hash, mfa=tr.is_admin)}
     finally:
         session.close()
 
@@ -10676,6 +10758,28 @@ async def _html_no_cache(request: Request, call_next):
         # Strony z danymi konta nie trafiają do pamięci podręcznej: po wylogowaniu „Wstecz” ich nie pokaże.
         prywatna = request.url.path.startswith(("/portal", "/admin", "/trade", "/dashboard"))
         resp.headers["Cache-Control"] = "no-store" if prywatna else "no-cache"
+    return resp
+
+
+# CSP bez script-src/style-src: strony mają skrypty inline i zewnętrzne (Stripe,
+# Google, analityka), a ścisła lista bez pełnego audytu wyłączyłaby checkout.
+# Te dyrektywy niczego nie blokują: osadzanie w cudzej ramce (clickjacking na
+# wypłatach), podmianę <base> i wtyczki.
+_NAGLOWKI_BEZPIECZENSTWA = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()",
+    "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+}
+
+
+@app.middleware("http")
+async def _naglowki_bezpieczenstwa(request: Request, call_next):
+    resp = await call_next(request)
+    for k, v in _NAGLOWKI_BEZPIECZENSTWA.items():
+        resp.headers.setdefault(k, v)
     return resp
 
 

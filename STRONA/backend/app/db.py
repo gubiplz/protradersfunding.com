@@ -58,6 +58,28 @@ def init_db() -> None:
     _odbierz_konta_google()
     _uzupelnij_zgubione_claimy()
     _nadaj_znaki_biletom()
+    _wlacz_rls()
+
+
+def _wlacz_rls() -> None:
+    """RLS na każdej tabeli schematu public (Supabase wystawia go przez REST).
+
+    Aplikacja łączy się jako właściciel tabel, a właściciela RLS nie dotyczy,
+    więc RLS bez polityk zamyka tylko REST (anon/authenticated). Nowa tabela
+    z `create_all` byłaby bez tego otwarta do odczytu i zapisu z kluczem publicznym.
+    """
+    if engine.dialect.name != "postgresql":
+        return
+    from sqlalchemy import text
+
+    with engine.begin() as conn:
+        tabele = conn.execute(text(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity "
+            "AND pg_get_userbyid(c.relowner) = current_user")).scalars().all()
+        for t in tabele:
+            conn.execute(text(f'ALTER TABLE public."{t}" ENABLE ROW LEVEL SECURITY'))
+            print(f"[db] RLS włączone: {t}")
 
 
 # Odcisk wersji kodu, dla ktorej schemat jest juz doprowadzony do porzadku.
@@ -194,6 +216,7 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
         "telegram_username": "VARCHAR(40)",
         "weekly_rules": "VARCHAR(40)",
         "sessions_revoked_at": "TIMESTAMP",
+        "totp_secret": "VARCHAR(64)",
     },
     "products": {
         "max_lots": "FLOAT DEFAULT 6.0",
