@@ -574,25 +574,22 @@ def test_wyroznienie_planu_mowi_jednym_glosem_w_trzech_miejscach():
 
     # jedna tresc we wszystkich trzech miejscach
     assert "p.popular?'<i>Best value</i>'" in html   # sklep (karty jak na landingu)
-    assert '<span class="uc-ribbon">Best value</span>' in html
     assert "<i>Best value</i>" in js
     for plik, nazwa in ((html, "portal.html"), (js, "site.js")):
         assert "Most popular" not in plik, f"stara tresc zostala w {nazwa}"
         assert "<i>POPULAR</i>" not in plik, f"stara tresc zostala w {nazwa}"
 
     # jeden wyglad: gradientowa pigulka zamiast plaskiego prostokata
-    assert pcss.count("linear-gradient(180deg,#fbbf4e,#f2860f)") == 2, \
-        "sklep i upsell musza uzywac tej samej pigulki"
+    assert pcss.count("linear-gradient(180deg,#fbbf4e,#f2860f)") == 1, \
+        "pigulka sklepu (pas upsellu usuniety 2026-12-01)"
     assert "linear-gradient(180deg,#fbbf4e,#f2860f)" in scss
     assert "#f0a53c" not in pcss and "#f0a53c" not in scss, "stary plaski bursztyn"
 
     # pigulka na srodku gornej krawedzi karty (w portalu), nie w rogu
     assert ".plan-ribbon{position:absolute;top:-13px;left:50%;transform:translateX(-50%)" in pcss
-    assert ".uc-ribbon{position:absolute;top:-11px;left:50%;transform:translateX(-50%)" in pcss
 
     # cieply nalot z gory na wyroznionej karcie — w kazdym z trzech miejsc
     assert "background:linear-gradient(180deg,rgba(240,165,60,.13),rgba(240,165,60,0) 170px),var(--panel)" in pcss
-    assert "background:linear-gradient(180deg,rgba(240,165,60,.14),rgba(240,165,60,0) 70px),var(--bg3,var(--bg))" in pcss
     assert "linear-gradient(180deg,rgba(240,165,60,.18),rgba(240,165,60,0)),var(--bg3)" in scss
 
     # wejscie z linku ?buy=… nakłada `.hl`, ktore przejmuje tlo pod gradientowa
