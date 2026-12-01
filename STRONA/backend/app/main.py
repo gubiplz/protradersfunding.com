@@ -1409,6 +1409,8 @@ def _google_tokeninfo(credential: str) -> dict:
 class GoogleAuthIn(BaseModel):
     credential: str                 # id_token z przycisku GIS
     referral: str | None = None     # kod polecający z ?ref= (jak w signup)
+    # Turnstile tylko przy zakładaniu konta; logowanie istniejących go nie wymaga.
+    turnstile_token: str | None = Field(default=None, max_length=2048)
 
 
 @app.post("/api/auth/google")
@@ -1462,6 +1464,12 @@ def google_login(payload: GoogleAuthIn, request: Request, response: Response):
             # be able to sign in (and reach support) while travelling.
             if legal.is_restricted(_kraj_z_ip(request)):
                 raise HTTPException(403, legal.RESTRICTED_MESSAGE)
+            # 428 = portal pokazuje widget i ponawia ten sam credential z tokenem.
+            if settings.signup_captcha_enabled:
+                if not payload.turnstile_token:
+                    raise HTTPException(428, "Complete the security check to finish signing up")
+                if not vusdt.verify_turnstile(payload.turnstile_token, _client_ip(request)):
+                    raise HTTPException(400, "Captcha verification failed. Complete the check and try again")
             _limit_rejestracji_ip(session, request)
             referred_by = None
             if payload.referral:
