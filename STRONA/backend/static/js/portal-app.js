@@ -471,6 +471,7 @@ function _authTabUstaw(m){AUTHMODE=m;
   $('a-ref').classList.toggle('hidden',!signup);
   $('a-terms-row').classList.toggle('hidden',!signup);
   $('a-mkt-row').classList.toggle('hidden',!signup);
+  if(SIGNUP_CAPTCHA_KEY){$('a-ts').classList.toggle('hidden',!signup);if(signup)suTurnstile()}
   $('a-pass').classList.toggle('hidden',forgot);
   $('a-pass2').classList.toggle('hidden',!(reset||signup));
   $('a-pass2').placeholder=signup?'Repeat password':'Repeat new password';
@@ -548,10 +549,12 @@ async function doAuth(){
     toast('Passwords do not match.','err');unlock();return}
   if(AUTHMODE==='signup'&&!$('a-terms').checked){
     toast('Please accept the Terms of Service and Privacy Policy.','err');unlock();return}
+  if(AUTHMODE==='signup'&&SIGNUP_CAPTCHA_KEY&&!SU_TS.token){
+    toast('Please complete the security check.','err');unlock();return}
   const body={email:$('a-email').value,password:$('a-pass').value};
   try{let res;
     if(AUTHMODE==='signup'){body.full_name=$('a-name').value;body.referral=$('a-ref').value||null;
-      body.terms_accepted=$('a-terms').checked;body.marketing_opt_in=$('a-mkt').checked;res=await api('/api/auth/signup',{method:'POST',body:JSON.stringify(body)});
+      body.terms_accepted=$('a-terms').checked;body.marketing_opt_in=$('a-mkt').checked;body.turnstile_token=SU_TS.token||null;res=await api('/api/auth/signup',{method:'POST',body:JSON.stringify(body)});
       clearRef();  /* attribution consumed — the code must not resurface later */}
     else res=await api('/api/auth/login',{method:'POST',body:JSON.stringify(body)});
     TOKEN=res.token;localStorage.setItem('pf_token',TOKEN);
@@ -563,8 +566,17 @@ async function doAuth(){
     const nextUrl=bezpiecznyNext(new URLSearchParams(location.search).get('next'));
     if(nextUrl){location.href=nextUrl;return}
     unlock();await boot();
-  }catch(e){toast('Error: '+e.message,'err');unlock()}
+  }catch(e){toast('Error: '+e.message,'err');unlock();if(AUTHMODE==='signup')suTurnstileReset()}
 }
+/* Turnstile token is single-use: reset the widget after every failed signup. */
+const SU_TS={token:'',widget:null};
+function suTurnstile(){
+  if(SU_TS.widget!==null)return;
+  loadTurnstile(()=>{const box=$('a-ts');if(!box||SU_TS.widget!==null)return;
+    SU_TS.widget=turnstile.render(box,{sitekey:SIGNUP_CAPTCHA_KEY,theme:themeNow()==='dark'?'dark':'light',language:'en',size:'flexible',
+      callback:t=>{SU_TS.token=t},'expired-callback':()=>{SU_TS.token=''},'error-callback':()=>{SU_TS.token=''}})});
+}
+function suTurnstileReset(){SU_TS.token='';if(window.turnstile&&SU_TS.widget!==null){try{turnstile.reset(SU_TS.widget)}catch(_){}}}
 /* ---------- Sign in with Google (GIS; only when the server has a client id) ---------- */
 /* Google refuses OAuth in browsers embedded in other apps ("disallowed_useragent"),
    so opening our link from Telegram or Instagram leads to a button that cannot
@@ -5201,9 +5213,11 @@ async function scaleUp(id){
 const PO_TS={token:'',widget:null};
 function poTurnstile(){
   PO_TS.token='';PO_TS.widget=null;
-  const draw=()=>{const box=$('po-ts');if(!box||!window.turnstile)return;
+  loadTurnstile(()=>{const box=$('po-ts');if(!box)return;
     PO_TS.widget=turnstile.render(box,{sitekey:VUSDT_TEST.site_key,theme:themeNow()==='dark'?'dark':'light',language:'en',size:'flexible',
-      callback:t=>{PO_TS.token=t},'expired-callback':()=>{PO_TS.token=''},'error-callback':()=>{PO_TS.token=''}})};
+      callback:t=>{PO_TS.token=t},'expired-callback':()=>{PO_TS.token=''},'error-callback':()=>{PO_TS.token=''}})});
+}
+function loadTurnstile(draw){
   if(window.turnstile)return draw();
   let s=document.getElementById('cf-turnstile-js');
   if(!s){s=document.createElement('script');s.id='cf-turnstile-js';s.async=true;

@@ -151,9 +151,15 @@ def test_stare_tresci_sa_czyszczone_a_wpis_zostaje():
     notify._OSTATNIE_CZYSZCZENIE[0] = 0.0
     notify._zapisz_w_dzienniku("welcome", "nowy@test.pl", "Nowy", None, "<p>y</p>", "y")
 
+    # Stary wpis sprawdzany w bazie: lista w panelu to 200 najnowszych, a baza
+    # testów jest wspólna, więc stary wiersz potrafi z niej wypaść.
+    s = SessionLocal()
+    try:
+        wpis = s.get(MailLog, stary_id)
+        assert wpis is not None and wpis.body_html is None and wpis.body_text is None
+    finally:
+        s.close()
     d = client.get("/api/admin/mail-log", headers=ADMIN).json()
-    wpis = next(m for m in d["entries"] if m["id"] == stary_id)
-    assert wpis["has_body"] is False
     assert client.get(f"/api/admin/mail-log/{stary_id}", headers=ADMIN).status_code == 404
     nowy = next(m for m in d["entries"] if m["to"] == "nowy@test.pl")
     assert nowy["has_body"] is True
