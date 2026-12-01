@@ -8,6 +8,7 @@ Admin rozpoznawany przez flagę is_admin LUB nagłówek X-Admin-Token (panel adm
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 
 from fastapi import Depends, Header, HTTPException, Request
@@ -50,11 +51,54 @@ def _pw_fp(password_hash: str) -> str:
     return hashlib.sha256((password_hash or "").encode()).hexdigest()[:12]
 
 
-def make_token(trader_id: int, password_hash: str | None = None) -> str:
+def make_token(trader_id: int, password_hash: str | None = None, mfa: bool = False) -> str:
     payload: dict = {"tid": trader_id}
     if password_hash:
         payload["pwf"] = _pw_fp(password_hash)
+    if mfa:
+        payload["mfa"] = 1
     return _serializer.dumps(payload)
+
+
+# --- drugi krok logowania admina z nowego IP (kod na Telegramie) ---
+# Hasło (albo Google) admina z nieznanego IP daje tylko ten bilet; sesję wydaje
+# dopiero kod z DM-a. W bilecie siedzi HMAC kodu, nie kod: bez SECRET_KEY nie da
+# się go przeliczyć offline ze 10^6 możliwości.
+_mfa_serializer = URLSafeTimedSerializer(settings.secret_key, salt="admin-2fa")
+MFA_MAX_AGE = 60 * 10
+
+
+def wymaga_2fa(trader) -> bool:
+    return bool(settings.admin_2fa and trader.is_admin)
+
+
+def _skrot_kodu(trader_id: int, nonce: str, code: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"{trader_id}:{nonce}:{code}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def make_mfa_ticket(trader_id: int, password_hash: str | None, ip: str) -> tuple[str, str]:
+    """(bilet, kod) — kod idzie do admina, bilet do przeglądarki."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    nonce = secrets.token_hex(8)
+    bilet = _mfa_serializer.dumps({"tid": trader_id, "pwf": _pw_fp(password_hash or ""),
+                                   "ip": ip, "n": nonce, "h": _skrot_kodu(trader_id, nonce, code)})
+    return bilet, code
+
+
+def parse_mfa_ticket(ticket: str) -> dict | None:
+    try:
+        data = _mfa_serializer.loads(ticket, max_age=MFA_MAX_AGE)
+        int(data["tid"])
+        return data
+    except (BadSignature, Exception):
+        return None
+
+
+def mfa_code_ok(data: dict, code: str) -> bool:
+    code = (code or "").replace(" ", "")
+    return secrets.compare_digest(_skrot_kodu(int(data["tid"]), str(data["n"]), code),
+                                  str(data["h"]))
 
 
 # Impersonacja z panelu („zobacz portal oczami klienta"): pełnoprawna sesja
@@ -252,6 +296,10 @@ def current_trader(request: Request,
             raise HTTPException(401, "Invalid or expired token")
         if _odwolany(trader, data):
             raise HTTPException(401, "Signed out. Please sign in again.")
+        # Sesja admina sprzed 2FA (albo wydana obok niego) nie działa nigdzie:
+        # inaczej zmiana hasła wymieniłaby ją na pełną sesję z mfa.
+        if wymaga_2fa(trader) and not data.get("mfa"):
+            raise HTTPException(401, "Please sign in again.")
         if portal_wstrzymany(trader, request.url.path):
             raise HTTPException(403, KYC_BLOKADA)
         session.expunge(trader)
@@ -275,6 +323,8 @@ def admin_z_tokenu(token: str) -> Trader | None:
     try:
         tr = session.get(Trader, int(data["tid"]))
         if not tr or not tr.is_admin or tr.email.endswith("@removed.invalid"):
+            return None
+        if wymaga_2fa(tr) and not data.get("mfa"):
             return None
         pwf = data.get("pwf")
         if pwf and pwf != _pw_fp(tr.password_hash):

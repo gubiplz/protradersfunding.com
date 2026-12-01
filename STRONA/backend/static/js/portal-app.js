@@ -518,6 +518,7 @@ async function doAuth(){
     try{const r=await api('/api/auth/reset',{method:'POST',body:JSON.stringify({token:window._resetToken,password:p1})});
       window._resetToken=null;history.replaceState(null,'','/portal');
       $('a-pass').value='';$('a-pass2').value='';
+      if(r.mfa_required){unlock();pokazMfa(r);return}
       /* The reset response signs the user straight in — no re-typing. */
       if(r.token){TOKEN=r.token;localStorage.setItem('pf_token',TOKEN);
         toast('Password changed. Welcome back!','ok',7000);unlock();await boot();return}
@@ -557,6 +558,7 @@ async function doAuth(){
       body.terms_accepted=$('a-terms').checked;body.marketing_opt_in=$('a-mkt').checked;body.turnstile_token=SU_TS.token||null;res=await api('/api/auth/signup',{method:'POST',body:JSON.stringify(body)});
       clearRef();  /* attribution consumed — the code must not resurface later */}
     else res=await api('/api/auth/login',{method:'POST',body:JSON.stringify(body)});
+    if(res.mfa_required){unlock();pokazMfa(res);return}
     TOKEN=res.token;localStorage.setItem('pf_token',TOKEN);
     // An administrator account has ONLY the admin panel — the trader portal
     // is never rendered for it, no matter how the login started.
@@ -577,6 +579,25 @@ function suTurnstile(){
       callback:t=>{SU_TS.token=t},'expired-callback':()=>{SU_TS.token=''},'error-callback':()=>{SU_TS.token=''}})});
 }
 function suTurnstileReset(){SU_TS.token='';if(window.turnstile&&SU_TS.widget!==null){try{turnstile.reset(SU_TS.widget)}catch(_){}}}
+/* ---------- Administrator from a new network: second step (code from the Telegram bot) ---------- */
+let MFA=null;
+function pokazMfa(res){
+  MFA=res;
+  /* A stale token would turn "wrong code" (401) into a session-expired reload. */
+  TOKEN=null;localStorage.removeItem('pf_token');
+  for(const el of [$('a-form'),$('g-auth'),document.querySelector('.auth-tabs')])if(el)el.classList.add('hidden');
+  $('auth-title').textContent='Confirm it is you';
+  $('auth-sub').textContent='This sign-in comes from a new network. We sent a 6-digit code to Telegram — type it below.';
+  $('mfa-form').classList.remove('hidden');$('mfa-code').focus();
+}
+async function doMfa(){
+  const btn=$('mfa-submit');if(btn.disabled)return;btn.disabled=true;
+  try{
+    const r=await api('/api/auth/2fa',{method:'POST',body:JSON.stringify(
+      {ticket:MFA.mfa_ticket,code:$('mfa-code').value})});
+    TOKEN=r.token;localStorage.setItem('pf_token',TOKEN);location.replace('/admin');
+  }catch(e){toast('Error: '+e.message,'err');$('mfa-code').value='';$('mfa-code').focus();btn.disabled=false}
+}
 /* ---------- Sign in with Google (GIS; only when the server has a client id) ---------- */
 /* Google refuses OAuth in browsers embedded in other apps ("disallowed_useragent"),
    so opening our link from Telegram or Instagram leads to a button that cannot
@@ -661,6 +682,7 @@ async function onGoogleCred(resp,tsToken){
     const res=await api('/api/auth/google',{method:'POST',
       body:JSON.stringify({credential:resp.credential,referral:pfRef()||null,turnstile_token:tsToken||null})});
     clearRef();
+    if(res.mfa_required){pokazMfa(res);return}
     TOKEN=res.token;localStorage.setItem('pf_token',TOKEN);
     if(res.trader&&res.trader.is_admin){location.replace('/admin');return}
     const nextUrl=bezpiecznyNext(new URLSearchParams(location.search).get('next'));

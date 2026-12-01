@@ -90,6 +90,9 @@ class Trader(Base):
     notify_marketing: Mapped[bool] = mapped_column(Boolean, default=False)
     # Wylogowanie: tokeny sesji wydane przed ta chwila przestaja dzialac (na wszystkich urzadzeniach).
     sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Admin: IP potwierdzone kodem z Telegrama (JSON, ostatnie 10). Z nich logowanie
+    # idzie bez kodu; NULL/pusta lista = każde logowanie prosi o kod.
+    trusted_ips: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     # Preferencje UI (JSON jako string, np. {"sort": {...}}) — zapisywane z
     # portalu i panelu admina przez PATCH /api/me, trzymane na koncie.
     # Dla adminów niesie też `admin_push` (wyciszone kategorie web pushy).
@@ -1372,3 +1375,12 @@ class TerminalCandle(Base):
     l: Mapped[float] = mapped_column(Float)
     c: Mapped[float] = mapped_column(Float)
     n: Mapped[int] = mapped_column(Integer, default=0)            # liczba próbek
+
+
+class RateLimitHit(Base):
+    """Licznik prób w oknie czasu, wspólny dla wszystkich instancji (main._rate_limit)."""
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)    # "bucket:ip"
+    window_start: Mapped[int] = mapped_column(BigInteger, primary_key=True)  # epoch s
+    hits: Mapped[int] = mapped_column(Integer, default=0)

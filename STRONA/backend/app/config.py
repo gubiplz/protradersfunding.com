@@ -213,6 +213,9 @@ class Settings:
     # z is_admin). Domyślne było kiedyś "admin" — z publicznym repo deployowym
     # to gotowy backdoor na każdej instalacji bez ustawionego env.
     admin_token: str = os.getenv("ADMIN_TOKEN", "")
+    # Kod na Telegramie przy logowaniu admina z nowego IP. "false" tylko awaryjnie,
+    # np. gdy bot nie działa — wtedy panel chroni samo hasło.
+    admin_2fa: bool = os.getenv("ADMIN_2FA", "true").lower() != "false"
     # Konta administratorów zakładane przy deployu, bez sięgania do bazy z
     # zewnątrz: "email:haslo:Imię Nazwisko" rozdzielane średnikami. Env jest
     # źródłem prawdy — zmiana hasła tutaj + redeploy nadpisuje hasło w bazie.
