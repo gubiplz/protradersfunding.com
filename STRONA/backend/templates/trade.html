@@ -9,10 +9,10 @@
 <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/terminal.css?v={{ asset_v }}">
 <script>/* motyw terminala przed pierwszym malowaniem: własny wybór w terminalu wygrywa;
-   bez niego terminal idzie za stroną (pf_theme2, domyślnie jasna) — wejście z jasnej strony
+   bez niego terminal idzie za stroną (pf_theme2, domyślnie ciemna) — wejście z jasnej strony
    nie przeskakuje w ciemny terminal */
 try{var tt=localStorage.getItem('pf_term_theme'),st=localStorage.getItem('pf_theme2');
-if(tt==='light'||(!tt&&st!=='dark'))document.documentElement.dataset.theme='light'}catch(e){document.documentElement.dataset.theme='light'}</script>
+if(tt==='light'||(!tt&&st==='light'))document.documentElement.dataset.theme='light'}catch(e){}</script>
 <meta property="og:title" content="Trade live markets · {{ site_name }}">
 <meta property="og:image" content="{{ base_url }}/static/img/og.png">
 <link rel="canonical" href="{{ base_url }}/trade">

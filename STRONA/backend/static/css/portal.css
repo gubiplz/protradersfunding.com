@@ -784,6 +784,15 @@ table.sortable th[data-dir=desc]::after{content:'▼'}
 .tier-card.locked .code{color:var(--dim);background:var(--bg3);border-color:var(--line2)}
 /* Sklepik nagrod: karta nagrody uzywa .tier-card, dokladamy tylko przycisk. */
 .tier-card .rw-go{margin-top:12px;width:100%}
+/* Render kuponu: mały kafelek w kolorze tła renderu (jasny / ciemny), jak kroki How it works. */
+.rw-pic{height:96px;margin:-6px -6px 12px;border-radius:calc(var(--r) - 6px);background:#EAF0F5;overflow:hidden;display:flex;justify-content:center}
+.rw-pic img{height:100%;width:auto;display:block}
+.rw-pic .rw-pic-dark{display:none}
+html[data-theme=dark] .rw-pic{background:#091428}
+html[data-theme=dark] .rw-pic .rw-pic-dark{display:block}
+html[data-theme=dark] .rw-pic .rw-pic-light{display:none}
+/* Bez filtra koloru: saturate zmieniał też tło renderu i odcinał je od kafelka. */
+.tier-card.locked .rw-pic img{opacity:.72}
 .tier-card .rw-go[disabled]{opacity:.5;cursor:not-allowed}
 /* Nagrody za progi odznak (3/8, 5/8, 8/8). Wlasny prefiks `mrw-`, bo `.rw-code`
    nalezy juz do kodow wymienianych za punkty w Loyalty. */
@@ -2097,10 +2106,13 @@ html[data-theme=dark] .auth-wrap .auth-brand{
   -webkit-mask-composite:source-in;
   mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%),linear-gradient(180deg,transparent 0%,#000 30%);
   mask-composite:intersect;
-  animation:authFloat 14s ease-in-out infinite alternate}
+  animation:authFloat 9s ease-in-out infinite}
 .auth-art .auth-art-d,html[data-theme=dark] .auth-art .auth-art-l{display:none}
 html[data-theme=dark] .auth-art .auth-art-d{display:block}
-@keyframes authFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(-1.2%,-1.6%,0)}}
+/* Jak hero LP (hxFloat): schody unoszą się i lekko przechylają; warstwa wyżej idzie za kursorem. */
+@keyframes authFloat{50%{transform:translate3d(0,-14px,0) rotate(-.6deg) scale(1.01)}}
+.auth-art-mv{position:absolute;inset:0;transition:transform 1.2s cubic-bezier(.22,1,.36,1);will-change:transform}
+.auth-dust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .auth-wrap .auth-brand .logo{color:var(--txt)}
 .auth-wrap .auth-back{color:var(--txt);border-color:var(--ab-back-bd);background:var(--ab-back-bg)}
 .auth-pitch h2{letter-spacing:-.02em}

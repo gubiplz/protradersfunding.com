@@ -102,7 +102,7 @@ function pfRef(){
 }
 function clearRef(){try{localStorage.removeItem('pf_ref');localStorage.removeItem('pf_ref_ts')}catch(e){}}
 
-/* ---------- theme (light by default; "dark" persisted in pf_theme2) ---------- */
+/* ---------- theme (dark by default; an explicit "light" in pf_theme2 keeps light) ---------- */
 const THEME_SUN='<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M184,128a56,56,0,1,1-56-56A56,56,0,0,1,184,128Z" opacity="0.2"/><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg>';
 const THEME_MOON='<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M227.89,147.89A96,96,0,1,1,108.11,28.11,96.09,96.09,0,0,0,227.89,147.89Z" opacity="0.2"/><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg>';
 function themeNow(){return document.documentElement.dataset.theme==='dark'?'dark':'light'}
@@ -2701,7 +2701,8 @@ const VIEWS={
     <p class="muted" style="font-size:12.5px;margin-bottom:4px">Each code is yours alone, works once and is valid for ${d.code_ttl_days} days.</p>
     <div class="tier-track">`+d.rewards.map(r=>`
       <div class="tier-card${r.affordable?' on':' locked'}">
-        <div class="nm">${ICO.crown.replace('stroke-width="1.8"','stroke-width="1.8" width="18" height="18"')} ${r.pct}% off</div>
+        ${rwPic(r.pct)}
+        <div class="nm">${r.pct}% off</div>
         <div class="req">${fmt0(r.cost)} points</div>
         <div class="ben">One-time code for any challenge, on top of the plan price.</div>
         <button class="btn-p sm rw-go" ${r.affordable?'':'disabled'} onclick="redeemReward('${r.key}',this)">
@@ -4827,6 +4828,13 @@ function txPager(ile,strona){
 }
 /* Loty: terminal pozwala na mniej niż 0,01 (np. 0,004 BTC) — toFixed(2) pokazywało 0.00. */
 function lotsTxt(v){v=+v||0;return v&&Math.abs(v)<0.01?String(+v.toFixed(4)):v.toFixed(2)}
+/* Nagroda w sklepiku: metalowy kupon z Figmy (srebro / złoto / obsydian), osobny render na
+   każdy motyw — kafelek ma kolor tła renderu, więc krawędzi nie widać. Prompty: img/rewards/README.md. */
+function rwPic(pct){
+  const t=pct<=15?15:pct<=25?25:35, f=m=>`/static/img/rewards/reward-${t}-${m}`;
+  const im=m=>`<img class="rw-pic-${m}" src="${f(m)}.webp" srcset="${f(m)}.webp 1x, ${f(m)}@2x.webp 2x" width="240" height="120" alt="" loading="lazy" decoding="async">`;
+  return `<div class="rw-pic">${im('light')}${im('dark')}</div>`;
+}
 function txPage(n){
   const tbl=$('tx-tbl'); if(!tbl||!tbl.tBodies[0])return;
   const wszystkie=[...tbl.tBodies[0].rows];
@@ -5314,3 +5322,46 @@ paintOffline();
    onload trafil w pustke i przycisk Google nikt by juz nie narysowal. */
 if(window.google)initGoogle();
 boot();
+
+/* Ekran logowania jak hero LP (hero-v2.js): render schodów idzie za kursorem, nad nim gwiezdny
+   pył (złote i turkusowe drobinki w górę). Tylko gdy #auth jest widoczny i karta na wierzchu;
+   bez ruchu przy prefers-reduced-motion, paralaksa tylko przy precyzyjnym wskaźniku. */
+(function authFx(){
+  const brand=document.querySelector('.auth-brand'), mv=$('authArtMv'), c=$('authDust');
+  if(!brand||!c||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(mv&&matchMedia('(hover: hover) and (pointer: fine)').matches){
+    let raf=0,ev=null;
+    brand.addEventListener('pointermove',e=>{ev=e;if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
+      const r=brand.getBoundingClientRect(),nx=(ev.clientX-r.left)/r.width-.5,ny=(ev.clientY-r.top)/r.height-.5;
+      mv.style.transform=`translate3d(${(-nx*26).toFixed(1)}px,${(-ny*16).toFixed(1)}px,0)`;});});
+    brand.addEventListener('pointerleave',()=>{mv.style.transform='';});
+  }
+  const x=c.getContext('2d'),mobile=innerWidth<760,dpr=mobile?1:Math.min(devicePixelRatio||1,2);
+  let w=0,h=0,ps=[],running=false,last=0;
+  const visible=()=>!document.hidden&&!$('auth').classList.contains('hidden')&&brand.offsetWidth>0;
+  function size(){
+    w=c.width=c.offsetWidth*dpr;h=c.height=c.offsetHeight*dpr;
+    const n=Math.min(mobile?22:60,Math.round(w*h/(30000*dpr*dpr)));
+    ps=Array.from({length:n},()=>({x:Math.random()*w,y:Math.random()*h,r:(Math.random()*1.3+.4)*dpr,v:(Math.random()*.22+.05)*dpr,a:Math.random()*6.28,g:Math.random()<.6}));
+  }
+  function loop(now){
+    if(!visible()){running=false;x.clearRect(0,0,w,h);return}
+    if(c.offsetWidth*dpr!==w||c.offsetHeight*dpr!==h)size();
+    if(mobile&&now-last<32){requestAnimationFrame(loop);return}
+    last=now;
+    const dark=document.documentElement.dataset.theme==='dark';
+    x.clearRect(0,0,w,h);
+    for(const p of ps){
+      p.y-=p.v;p.a+=.02;p.x+=Math.sin(p.a)*.15*dpr;
+      if(p.y<-5){p.y=h+5;p.x=Math.random()*w}
+      const al=(dark?.22:.32)+.3*Math.sin(p.a*1.3)**2;
+      x.fillStyle=p.g?(dark?`rgba(230,203,148,${al})`:`rgba(161,123,57,${al*.8})`):(dark?`rgba(54,185,169,${al})`:`rgba(8,127,115,${al*.6})`);
+      x.beginPath();x.arc(p.x,p.y,p.r,0,6.28);x.fill();
+    }
+    requestAnimationFrame(loop);
+  }
+  const start=()=>{if(!running&&visible()){running=true;size();requestAnimationFrame(loop)}};
+  document.addEventListener('visibilitychange',start);
+  new MutationObserver(start).observe($('auth'),{attributes:true,attributeFilter:['class']});
+  start();
+})();

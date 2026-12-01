@@ -336,15 +336,17 @@ def test_link_afiliacyjny_bierze_host_z_zadania():
     assert "Affiliate Program Terms" in terms and "store credit" in terms
 
 
-def test_portal_ma_domyslny_jasny_motyw_i_przelacznik():
-    """Dashboard renderuje sie w LIGHT (bez atrybutu data-theme na <html>);
-    zapamietany dark wlacza pre-paintowy skrypt z pf_theme, a przelacznik
-    mieszka na dole sidebara (klasa theme-toggle)."""
+def test_portal_ma_domyslny_ciemny_motyw_i_przelacznik():
+    """Od 2026-12-01 domyslny jest DARK: pre-paintowy skrypt wlacza go, chyba ze w pf_theme2
+    zapisano 'light' (kto wybral jasny, temu zostaje). Serwer nie wpisuje atrybutu sam,
+    a przelacznik mieszka na dole sidebara (klasa theme-toggle)."""
     with TestClient(app) as c:
         html = c.get("/portal").text
+        home = c.get("/").text
     assert 'data-theme="dark"' not in html
     assert "theme-toggle" in html and 'id="theme-btn"' in html
-    assert "pf_theme" in html
+    assert "pf_theme2" in html and "t!=='light'" in html
+    assert "t!=='light'" in home
 
 
 def test_portal_laduje_sortowanie_tabel():
