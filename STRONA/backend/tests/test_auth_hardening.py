@@ -181,3 +181,42 @@ def test_start_nie_ustawia_znanego_hasla_adminowi():
     s = SessionLocal()
     assert s.query(Trader).filter(Trader.email == "admin").count() == 1
     s.close()
+
+
+def test_limit_rejestracji_per_ip_z_bazy(monkeypatch):
+    """Limit liczony z bazy (nie z pamięci instancji): 4. konto z jednego IP
+    w ciągu godziny dostaje 429, inne IP nadal może się rejestrować."""
+    monkeypatch.setattr(main_mod, "_RL_DISABLED", False)
+    ip = {"x-forwarded-for": "198.51.100.77"}
+    try:
+        with TestClient(app) as c:
+            kody = []
+            for i in range(4):
+                main_mod._RL_HITS.clear()   # limit w pamięci nie może tu przeszkadzać
+                kody.append(c.post("/api/auth/signup", headers=ip, json={
+                    "email": f"farma-{i}@test.pl", "password": "haslo12345",
+                    "terms_accepted": True}).status_code)
+            main_mod._RL_HITS.clear()
+            inne = c.post("/api/auth/signup", headers={"x-forwarded-for": "198.51.100.78"},
+                          json={"email": "farma-inne-ip@test.pl", "password": "haslo12345",
+                                "terms_accepted": True})
+        assert kody == [200, 200, 200, 429]
+        assert inne.status_code == 200
+    finally:
+        main_mod._RL_HITS.clear()
+
+
+def test_signup_wymaga_captchy_gdy_sa_klucze(monkeypatch):
+    """Z kluczami Turnstile rejestracja e-mailem bez ważnego tokenu pada."""
+    monkeypatch.setattr(main_mod.settings, "turnstile_site_key", "site")
+    monkeypatch.setattr(main_mod.settings, "turnstile_secret_key", "secret")
+    monkeypatch.setattr(main_mod.vusdt, "verify_turnstile", lambda t, ip: t == "dobry")
+    with TestClient(app) as c:
+        bez = _signup(c, "captcha-bez@test.pl")
+        zly = _signup(c, "captcha-zly@test.pl", turnstile_token="zly")
+        ok = _signup(c, "captcha-ok@test.pl", turnstile_token="dobry")
+        strona = c.get("/portal")
+    assert bez.status_code == 400 and "Captcha" in bez.json()["detail"]
+    assert zly.status_code == 400
+    assert ok.status_code == 200
+    assert 'SIGNUP_CAPTCHA_KEY="site"' in strona.text

@@ -61,7 +61,7 @@ from .config import get_settings
 from .db import SessionLocal, init_db, mark_schema_current, schema_fingerprint, zamek_migracji
 from .models import (LEAD_LOST_STATUSES, LEAD_STATUSES, LOST_REASONS,
                      Account, AchievementReward, AppSetting, Breach, Certificate,
-                     ChannelPost,
+                     ChannelPost, ConsentRecord,
                      CreditLedger, EquitySnapshot, FlashOffer, JournalEntry, KycFile,
                      AdminInboxMark, Lead, LeadEvent,
                      LeadMailTemplate, LeadReminder, MailLog, NewsletterSubscriber, Notification,
@@ -958,6 +958,8 @@ class SignupIn(BaseModel):
     terms_accepted: bool = False
     # Osobna, dobrowolna zgoda na maile marketingowe (przypomnienia o koszyku, oferty). Domyślnie NIE.
     marketing_opt_in: bool = False
+    # Token z widgetu Cloudflare Turnstile; wymagany tylko, gdy klucze są ustawione.
+    turnstile_token: str | None = Field(default=None, max_length=2048)
 
 
 class LoginIn(BaseModel):
@@ -996,6 +998,27 @@ def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> 
     if len(_RL_HITS) > 10_000:                      # GC starych wpisow
         for k in [k for k, v in _RL_HITS.items() if not v or now - v[-1] > window]:
             _RL_HITS.pop(k, None)
+
+
+# Limit wyżej trzyma liczniki w pamięci jednej instancji, a na Vercelu każda ma
+# własne, więc 01.12.2026 ktoś założył ~100 kont w 5 minut. Ten liczy z bazy
+# (zgody z rejestracji mają IP i czas), czyli działa na wszystkich instancjach.
+SIGNUPS_PER_IP_PER_HOUR = 3
+
+
+def _limit_rejestracji_ip(session, request: Request) -> None:
+    if _RL_DISABLED:
+        return
+    ip = _client_ip(request)
+    if not ip:
+        return
+    od = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    n = (session.query(func.count(ConsentRecord.id))
+         .filter(ConsentRecord.kind.in_(("signup", "signup_google")),
+                 ConsentRecord.ip == ip, ConsentRecord.created_at >= od).scalar() or 0)
+    if n >= SIGNUPS_PER_IP_PER_HOUR:
+        raise HTTPException(429, "Too many accounts were created from this network. "
+                                 "Try again in an hour, or contact support.")
 
 
 def _kraj_z_ip(request: Request) -> str | None:
@@ -1260,6 +1283,10 @@ def signup(payload: SignupIn, request: Request, response: Response):
         raise HTTPException(400, "You must accept the Terms of Service and Privacy Policy")
     if legal.is_restricted(_kraj_z_ip(request)):
         raise HTTPException(403, legal.RESTRICTED_MESSAGE)
+    # Captcha przy rejestracji e-mailem (Google sam odsiewa boty).
+    if settings.signup_captcha_enabled and not vusdt.verify_turnstile(
+            payload.turnstile_token, _client_ip(request)):
+        raise HTTPException(400, "Captcha verification failed. Complete the check and try again")
     # Pole bywa ukryte (rejestracja przez Google), wiec puste zostaje dozwolone —
     # ale jesli cos wpisano, ma to byc imie i nazwisko, a nie „Dawid53".
     nazwa = (payload.full_name or "").strip()
@@ -1270,6 +1297,7 @@ def signup(payload: SignupIn, request: Request, response: Response):
             raise HTTPException(400, str(e))
     session = SessionLocal()
     try:
+        _limit_rejestracji_ip(session, request)
         istnieje = session.query(Trader).filter(Trader.email == email).first()
         if istnieje:
             # Samo „konto już istnieje" brzmi jak pomyłka serwera, gdy człowiek
@@ -1434,6 +1462,7 @@ def google_login(payload: GoogleAuthIn, request: Request, response: Response):
             # be able to sign in (and reach support) while travelling.
             if legal.is_restricted(_kraj_z_ip(request)):
                 raise HTTPException(403, legal.RESTRICTED_MESSAGE)
+            _limit_rejestracji_ip(session, request)
             referred_by = None
             if payload.referral:
                 ref = payload.referral.strip().upper()
@@ -14836,6 +14865,7 @@ def _page(request: Request, template: str, **extra):
            "clarity_id": settings.clarity_project_id, "promo": _promo_ctx(),
            "bogo_promo": _bogo_promo_active(),
            "google_client_id": settings.google_client_id,
+           "signup_captcha_key": settings.turnstile_site_key if settings.signup_captcha_enabled else "",
            # Operator details, documents version, restricted countries (app/legal.py).
            "legal": legal.context(),
            "vusdt_test": vusdt.public_config(),

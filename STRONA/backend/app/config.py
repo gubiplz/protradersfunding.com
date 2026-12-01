@@ -530,6 +530,10 @@ class Settings:
     turnstile_secret_key: str = os.getenv("TURNSTILE_SECRET_KEY", "")
 
     @property
+    def signup_captcha_enabled(self) -> bool:
+        return bool(self.turnstile_site_key and self.turnstile_secret_key)
+
+    @property
     def vusdt_payouts_enabled(self) -> bool:
         return self.vusdt_test_payouts and bool(
             self.vusdt_sender_private_key and self.vusdt_token_address
