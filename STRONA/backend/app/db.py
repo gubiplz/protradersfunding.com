@@ -216,7 +216,7 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
         "telegram_username": "VARCHAR(40)",
         "weekly_rules": "VARCHAR(40)",
         "sessions_revoked_at": "TIMESTAMP",
-        "totp_secret": "VARCHAR(64)",
+        "trusted_ips": "VARCHAR(1000)",
     },
     "products": {
         "max_lots": "FLOAT DEFAULT 6.0",

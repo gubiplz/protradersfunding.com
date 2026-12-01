@@ -90,9 +90,9 @@ class Trader(Base):
     notify_marketing: Mapped[bool] = mapped_column(Boolean, default=False)
     # Wylogowanie: tokeny sesji wydane przed ta chwila przestaja dzialac (na wszystkich urzadzeniach).
     sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # Sekret TOTP (base32) drugiego kroku logowania admina. NULL = jeszcze nie sparowany:
-    # następne logowanie pokaże kod QR. Reset po zgubieniu telefonu: NULL w bazie.
-    totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Admin: IP potwierdzone kodem z Telegrama (JSON, ostatnie 10). Z nich logowanie
+    # idzie bez kodu; NULL/pusta lista = każde logowanie prosi o kod.
+    trusted_ips: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     # Preferencje UI (JSON jako string, np. {"sort": {...}}) — zapisywane z
     # portalu i panelu admina przez PATCH /api/me, trzymane na koncie.
     # Dla adminów niesie też `admin_push` (wyciszone kategorie web pushy).

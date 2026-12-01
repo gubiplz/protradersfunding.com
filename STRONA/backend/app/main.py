@@ -17,7 +17,6 @@ import io
 import json
 import math
 import os
-import urllib.parse
 import urllib.request
 import random
 import re
@@ -1067,62 +1066,82 @@ def _ustaw_ciasteczko_sesji(response: Response, token: str) -> None:
                         secure=settings.app_base_url.startswith("https"))
 
 
-def _sesja_albo_2fa(response: Response, tr: Trader) -> dict:
-    """Wynik udanego logowania: sesja, a dla admina najpierw bilet do kodu TOTP.
+def _zaufane_ip(tr: Trader) -> list[str]:
+    try:
+        return [str(i) for i in json.loads(tr.trusted_ips or "[]")]
+    except ValueError:
+        return []
+
+
+def _wyslij_kod_admina(tr: Trader, kod: str, ip: str, kraj: str | None) -> bool:
+    """DM z kodem do admina; bez podpiętego Telegrama (albo gdy DM nie dojdzie)
+    do pozostałych adminów z Telegramem — wtedy to oni przekazują kod."""
+    tekst = (f"🔐 Admin sign-in from a new network\n"
+             f"Account: {tr.email}\nIP: {ip or '?'} ({kraj or '?'})\n\n"
+             f"Code: {kod}  (valid 10 min)\n\n"
+             f"Not you? Do not share the code and change this account's password.")
+    session = SessionLocal()
+    try:
+        inni = [u for (u,) in session.query(Trader.telegram_user_id).filter(
+            Trader.is_admin.is_(True), Trader.telegram_user_id.isnot(None),
+            Trader.id != tr.id).all()]
+    finally:
+        session.close()
+    for adresaci in ([tr.telegram_user_id] if tr.telegram_user_id else [], inni):
+        if any([telegram.send_dm(u, tekst)[0] for u in adresaci]):
+            return True
+    return False
+
+
+def _sesja_albo_2fa(request: Request, response: Response, tr: Trader) -> dict:
+    """Wynik udanego logowania: sesja, a dla admina z nowego IP najpierw kod z Telegrama.
 
     Jedyne miejsce wydające sesję po haśle/Google/resecie — nowa ścieżka
     logowania z pominięciem tej funkcji ominęłaby 2FA admina.
     """
-    if auth.wymaga_2fa(tr):
-        wynik = {"mfa_required": True,
-                 "mfa_ticket": auth.make_mfa_ticket(tr.id, tr.password_hash),
-                 "enroll": not tr.totp_secret}
-        if not tr.totp_secret:
-            sekret = auth.totp_new_secret()
-            uri = (f"otpauth://totp/{urllib.parse.quote(settings.site_name)}:"
-                   f"{urllib.parse.quote(tr.email)}?secret={sekret}"
-                   f"&issuer={urllib.parse.quote(settings.site_name)}")
-            wynik.update(secret=sekret, qr_svg=_qr_svg(uri))
-        return wynik
-    token = auth.make_token(tr.id, tr.password_hash)
+    mfa = auth.wymaga_2fa(tr)
+    ip = _client_ip(request)
+    if mfa and ip not in _zaufane_ip(tr):
+        bilet, kod = auth.make_mfa_ticket(tr.id, tr.password_hash, ip)
+        if not _wyslij_kod_admina(tr, kod, ip, _kraj_z_ip(request)):
+            raise HTTPException(503, "We could not send your sign-in code to Telegram. "
+                                     "Try again in a minute.")
+        return {"mfa_required": True, "mfa_ticket": bilet}
+    token = auth.make_token(tr.id, tr.password_hash, mfa=mfa)
     _ustaw_ciasteczko_sesji(response, token)
     return {"token": token}
 
 
 class MfaIn(BaseModel):
-    ticket: str = Field(max_length=500)
+    ticket: str = Field(max_length=600)
     code: str = Field(max_length=12)
-    secret: str | None = Field(default=None, max_length=64)   # tylko przy parowaniu
 
 
 @app.post("/api/auth/2fa")
 def admin_2fa(payload: MfaIn, request: Request, response: Response):
-    """Drugi krok logowania admina: kod z aplikacji wymienia bilet na sesję.
+    """Drugi krok logowania admina: kod z Telegrama wymienia bilet na sesję,
+    a IP trafia na listę zaufanych (następne logowanie z niego idzie bez kodu).
 
-    Bez sparowanej aplikacji pierwszy poprawny kod zapisuje sekret z kodu QR.
-    Limit także per konto, bo bilet przeżywa zmianę IP, a kod ma tylko 10^6 wartości.
+    Limit także per konto: kod ma tylko 10^6 wartości, a IP da się zmieniać.
     """
     _rate_limit(request, "admin_2fa", 5)
     bilet = auth.parse_mfa_ticket(payload.ticket)
     if bilet is None:
         raise HTTPException(401, "This sign-in has expired. Log in again")
-    tid, pwf = bilet
+    tid = int(bilet["tid"])
     _rate_limit(request, "admin_2fa_konto", 10, 3600, klucz=str(tid))
+    ip = _client_ip(request)
+    if bilet.get("ip") != ip:
+        raise HTTPException(401, "Your network changed during sign-in. Log in again")
     session = SessionLocal()
     try:
         tr = session.get(Trader, tid)
-        if not tr or not tr.is_admin or pwf != auth._pw_fp(tr.password_hash):
+        if not tr or not tr.is_admin or bilet.get("pwf") != auth._pw_fp(tr.password_hash):
             raise HTTPException(401, "This sign-in has expired. Log in again")
-        sekret = tr.totp_secret or (payload.secret or "").strip().upper()
-        if len(sekret) < 32:
-            raise HTTPException(400, "Scan the QR code first")
-        if not auth.totp_ok(sekret, payload.code):
-            raise HTTPException(401, "Wrong code. Check that the time on your phone is set "
-                                     "automatically and try again")
-        if not tr.totp_secret:
-            tr.totp_secret = sekret
-            session.commit()
-            print(f"[auth] admin {tr.id}: sparowano aplikację 2FA")
+        if not auth.mfa_code_ok(bilet, payload.code):
+            raise HTTPException(401, "Wrong code. Check the latest message from the bot")
+        tr.trusted_ips = json.dumps(([i for i in _zaufane_ip(tr) if i != ip] + [ip])[-10:])
+        session.commit()
         token = auth.make_token(tr.id, tr.password_hash, mfa=True)
         _ustaw_ciasteczko_sesji(response, token)
         return {"token": token, "trader": {"id": tr.id, "email": tr.email,
@@ -1204,7 +1223,7 @@ def forgot_password(payload: ForgotIn, request: Request):
 
 
 @app.post("/api/auth/reset")
-def reset_password(payload: ResetIn, response: Response):
+def reset_password(payload: ResetIn, request: Request, response: Response):
     # Dwa rodzaje linków kończą się na tym samym ekranie: godzinny reset
     # („forgot password") i 7-dniowe zaproszenie do konta założonego za
     # klienta. Różnią się tylko solą i oknem ważności — walidacja odcisku
@@ -1243,7 +1262,7 @@ def reset_password(payload: ResetIn, response: Response):
         telemetry.track("account_claimed" if odebral_konto else "password_reset", tr.id)
         # Auto-login po udanym resecie — nowy token jest zwiazany z nowym haslem,
         # wszystkie starsze sesje wlasnie umarly.
-        return {"ok": True, **_sesja_albo_2fa(response, tr),
+        return {"ok": True, **_sesja_albo_2fa(request, response, tr),
                 "trader": {"id": tr.id, "email": tr.email, "full_name": tr.full_name,
                            "is_admin": tr.is_admin, "referral_code": tr.referral_code}}
     finally:
@@ -1464,7 +1483,7 @@ def login(payload: LoginIn, request: Request, response: Response):
             tr.last_login_country = kraj
             session.commit()
         telemetry.track("login", tr.id)
-        return {**_sesja_albo_2fa(response, tr), "trader": {"id": tr.id, "email": tr.email,
+        return {**_sesja_albo_2fa(request, response, tr), "trader": {"id": tr.id, "email": tr.email,
                 "full_name": tr.full_name, "is_admin": tr.is_admin, "referral_code": tr.referral_code}}
     finally:
         session.close()
@@ -1593,7 +1612,7 @@ def google_login(payload: GoogleAuthIn, request: Request, response: Response):
         session.commit()   # domyka linkowanie google_sub u już zweryfikowanych
         telemetry.track("account_claimed" if odebral_konto
                         else ("signup" if nowy else "login"), tr.id, google=True)
-        return {**_sesja_albo_2fa(response, tr), "trader": {"id": tr.id, "email": tr.email,
+        return {**_sesja_albo_2fa(request, response, tr), "trader": {"id": tr.id, "email": tr.email,
                 "full_name": tr.full_name, "is_admin": tr.is_admin,
                 "referral_code": tr.referral_code}}
     finally:

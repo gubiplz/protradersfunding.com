@@ -1,15 +1,12 @@
 """Zabezpieczenia z 01.12.2026: 2FA admina, rate-limit w bazie, nagłówki bezpieczeństwa.
 
-Hasło admina (albo Google, albo reset) daje tylko bilet; sesję z prawami admina
-wydaje dopiero kod z aplikacji. Sesja admina bez znacznika mfa nie działa nigdzie.
+Admin logujący się z nowego IP dostaje kod od bota na Telegramie; sesję z prawami
+admina wydaje dopiero ten kod, a IP trafia na listę zaufanych. Sesja admina bez
+znacznika mfa nie działa nigdzie.
 """
-import base64
-import hashlib
-import hmac
 import os
-import struct
+import re
 import tempfile
-import time
 from itertools import count
 
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.NamedTemporaryFile(suffix='.db', delete=False).name}")
@@ -34,72 +31,95 @@ ADMIN_API = "/api/admin/payout-engine"
 
 
 @pytest.fixture(autouse=True)
-def _2fa_wlaczone(monkeypatch):
+def dm(monkeypatch):
+    """2FA włączone, a DM-y bota lądują w liście zamiast na Telegramie."""
     monkeypatch.setattr(get_settings(), "admin_2fa", True)
+    wyslane: list[tuple[str, str]] = []
+
+    def _dm(chat_id, text, **_):
+        wyslane.append((str(chat_id), text))
+        return True, ""
+    monkeypatch.setattr(main.telegram, "send_dm", _dm)
+    return wyslane
 
 
-def _kod(sekret: str, przesuniecie: int = 0) -> str:
-    klucz = base64.b32decode(sekret)
-    h = hmac.new(klucz, struct.pack(">Q", int(time.time() // 30) + przesuniecie), hashlib.sha1).digest()
-    o = h[-1] & 0x0F
-    return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+def _kod(wyslane) -> str:
+    return re.search(r"Code: (\d{6})", wyslane[-1][1]).group(1)
 
 
-def _konto(admin: bool = True, totp: str | None = None) -> str:
+def _konto(admin: bool = True, tg: str | None = None) -> str:
     n = next(LICZNIK)
     email = f"mfa{n}@ptf.test"
     s = SessionLocal()
     s.add(Trader(email=email, password_hash=auth.hash_password("haslo1234"), full_name="Mfa Test",
-                 is_admin=admin, referral_code=f"MFA{n:05d}", totp_secret=totp))
+                 is_admin=admin, referral_code=f"MFA{n:05d}", telegram_user_id=tg))
     s.commit()
     s.close()
     return email
 
 
-def _login(email: str, c: TestClient = client):
-    return c.post("/api/auth/login", json={"email": email, "password": "haslo1234"})
+def _ip() -> str:
+    return f"203.0.{next(LICZNIK) % 250}.{next(LICZNIK) % 250}"
 
 
-def test_totp_zgodny_z_rfc6238():
-    sekret = base64.b32encode(b"12345678901234567890").decode()
-    assert auth.totp_ok(sekret, "287082", now=59)          # wektor RFC 6238, 6 cyfr
-    assert not auth.totp_ok(sekret, "287083", now=59)
-    assert not auth.totp_ok(sekret, "287082", now=59 + 120)  # poza oknem ±30 s
-    assert not auth.totp_ok(sekret, "abcdef", now=59)
+def _login(email: str, ip: str, c: TestClient = client):
+    return c.post("/api/auth/login", json={"email": email, "password": "haslo1234"},
+                  headers={"x-forwarded-for": ip})
 
 
-def test_parowanie_i_logowanie_kodem():
-    email = _konto()
+def _2fa(bilet: str, kod: str, ip: str, c: TestClient = client):
+    return c.post("/api/auth/2fa", json={"ticket": bilet, "code": kod}, headers={"x-forwarded-for": ip})
+
+
+def test_kod_w_bilecie_tylko_jako_hmac():
+    bilet, kod = auth.make_mfa_ticket(7, "hash", "1.2.3.4")
+    dane = auth.parse_mfa_ticket(bilet)
+    assert kod not in bilet and auth.mfa_code_ok(dane, kod)
+    assert not auth.mfa_code_ok(dane, f"{(int(kod) + 1) % 1_000_000:06d}")
+
+
+def test_nowe_ip_wymaga_kodu_a_znane_juz_nie(dm):
+    email, ip = _konto(tg="111"), _ip()
     c = TestClient(app)
-    r = _login(email, c)
-    assert r.status_code == 200
-    d = r.json()
-    assert d["mfa_required"] and d["enroll"] and "token" not in d
-    assert "pf_session" not in c.cookies
-    assert d["secret"] and "<svg" in d["qr_svg"]
+    d = _login(email, ip, c).json()
+    assert d["mfa_required"] and "token" not in d and "pf_session" not in c.cookies
+    assert dm[-1][0] == "111" and ip in dm[-1][1]
 
-    zly = c.post("/api/auth/2fa", json={"ticket": d["mfa_ticket"], "code": "000000", "secret": d["secret"]})
-    assert zly.status_code == 401
-
-    ok = c.post("/api/auth/2fa", json={"ticket": d["mfa_ticket"], "code": _kod(d["secret"]),
-                                       "secret": d["secret"]})
+    assert _2fa(d["mfa_ticket"], "000000" if _kod(dm) != "000000" else "111111", ip, c).status_code == 401
+    ok = _2fa(d["mfa_ticket"], _kod(dm), ip, c)
     assert ok.status_code == 200
     token = ok.json()["token"]
     assert c.get(ADMIN_API, headers={"Authorization": f"Bearer {token}"}).status_code == 200
-    assert c.get("/admin").status_code == 200              # ciasteczko z sesją mfa
+    assert c.get("/admin").status_code == 200
 
-    # Drugie logowanie: bez QR, a podsunięty inny sekret nie podmienia sparowanego.
-    d2 = _login(email).json()
-    assert d2["mfa_required"] and not d2["enroll"] and "secret" not in d2
-    obcy = auth.totp_new_secret()
-    assert client.post("/api/auth/2fa", json={"ticket": d2["mfa_ticket"], "code": _kod(obcy),
-                                              "secret": obcy}).status_code == 401
-    assert client.post("/api/auth/2fa", json={"ticket": d2["mfa_ticket"],
-                                              "code": _kod(d["secret"])}).status_code == 200
+    wyslanych = len(dm)
+    znane = _login(email, ip).json()                 # to samo IP: od razu sesja z mfa
+    assert znane["token"] and len(dm) == wyslanych
+    assert client.get(ADMIN_API, headers={"Authorization": f"Bearer {znane['token']}"}).status_code == 200
+    assert _login(email, _ip()).json()["mfa_required"]   # inne IP: znowu kod
+
+
+def test_admin_bez_telegrama_kod_idzie_do_adminow_z_telegramem(dm):
+    _konto(tg="222")
+    email = _konto(tg=None)
+    assert _login(email, _ip()).json()["mfa_required"]
+    assert "222" in {c for c, _ in dm} and email in dm[-1][1]
+
+
+def test_kod_nie_doszedl_to_brak_sesji(monkeypatch):
+    monkeypatch.setattr(main.telegram, "send_dm", lambda *a, **k: (False, "chat not found"))
+    r = _login(_konto(tg="333"), _ip())
+    assert r.status_code == 503 and "token" not in r.json()
+
+
+def test_bilet_z_innego_ip_odrzucony(dm):
+    email, ip = _konto(tg="444"), _ip()
+    bilet = _login(email, ip).json()["mfa_ticket"]
+    assert _2fa(bilet, _kod(dm), _ip()).status_code == 401
 
 
 def test_sesja_admina_bez_mfa_nie_dziala():
-    email = _konto(totp=auth.totp_new_secret())
+    email = _konto(tg="555")
     s = SessionLocal()
     tr = s.query(Trader).filter(Trader.email == email).first()
     stary = auth.make_token(tr.id, tr.password_hash)
@@ -112,30 +132,30 @@ def test_sesja_admina_bez_mfa_nie_dziala():
     assert c.get("/admin").status_code == 404
 
 
-def test_trader_loguje_sie_bez_zmian():
-    d = _login(_konto(admin=False)).json()
-    assert d["token"] and "mfa_required" not in d
+def test_trader_loguje_sie_bez_zmian(dm):
+    d = _login(_konto(admin=False), _ip()).json()
+    assert d["token"] and "mfa_required" not in d and not dm
 
 
-def test_bilet_umiera_po_zmianie_hasla():
-    sekret = auth.totp_new_secret()
-    email = _konto(totp=sekret)
-    bilet = _login(email).json()["mfa_ticket"]
+def test_bilet_umiera_po_zmianie_hasla(dm):
+    email, ip = _konto(tg="666"), _ip()
+    bilet = _login(email, ip).json()["mfa_ticket"]
     s = SessionLocal()
     tr = s.query(Trader).filter(Trader.email == email).first()
     tr.password_hash = auth.hash_password("nowe-haslo-99")
     s.commit()
     s.close()
-    assert client.post("/api/auth/2fa", json={"ticket": bilet, "code": _kod(sekret)}).status_code == 401
+    assert _2fa(bilet, _kod(dm), ip).status_code == 401
 
 
 def test_reset_hasla_admina_konczy_sie_na_kodzie():
-    email = _konto(totp=auth.totp_new_secret())
+    email = _konto(tg="777")
     s = SessionLocal()
     tr = s.query(Trader).filter(Trader.email == email).first()
     reset = auth.make_reset_token(tr.id, tr.password_hash)
     s.close()
-    d = client.post("/api/auth/reset", json={"token": reset, "password": "nowe-haslo-99"}).json()
+    d = client.post("/api/auth/reset", json={"token": reset, "password": "nowe-haslo-99"},
+                    headers={"x-forwarded-for": _ip()}).json()
     assert d["mfa_required"] and "token" not in d
 
 

@@ -579,28 +579,22 @@ function suTurnstile(){
       callback:t=>{SU_TS.token=t},'expired-callback':()=>{SU_TS.token=''},'error-callback':()=>{SU_TS.token=''}})});
 }
 function suTurnstileReset(){SU_TS.token='';if(window.turnstile&&SU_TS.widget!==null){try{turnstile.reset(SU_TS.widget)}catch(_){}}}
-/* ---------- Administrator: second step (TOTP code from an authenticator app) ---------- */
+/* ---------- Administrator from a new network: second step (code from the Telegram bot) ---------- */
 let MFA=null;
 function pokazMfa(res){
   MFA=res;
   /* A stale token would turn "wrong code" (401) into a session-expired reload. */
   TOKEN=null;localStorage.removeItem('pf_token');
   for(const el of [$('a-form'),$('g-auth'),document.querySelector('.auth-tabs')])if(el)el.classList.add('hidden');
-  $('auth-title').textContent=res.enroll?'Set up two-step sign-in':'Two-step sign-in';
-  $('auth-sub').textContent=res.enroll
-    ?'Scan the code with Google Authenticator, 1Password or Authy, then type the 6-digit code it shows.'
-    :'Type the 6-digit code from your authenticator app.';
-  if(res.enroll){
-    $('mfa-qr').innerHTML=res.qr_svg||'';$('mfa-qr').classList.remove('hidden');
-    $('mfa-secret').textContent=res.secret||'';$('mfa-secret').classList.remove('hidden');
-  }
+  $('auth-title').textContent='Confirm it is you';
+  $('auth-sub').textContent='This sign-in comes from a new network. We sent a 6-digit code to Telegram — type it below.';
   $('mfa-form').classList.remove('hidden');$('mfa-code').focus();
 }
 async function doMfa(){
   const btn=$('mfa-submit');if(btn.disabled)return;btn.disabled=true;
   try{
     const r=await api('/api/auth/2fa',{method:'POST',body:JSON.stringify(
-      {ticket:MFA.mfa_ticket,code:$('mfa-code').value,secret:MFA.secret||null})});
+      {ticket:MFA.mfa_ticket,code:$('mfa-code').value})});
     TOKEN=r.token;localStorage.setItem('pf_token',TOKEN);location.replace('/admin');
   }catch(e){toast('Error: '+e.message,'err');$('mfa-code').value='';$('mfa-code').focus();btn.disabled=false}
 }

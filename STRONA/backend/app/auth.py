@@ -7,12 +7,9 @@ Admin rozpoznawany przez flagę is_admin LUB nagłówek X-Admin-Token (panel adm
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import secrets
-import struct
-import time
 
 from fastapi import Depends, Header, HTTPException, Request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -63,8 +60,10 @@ def make_token(trader_id: int, password_hash: str | None = None, mfa: bool = Fal
     return _serializer.dumps(payload)
 
 
-# --- drugi krok logowania admina (TOTP, RFC 6238) ---
-# Hasło (albo Google) admina daje tylko ten bilet; sesję wydaje dopiero kod z aplikacji.
+# --- drugi krok logowania admina z nowego IP (kod na Telegramie) ---
+# Hasło (albo Google) admina z nieznanego IP daje tylko ten bilet; sesję wydaje
+# dopiero kod z DM-a. W bilecie siedzi HMAC kodu, nie kod: bez SECRET_KEY nie da
+# się go przeliczyć offline ze 10^6 możliwości.
 _mfa_serializer = URLSafeTimedSerializer(settings.secret_key, salt="admin-2fa")
 MFA_MAX_AGE = 60 * 10
 
@@ -73,39 +72,33 @@ def wymaga_2fa(trader) -> bool:
     return bool(settings.admin_2fa and trader.is_admin)
 
 
-def make_mfa_ticket(trader_id: int, password_hash: str | None) -> str:
-    return _mfa_serializer.dumps({"tid": trader_id, "pwf": _pw_fp(password_hash or "")})
+def _skrot_kodu(trader_id: int, nonce: str, code: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"{trader_id}:{nonce}:{code}".encode(),
+                    hashlib.sha256).hexdigest()
 
 
-def parse_mfa_ticket(ticket: str) -> tuple[int, str] | None:
+def make_mfa_ticket(trader_id: int, password_hash: str | None, ip: str) -> tuple[str, str]:
+    """(bilet, kod) — kod idzie do admina, bilet do przeglądarki."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    nonce = secrets.token_hex(8)
+    bilet = _mfa_serializer.dumps({"tid": trader_id, "pwf": _pw_fp(password_hash or ""),
+                                   "ip": ip, "n": nonce, "h": _skrot_kodu(trader_id, nonce, code)})
+    return bilet, code
+
+
+def parse_mfa_ticket(ticket: str) -> dict | None:
     try:
         data = _mfa_serializer.loads(ticket, max_age=MFA_MAX_AGE)
-        return int(data["tid"]), str(data["pwf"])
+        int(data["tid"])
+        return data
     except (BadSignature, Exception):
         return None
 
 
-def totp_new_secret() -> str:
-    return base64.b32encode(secrets.token_bytes(20)).decode()
-
-
-def totp_ok(secret: str, code: str, now: float | None = None) -> bool:
-    """Kod z aplikacji; ±1 krok (30 s) na rozjazd zegara telefonu."""
+def mfa_code_ok(data: dict, code: str) -> bool:
     code = (code or "").replace(" ", "")
-    if len(code) != 6 or not code.isdigit():
-        return False
-    try:
-        klucz = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
-    except Exception:
-        return False
-    krok = int((time.time() if now is None else now) // 30)
-    ok = False
-    for k in (krok - 1, krok, krok + 1):
-        h = hmac.new(klucz, struct.pack(">Q", k), hashlib.sha1).digest()
-        o = h[-1] & 0x0F
-        kod = (struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000
-        ok |= secrets.compare_digest(f"{kod:06d}", code)
-    return ok
+    return secrets.compare_digest(_skrot_kodu(int(data["tid"]), str(data["n"]), code),
+                                  str(data["h"]))
 
 
 # Impersonacja z panelu („zobacz portal oczami klienta"): pełnoprawna sesja
