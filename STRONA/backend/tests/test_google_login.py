@@ -269,3 +269,23 @@ def test_przycisk_google_tylko_z_konfiguracja(monkeypatch):
     with TestClient(app) as c:
         html = c.get("/portal").text
     assert "accounts.google.com/gsi/client" in html and 'id="g-btn"' in html
+
+
+def test_google_nowe_konto_wymaga_captchy_a_logowanie_nie(monkeypatch):
+    """Z kluczami Turnstile: nowe konto bez tokenu = 428, zły token = 400,
+    dobry = konto. Istniejący klient loguje się bez captchy."""
+    monkeypatch.setattr(main_mod.settings, "turnstile_site_key", "site")
+    monkeypatch.setattr(main_mod.settings, "turnstile_secret_key", "secret")
+    monkeypatch.setattr(main_mod.vusdt, "verify_turnstile", lambda t, ip: t == "dobry")
+    _wlacz(monkeypatch, _claims(email="gcaptcha@gmail.com", sub="108000000000000000777"))
+    with TestClient(app) as c:
+        bez = c.post("/api/auth/google", json={"credential": "stub"})
+        zly = c.post("/api/auth/google", json={"credential": "stub", "turnstile_token": "zly"})
+        ok = c.post("/api/auth/google", json={"credential": "stub", "turnstile_token": "dobry"})
+        ponownie = c.post("/api/auth/google", json={"credential": "stub"})
+        strona = c.get("/portal").text
+    assert bez.status_code == 428
+    assert zly.status_code == 400
+    assert ok.status_code == 200 and ok.json()["trader"]["email"] == "gcaptcha@gmail.com"
+    assert ponownie.status_code == 200, "istniejące konto loguje się bez captchy"
+    assert 'id="g-ts"' in strona

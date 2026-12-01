@@ -63,7 +63,7 @@ async function api(path,opts={},_retry){
      droga wyjścia to od razu ekran logowania. 401 bez tokenu (złe hasło przy
      logowaniu) przechodzi niżej normalną ścieżką błędu. */
   if(r.status===401&&TOKEN){sessionExpired();throw new Error('Your session has expired — please sign in again')}
-  if(!r.ok){throw new Error((await r.json().catch(()=>({}))).detail||r.status)}
+  if(!r.ok){const err=new Error((await r.json().catch(()=>({}))).detail||r.status);err.status=r.status;throw err}
   return r.json();
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -656,17 +656,27 @@ function renderGoogleBtn(){
     /* locale pinned: the whole site is English, GIS must not localize */
     locale:'en',text:'continue_with'});
 }
-async function onGoogleCred(resp){
+async function onGoogleCred(resp,tsToken){
   try{
     const res=await api('/api/auth/google',{method:'POST',
-      body:JSON.stringify({credential:resp.credential,referral:pfRef()||null})});
+      body:JSON.stringify({credential:resp.credential,referral:pfRef()||null,turnstile_token:tsToken||null})});
     clearRef();
     TOKEN=res.token;localStorage.setItem('pf_token',TOKEN);
     if(res.trader&&res.trader.is_admin){location.replace('/admin');return}
     const nextUrl=bezpiecznyNext(new URLSearchParams(location.search).get('next'));
     if(nextUrl){location.href=nextUrl;return}
     await boot();
-  }catch(e){toast('Error: '+e.message,'err')}
+  }catch(e){
+    /* New Google account + captcha on: show the check, then resend the same credential with its token. */
+    if(SIGNUP_CAPTCHA_KEY&&(e.status===428||(e.status===400&&tsToken))){googleTurnstile(resp);if(e.status===428)return}
+    toast('Error: '+e.message,'err')}
+}
+let G_TS=null;
+function googleTurnstile(resp){
+  const box=$('g-ts');if(!box)return;box.classList.remove('hidden');
+  if(G_TS!==null){try{turnstile.reset(G_TS)}catch(_){}return}
+  loadTurnstile(()=>{G_TS=turnstile.render(box,{sitekey:SIGNUP_CAPTCHA_KEY,theme:themeNow()==='dark'?'dark':'light',language:'en',size:'flexible',
+    callback:t=>onGoogleCred(resp,t)})});
 }
 
 async function verifyEmailCode(){
