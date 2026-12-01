@@ -2107,56 +2107,14 @@ const VIEWS={
   const cf=(ME&&ME.ui_prefs&&ME.ui_prefs.chalFilter)||'all';
   const isFunded=a=>a.phase==='funded'&&!['breached','failed'].includes(a.status);
   const isDead=a=>['breached','failed'].includes(a.status);
-  /* "Scale your progress": real math only — the best live account with a
-     positive return drives the strip; nothing renders without one. */
+  /* Pas „Scale your progress" (kafelki z wyliczeniem na większym koncie) usunięty
+     2026-12-01 na prośbę właściciela; zostaje baner promocji Same level upgrade. */
   const up=(()=>{
     const cands=accs.filter(a=>!isDead(a)&&a.metrics&&(a.metrics.profit_pct||0)>0);
-    if(!cands.length||!PRODUCTS.length)return {html:'',banner:''};
+    if(!cands.length||!PRODUCTS.length)return {banner:''};
     const ref=cands.reduce((b,a)=>a.metrics.profit_pct>b.metrics.profit_pct?a:b);
     const pct=ref.metrics.profit_pct;
-    const fam=PRODUCTS.filter(p=>p.steps===ref.steps&&p.price_usd>0&&p.account_size>ref.initial_balance)
-      .sort((a,b)=>a.account_size-b.account_size);
-    if(!fam.length)return {html:'',banner:''};
     const who=ref.status==='provisioning'?'your account':esc(ref.login);
-    /* Wstazka "Best value" wisiala na planie oznaczonym w katalogu jako popularny
-       (POPULAR_SIZE = 100k). Pas pokazuje WYLACZNIE plany wieksze od konta tradera,
-       wiec od 100k w gore popularnego w nim nie ma i zaden kafelek nie byl
-       wyrozniony — a to wlasnie ten klient, ktoremu podpowiedz przydaje sie
-       najbardziej. Gdy popularnego brak, bierzemy DRUGI plan w gore: pierwszy jest
-       oczywistym nastepnym krokiem i wybiera sie sam, a najwieksze sa poza
-       zasiegiem. Przy jednym wiekszym planie wstazke dostaje ten jeden. */
-    const wyroznik=(fam.find(p=>p.popular)||fam[Math.min(1,fam.length-1)]).key;
-    /* Dwa rowne rzedy zamiast pelnego pierwszego i ogona w drugim. Przy 9
-       planach `auto-fill` dawal 6+3; teraz liczba kolumn to polowa kafelkow
-       zaokraglona w gore (9 -> 5+4, 8 -> 4+4, 7 -> 4+3). Do czterech kafelkow
-       drugi rzad nie ma sensu — zostaje jeden. */
-    const kolumn=fam.length<=4?fam.length:Math.ceil(fam.length/2);
-    /* Gorny limit szerokosci rzedu (~300px na kolumne). Bez niego konto blisko
-       szczytu oferty — gdzie wiekszych planow zostaja dwa albo jeden — rozrzucalo
-       kafelki po calej szerokosci panelu. Przy dziewieciu planach limit jest
-       wiekszy niz panel, wiec nic nie zmienia. */
-    const rzadMax=kolumn*300;
-    const html=`<div class="upsell sec-card">
-      <div class="upsell-head">
-        <div>
-          <div class="up-eyebrow">Scale your progress</div>
-          <h3>Here's how much you could have earned with a larger account</h3>
-          <div class="up-based">Based on your <b class="up">+${pct.toFixed(2)}%</b> from ${who}</div>
-        </div>
-        <button class="btn-p" onclick="go('store')">Upgrade →</button>
-      </div>
-      <div class="upsell-row" style="--up-cols:${kolumn};--up-max:${rzadMax}px">${fam.map(p=>`<div class="upsell-card${p.key===wyroznik?' pop':''}"
-        role="button" tabindex="0" onclick="openBuy('${p.key}')"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBuy('${p.key}')}">
-        ${p.key===wyroznik?'<span class="uc-ribbon">Best value</span>':''}
-        <div class="uc-if">If you had</div>
-        <div class="uc-size">$${fmt0(p.account_size)}</div>
-        <div class="uc-sub">you could have earned</div>
-        <div class="uc-earn">+$${fmt(p.account_size*pct/100)}</div>
-        <div class="uc-go">Upgrade →</div>
-      </div>`).join('')}</div>
-      <p class="uc-fine">Illustrative math based on your current return, not a promise. Rewards depend on your trading.</p>
-    </div>`;
     /* Same-level banner rides the Upgrade promo: pay your current size, the
        account is created one size up. Only while the promo is live. */
     const samePlan=PRODUCTS.find(p=>p.steps===ref.steps&&p.account_size===ref.initial_balance&&p.promo_upgrade_size);
@@ -2165,7 +2123,7 @@ const VIEWS={
         <span class="gb-txt">Keep your <b>+${pct.toFixed(2)}%</b> momentum from ${who} — pay for $${fmt0(samePlan.account_size)}, trade <b>$${fmt0(samePlan.promo_upgrade_size)}</b>.</span>
         <button class="gb-btn" onclick="upgradeNow('${samePlan.key}')">Upgrade now ›</button>
       </div>`:'';
-    return {html,banner};
+    return {banner};
   })();
   const shown=accs.filter(a=>cf==='funded'?isFunded(a):cf==='failed'?isDead(a)
     :cf==='active'?(!isFunded(a)&&!isDead(a)):true);
@@ -2257,7 +2215,7 @@ const VIEWS={
   /* Budzet ryzyka NAD podsumowaniami: kafelki mowia, ile trader ma, a ta karta
      — ile moze dzis stracic, zanim konto zniknie. Przy filtrze liczy z calego
      zbioru, bo limit dnia obowiazuje niezaleznie od tego, co jest na ekranie. */
-  $('view').innerHTML=(caseB||pushB||flashB||up.banner||banner)+riskCardHtml(accs)+stats+filterBar+list+up.html;
+  $('view').innerHTML=(caseB||pushB||flashB||up.banner||banner)+riskCardHtml(accs)+stats+filterBar+list;
   startOfferTimer();
   startRiskTimer();
   markSeen(accs);
