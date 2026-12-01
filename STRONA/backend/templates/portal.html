@@ -25,10 +25,11 @@ if(z){window.__authQ=q;var hs=h.toString();history.replaceState(null,'',u.pathna
    attribute before first paint so there is no flash of the wrong theme.
    The choice sticks to the whole portal — login screen included, also after
    logout. Key bumped pf_theme -> pf_theme2: one-time reset of everyone back
-   to the white default. */
-try{if(localStorage.getItem('pf_theme2')==='dark'){
-document.documentElement.dataset.theme='dark';
-document.querySelector('meta[name="theme-color"]').setAttribute('content','#0b0d12')}}catch(e){}
+   to the white default. Since 2026-12-01 dark is the default; a saved 'light' stays. */
+(function(){var t;try{t=localStorage.getItem('pf_theme2')}catch(e){}
+/* Ciemny domyślnie (2026-12-01); kto wybrał jasny, ma zapisane 'light' i tak zostaje. */
+if(t!=='light'){document.documentElement.dataset.theme='dark';
+document.querySelector('meta[name="theme-color"]').setAttribute('content','#0b0d12')}})()
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js'))</script>
 <link rel="stylesheet" href="/static/css/portal.css?v={{ asset_v }}">
 <link rel="stylesheet" href="/static/css/portal-glass.css?v={{ asset_v }}">
@@ -57,8 +58,11 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   <div class="auth-brand">
     {# Ten sam język co hero LP: szklane schody + złota wstęga na granacie (render z Figmy). #}
     <div class="auth-art" aria-hidden="true"><div class="auth-aurora"></div><div class="auth-grid"></div>
+      {# Jak hero LP: render pływa i idzie za kursorem (authFx w portal-app.js), nad nim pył. #}
+      <div class="auth-art-mv" id="authArtMv">
       <img class="auth-art-l" src="/static/img/auth/auth-stairs-light.webp" alt="" width="1280" height="960" loading="lazy" decoding="async">
       <img class="auth-art-d" src="/static/img/auth/auth-stairs-dark.webp" alt="" width="1280" height="960" loading="lazy" decoding="async"></div>
+      <canvas class="auth-dust" id="authDust"></canvas></div>
     <div class="auth-top">
       <a class="auth-back" href="/" onclick="return authBack(event)" aria-label="Back to the previous page" title="Back">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>

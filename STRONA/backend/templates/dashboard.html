@@ -17,10 +17,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PTF Admin">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-  <script>/* Pre-paint theme pick (shared pf_theme2 key with the trader portal; light default —
+  <script>/* Pre-paint theme pick (shared pf_theme2 key with the trader portal; dark default since 2026-12-01, a saved 'light' stays —
      the key was bumped from pf_theme to reset everyone back to white once). */
-  try{if(localStorage.getItem('pf_theme2')==='dark'){document.documentElement.dataset.theme='dark';
-  document.querySelector('meta[name="theme-color"]').setAttribute('content','#0b0d12')}}catch(e){}
+  (function(){var t;try{t=localStorage.getItem('pf_theme2')}catch(e){}
+  if(t!=='light'){document.documentElement.dataset.theme='dark';
+  document.querySelector('meta[name="theme-color"]').setAttribute('content','#0b0d12')}})()
   if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js'))</script>
   <link rel="stylesheet" href="/static/css/portal.css?v={{ asset_v }}">
   <link rel="stylesheet" href="/static/css/portal-glass.css?v={{ asset_v }}">

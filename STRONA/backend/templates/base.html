@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="/static/css/theme-gold-site.css?v={{ asset_v }}">
 <link rel="stylesheet" href="/static/css/ptf-fx.css?v={{ asset_v }}">
 <script>/* motyw przed pierwszym malowaniem — bez białego błysku; klucz wspólny z portalem */
-try{if(localStorage.getItem('pf_theme2')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+(function(){var t;try{t=localStorage.getItem('pf_theme2')}catch(e){}if(t!=='light')document.documentElement.dataset.theme='dark'})()</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:title" content="{% block og_title %}{{ site_name }} — Get Funded to Trade{% endblock %}">
