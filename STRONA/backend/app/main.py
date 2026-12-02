@@ -1269,6 +1269,17 @@ def reset_password(payload: ResetIn, request: Request, response: Response):
         session.close()
 
 
+def _budzet_maili_rejestracji() -> None:
+    """429, gdy rejestracje zużyły swoją część dziennego limitu SMTP.
+
+    Sprawdzane PRZED założeniem konta albo zmianą kodu: człowiek dostaje jasne
+    „spróbuj za godzinę”, zamiast konta, do którego kod nigdy nie przyjdzie.
+    """
+    if notify.budzet_rejestracji_wyczerpany():
+        raise HTTPException(429, "We're receiving an unusual number of sign-ups right now. "
+                                 "Please try again in about an hour")
+
+
 def _wyslij_mail_weryfikacyjny(request: Request, tr: Trader) -> None:
     verify_url = f"{_public_base(request)}/portal?verify={auth.make_verify_token(tr.id)}"
     notify.send("verify_email", tr.email,
@@ -1333,6 +1344,7 @@ def resend_verify_email(request: Request, trader: Trader = Depends(auth.current_
     try:
         tr = session.get(Trader, trader.id)
         if not tr.email_verified:
+            _budzet_maili_rejestracji()
             tr.email_verify_code = f"{secrets.randbelow(1_000_000):06d}"
             session.commit()
             _wyslij_mail_weryfikacyjny(request, tr)
@@ -1364,6 +1376,7 @@ def change_unverified_email(payload: ChangeEmailIn, request: Request,
             raise HTTPException(400, "This is already the address on your account")
         if session.query(Trader).filter(Trader.email == email).first():
             raise HTTPException(409, "An account with this e-mail already exists")
+        _budzet_maili_rejestracji()
         tr.email = email
         tr.email_verify_code = f"{secrets.randbelow(1_000_000):06d}"
         session.commit()
@@ -1402,6 +1415,7 @@ def signup(payload: SignupIn, request: Request, response: Response):
     session = SessionLocal()
     try:
         _limit_rejestracji_ip(session, request)
+        _budzet_maili_rejestracji()
         istnieje = session.query(Trader).filter(Trader.email == email).first()
         if istnieje:
             # Samo „konto już istnieje" brzmi jak pomyłka serwera, gdy człowiek
