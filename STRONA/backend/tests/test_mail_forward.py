@@ -39,7 +39,8 @@ def resend(monkeypatch):
         assert klucz == "re_test"
         if sciezka.endswith("/attachments"):
             return {"data": stan["zal"]}
-        return {"id": sciezka.rsplit("/", 1)[1], "from": "Jan <jan@klient.com>",
+        return {"id": sciezka.rsplit("/", 1)[1], "from": stan.get("od", "Jan <jan@klient.com>"),
+                "headers": stan.get("naglowki", {}),
                 "to": ["support@platforma-test.com"], "subject": "Pomoc",
                 "text": "treść", "html": "<p>treść</p>"}
 
@@ -136,3 +137,15 @@ def test_walidacja_i_admin_only(bez_ustawienia):
     assert post({"on": True, "to": ",".join(f"a{i}@x.com" for i in range(6))}).status_code == 400
     assert post({"on": False, "to": ""}).status_code == 200   # wyłączenie bez adresu OK
     assert post({"on": False, "to": ""}, h={}).status_code in (401, 403)
+
+
+def test_podszywka_pod_nasza_domene_nie_idzie_na_gmail(resend, monkeypatch):
+    monkeypatch.setattr(get_settings(), "support_email", "support@platforma-test.com", raising=False)
+    resend["od"] = "no-reply@platforma-test.com"
+    eid = str(uuid.uuid4())
+    r = _hook(eid)
+    assert r.status_code == 200 and r.json()["status"] == "spoofed sender, not forwarded"
+    assert resend["wyslane"] == []
+    # Prawdziwy list z naszego serwera (DMARC przeszedł) idzie normalnie.
+    resend["naglowki"] = {"authentication-results": "mx.resend.com; dkim=pass; dmarc=pass"}
+    assert _hook(str(uuid.uuid4())).json()["status"] == "forwarded"

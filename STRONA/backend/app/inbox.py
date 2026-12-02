@@ -82,6 +82,25 @@ def marka_maila(do: list[str] | None, mapa: dict[str, set[str]] | None = None) -
     return None
 
 
+def podszywka(od: str | None, naglowki: dict | None = None,
+              mapa: dict[str, set[str]] | None = None) -> bool:
+    """Odebrany mail „od nas samych”, którego nikt nie uwierzytelnił.
+
+    Platforma nie pisze na własną skrzynkę, więc nadawca z naszej domeny w
+    poczcie PRZYCHODZĄCEJ to prawie zawsze phishing z podrobionym `From`
+    (np. „no-reply@… → support@…, anuluj dezaktywację skrzynki”). Wyjątek:
+    nagłówek `Authentication-Results` z `dmarc=pass` (Resend dopisuje go do
+    każdego odebranego maila) — wtedy list naprawdę wyszedł z naszego
+    serwera, np. test z contact@ landingu. Lista z API nie ma nagłówków,
+    więc ocena zapada dopiero przy pełnym mailu (podgląd, kopia na Gmail).
+    """
+    mapa = mapa or domeny()
+    if _domena(od) not in set().union(*mapa.values()):
+        return False
+    ar = (naglowki or {}).get("authentication-results") if isinstance(naglowki, dict) else ""
+    return "dmarc=pass" not in str(ar or "").lower()
+
+
 def _zbierz(sciezka: str, marka: str, *, wyslane: bool) -> dict:
     """Wspólne dla odebranych i wysłanych: zbiera z każdego klucza, dzieli na
     marki (odebrane po ODBIORCY, wysłane po NADAWCY), najnowsze pierwsze.
@@ -119,8 +138,7 @@ def _zbierz(sciezka: str, marka: str, *, wyslane: bool) -> dict:
                 "to": do, "subject": m.get("subject") or "",
                 "created_at": m.get("created_at"),
                 "last_event": m.get("last_event") if wyslane else None,
-                "attachments": len(m.get("attachments") or []),
-            })
+                "attachments": len(m.get("attachments") or []),            })
     wynik["items"].sort(key=lambda x: x.get("created_at") or "", reverse=True)
     return wynik
 
@@ -149,7 +167,10 @@ def jeden(email_id: str, k: int = 0, *, wyslany: bool = False) -> dict:
     if isinstance(do, str):
         do = [do]
     od = parseaddr(m.get("from") or "")[1].lower()
-    return {"id": m.get("id") or email_id,
+    # Podszywka: bez HTML-a (przycisk „anuluj” prowadzi na stronę wyłudzającą
+    # hasło, a w ramce da się go kliknąć) — sam tekst i ostrzeżenie w panelu.
+    spoof = (not wyslany) and podszywka(m.get("from"), m.get("headers"))
+    return {"id": m.get("id") or email_id, "spoof": spoof,
             "brand": marka_maila([m.get("from") or ""] if wyslany else do),
             "from": m.get("from") or "", "from_email": od,
             "person_email": (parseaddr(do[0])[1].lower() if do else "") if wyslany else od,
@@ -160,6 +181,6 @@ def jeden(email_id: str, k: int = 0, *, wyslany: bool = False) -> dict:
             # Do odpowiedzi w tym samym wątku (In-Reply-To / References).
             "message_id": m.get("message_id") or "",
             "references": str((m.get("headers") or {}).get("references") or ""),
-            "text": m.get("text") or "", "html": m.get("html") or "",
+            "text": m.get("text") or "", "html": "" if spoof else (m.get("html") or ""),
             "attachments": [{"filename": a.get("filename"), "size": a.get("size")}
                             for a in (m.get("attachments") or [])]}

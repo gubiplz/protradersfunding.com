@@ -26,7 +26,7 @@ from email.utils import formataddr, parseaddr
 
 from .config import get_settings
 from .db import SessionLocal
-from .inbox import _http_get, klucze
+from .inbox import _http_get, klucze, podszywka
 from .lead_mail import RESEND_UA, RESEND_URL
 from .models import AppSetting, MailLog
 
@@ -187,6 +187,12 @@ def przekaz(email_id: str) -> tuple[bool, str]:
         m, klucz = _pobierz(email_id)
     except RuntimeError as e:
         return False, str(e)
+    if podszywka(m.get("from"), m.get("headers")):
+        # Phishing z podrobionym nadawcą „od nas” — nie roznosimy go dalej
+        # (kopia z Reply-To = oszust i klikalnym linkiem). Zostaje w panelu,
+        # oznaczony; wpis w dzienniku blokuje ponowienia webhooka.
+        _zapisz(email_id, m.get("subject") or "", "(spoof, not forwarded)", None)
+        return True, "spoofed sender, not forwarded"
     zal = _zalaczniki(email_id, klucz)
     t = tresc(m, [a["filename"] for a in zal])
     od = m.get("from") or ""

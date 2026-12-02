@@ -180,3 +180,22 @@ def test_panel_nie_ma_dwoch_funkcji_o_tej_samej_nazwie():
     nazwy = re.findall(r"^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(", kod, re.M)
     dubel = [n for n, c in collections.Counter(nazwy).items() if c > 1]
     assert dubel == [], dubel
+
+
+def test_podszywka_pod_wlasna_domene_bez_html(resend):
+    odp, _ = resend
+    odp["/emails/receiving/s1"] = {"id": "s1", "to": [f"support@{PTF_DOM}"],
+                                   "from": f"no-reply@{PTF_DOM}", "subject": "Account update",
+                                   "text": "cancel", "html": '<a href="https://evil.example">cancel</a>',
+                                   "headers": {"authentication-results": "receive.forge.rmta.net; spf=none; dkim=none; "
+                                               "dmarc=fail (p=none) header.from=" + PTF_DOM}}
+    m = client.get("/api/admin/mail/inbox/s1", headers=ADMIN).json()
+    assert m["spoof"] is True and m["html"] == "" and m["text"] == "cancel"
+
+
+def test_podszywka_regula():
+    mapa = {"ptf": {"ptf.com"}, "fx": {"fx.com"}}
+    assert inbox.podszywka("x@ptf.com", None, mapa)
+    assert inbox.podszywka("Desk <a@FX.com>", {"authentication-results": "dmarc=fail"}, mapa)
+    assert not inbox.podszywka("x@ptf.com", {"authentication-results": "spf=pass; dkim=pass header.d=ptf.com; dmarc=pass header.from=ptf.com"}, mapa)
+    assert not inbox.podszywka("jan@gmail.com", None, mapa)
