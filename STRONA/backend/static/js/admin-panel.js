@@ -1734,9 +1734,10 @@ async function openMailItem(kind,id,k){
     <div class="kv"><span>${kind==='in'?'Received':'Sent'}</span><b>${dstr(m.created_at)} · ${esc(BRAND_LABEL[m.brand]||'other')}</b></div>
     ${st?`<div class="kv"><span>Status</span><b><span class="status ${st[1]}"><span class="dot"></span>${esc(st[0])}</span></b></div>`:''}
     ${(m.attachments||[]).length?`<div class="kv"><span>Attachments</span><b>${m.attachments.map(a=>esc(a.filename||'file')).join(', ')}</b></div>`:''}
+    ${m.spoof?`<p class="lead-statline" style="color:var(--red,#e5484d);font-weight:600;margin:12px 0 0">⚠ Phishing: the sender pretends to be our own domain, but the message was not authenticated. Links are removed. Do not reply, do not log in anywhere from it.</p>`:''}
     <div style="margin:14px 0">${tresc}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${kind==='in'?`<button class="btn-p" onclick="replyMailItem()">Reply</button>`:''}
+      ${kind==='in'&&!m.spoof?`<button class="btn-p" onclick="replyMailItem()">Reply</button>`:''}
       ${m.trader_id?`<button class="btn-o" onclick="document.getElementById('mailitem-modal').remove();openTraderJournal(${m.trader_id},'${jsq(m.person_email||'')}')">Open client</button>`:''}
       ${m.lead_id?`<button class="btn-o" onclick="document.getElementById('mailitem-modal').remove();openLead(${m.lead_id})">Open lead</button>`:''}
     </div></div>`;
