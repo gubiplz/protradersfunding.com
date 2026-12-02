@@ -1271,7 +1271,7 @@ function caseBannerHtml(){
   if(!CASE||!CASE.available)return '';
   return `<div class="gradient-banner case-banner" id="case-banner">
     <span class="gb-tag">${ICO.gift} Free Trade Case</span><span class="gb-sep"></span>
-    <span class="gb-txt">One free case per trader. Pick a card and win a discount code or a <b>free challenge</b>.</span>
+    <span class="gb-txt">One free case per trader. Pick a card and win ${esc(caseTeaser())}.</span>
     <button class="gb-btn" onclick="openCase()">Open your case ›</button></div>`;
 }
 function caseExpires(iso){

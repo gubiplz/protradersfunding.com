@@ -195,6 +195,30 @@ def pula(session, cfg: dict) -> list[dict]:
     return [p for p in cfg["prizes"] if p["type"] != "account" or p["product_key"] in aktywne]
 
 
+def kupil(session, trader_id: int) -> bool:
+    """Czy trader ma opłacone zamówienie (grant za $0 zakupem nie jest)."""
+    from .models import Order
+    # Kwota > 0 odsiewa granty; `provider` bywa NULL, więc nie filtruję po nim.
+    return session.query(Order.id).filter(
+        Order.trader_id == trader_id, Order.status == "paid",
+        Order.amount_usd > 0).first() is not None
+
+
+def pula_dla(session, trader: Trader, cfg: dict) -> list[dict]:
+    """Pula, z której losuje TEN trader.
+
+    Darmowe konto może wypaść tylko komuś, kto już coś kupił. 01.12.2026 ktoś
+    założył 529 kont w 75 minut, żeby wylosować challenge: konto za samą
+    rejestrację opłaca się farmić w dowolnym tempie, a kod rabatowy nie, bo
+    wymaga zapłaty. Bez zakupu skrzynka dalej coś daje — kod albo punkty —
+    a pokazane „Odds" i karty obok liczą się z tej samej, okrojonej puli.
+    """
+    nagrody = pula(session, cfg)
+    if any(p["type"] == "account" for p in nagrody) and not kupil(session, trader.id):
+        nagrody = [p for p in nagrody if p["type"] != "account"]
+    return nagrody
+
+
 def szanse(nagrody: list[dict]) -> list[dict]:
     suma = sum(p["weight"] for p in nagrody) or 1.0
     return [{"key": p["key"], "label": p["label"], "type": p["type"],
@@ -280,7 +304,7 @@ def wynik(session, case: RewardCase) -> dict:
 def stan(session, trader: Trader) -> dict:
     """GET /api/me/case."""
     cfg = konfig()
-    nagrody = pula(session, cfg)
+    nagrody = pula_dla(session, trader, cfg)
     case = session.query(RewardCase).filter(RewardCase.trader_id == trader.id).first()
     powod = "opened" if case else powod_blokady(trader, cfg, nagrody)
     return {"enabled": cfg["on"], "available": powod is None, "reason": powod,
@@ -310,7 +334,7 @@ def otworz(session, trader_id: int, karta: int) -> dict:
     juz = session.query(RewardCase).filter(RewardCase.trader_id == tr.id).first()
     if juz:
         return {**wynik(session, juz), "already": True}
-    nagrody = pula(session, cfg)
+    nagrody = pula_dla(session, tr, cfg)
     powod = powod_blokady(tr, cfg, nagrody)
     if powod:
         raise Niedostepna(powod)

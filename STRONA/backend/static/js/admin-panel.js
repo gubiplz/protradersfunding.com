@@ -4433,7 +4433,7 @@ function tcCard(){
     </table></div>
     <div class="nlp-foot">
       <button type="button" class="btn-o sm" id="tc-add" onclick="tcDodaj()" ${(c.prizes||[]).length>=(t.max_prizes||12)?'disabled':''}>+ Add prize</button>
-      <span class="muted tc-hint">Odds = weight ÷ total weight. A free challenge whose plan is taken off sale drops out of the pool.</span>
+      <span class="muted tc-hint">Odds = weight ÷ total weight. A free challenge whose plan is taken off sale drops out of the pool. Free challenges can only drop for clients with a paid order; everyone else draws from the remaining prizes.</span>
       <button type="button" class="btn-p sm" onclick="tcZapisz(this)">Save case</button>
     </div>
     <div class="tc-stats">

@@ -35,7 +35,7 @@ client = TestClient(app)
 LICZNIK = iter(range(10_000))
 
 
-def _trader(verified=True, admin=False, punkty=0):
+def _trader(verified=True, admin=False, punkty=0, kupil=False):
     s = SessionLocal()
     tr = Trader(email=f"case{next(LICZNIK)}-{auth.secrets.token_hex(3)}@test.pl",
                 password_hash=auth.hash_password("haslo1234"), full_name="Case Opener",
@@ -43,6 +43,9 @@ def _trader(verified=True, admin=False, punkty=0):
                 is_admin=admin, bonus_points=punkty)
     s.add(tr); s.commit()
     tid = tr.id
+    if kupil:      # darmowe konto losuje tylko ktoś z opłaconym zamówieniem
+        s.add(Order(trader_id=tid, product_key="2step-25k", amount_usd=199.0, status="paid"))
+        s.commit()
     s.close()
     return tid, {"Authorization": f"Bearer {auth.make_token(tid)}"}
 
@@ -84,7 +87,7 @@ def _wymus(monkeypatch, klucz):
 
 # ---------------- konfiguracja i szanse ----------------
 def test_domyslna_pula_i_szanse_sumuja_sie_do_100():
-    _, h = _trader()
+    _, h = _trader(kupil=True)
     d = client.get("/api/me/case", headers=h).json()
     assert d["enabled"] is True and d["available"] is True and d["reason"] is None
     assert d["opened"] is None and d["cards"] == 3
@@ -168,7 +171,7 @@ def test_kod_ze_skrzynki_dziala_przy_checkoucie_tylko_u_wlasciciela(monkeypatch)
 
 def test_wygrane_konto_idzie_sciezka_grantu(monkeypatch, czysta_konfiguracja):
     _wymus(monkeypatch, "acc-2step-25k")
-    tid, h = _trader()
+    tid, h = _trader(kupil=True)
     r = client.post("/api/me/case/open", headers=h, json={"card": 2})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -212,7 +215,7 @@ def test_plan_wycofany_ze_sprzedazy_wypada_z_puli():
     finally:
         s.close()
     try:
-        _, h = _trader()
+        _, h = _trader(kupil=True)
         etykiety = [o["label"] for o in client.get("/api/me/case", headers=h).json()["odds"]]
         assert "Free 2-Step $100K challenge" not in etykiety and len(etykiety) == 6
     finally:
@@ -309,7 +312,7 @@ def test_panel_zapisuje_i_pokazuje_statystyki(monkeypatch):
     assert abs(sum(o["pct"] for o in d["odds"]) - 100) < 0.5
     assert any(p["key"] == "2step-50k" for p in d["products"])
     # Trader od razu widzi nową pulę (zapis zeruje cache).
-    _, h = _trader()
+    _, h = _trader(kupil=True)
     assert len(client.get("/api/me/case", headers=h).json()["odds"]) == 4
     _wymus(monkeypatch, "pts500")
     przed = client.get("/api/admin/trade-case", headers=ADMIN).json()["stats"]["opened"]
@@ -339,3 +342,45 @@ def test_usuniecie_klienta_z_otwarta_skrzynka(monkeypatch):
         assert s.query(RewardCase).filter(RewardCase.trader_id == tid).count() == 0
     finally:
         s.close()
+
+
+# ---------------- darmowe konto tylko po zakupie ----------------
+def test_bez_zakupu_skrzynka_losuje_tylko_kody(monkeypatch):
+    """01.12.2026: 529 kont w 75 minut po to, żeby wylosować challenge. Konto za
+    samą rejestrację nie może wypaść — ani w losowaniu, ani w pokazanych szansach."""
+    tid, h = _trader()
+    d = client.get("/api/me/case", headers=h).json()
+    assert d["available"] is True
+    assert d["odds"] and all(o["type"] != "account" for o in d["odds"])
+    assert abs(sum(o["pct"] for o in d["odds"]) - 100) < 0.5
+    widziane = []
+    monkeypatch.setattr(trade_case, "losuj", lambda pula: widziane.extend(pula) or pula[-1])
+    r = client.post("/api/me/case/open", headers=h, json={"card": 0})
+    assert r.status_code == 200 and r.json()["type"] == "code"
+    assert widziane and all(p["type"] != "account" for p in widziane)
+    assert all("Free" not in e for e in r.json().get("others", []))
+    s = SessionLocal()
+    try:
+        assert s.query(Account).filter(Account.trader_id == tid).count() == 0
+    finally:
+        s.close()
+
+
+def test_grant_za_zero_nie_jest_zakupem():
+    s = SessionLocal()
+    tid, h = _trader()
+    s.add(Order(trader_id=tid, product_key="2step-25k", amount_usd=0, status="paid", provider="grant"))
+    s.add(Order(trader_id=tid, product_key="2step-25k", amount_usd=199.0, status="pending"))
+    s.commit(); s.close()
+    assert all(o["type"] != "account" for o in client.get("/api/me/case", headers=h).json()["odds"])
+
+
+def test_pula_z_samych_kont_jest_dla_niekupujacego_niedostepna():
+    _ustaw({"on": True, "prizes": [
+        {"type": "account", "product_key": "2step-25k", "label": "Free 25K", "weight": 1}]})
+    _, h = _trader()
+    d = client.get("/api/me/case", headers=h).json()
+    assert d["available"] is False and d["reason"] == "empty"
+    assert client.post("/api/me/case/open", headers=h, json={"card": 0}).status_code == 409
+    _, kupujacy = _trader(kupil=True)
+    assert client.get("/api/me/case", headers=kupujacy).json()["available"] is True
