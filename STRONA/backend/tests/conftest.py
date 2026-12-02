@@ -78,6 +78,10 @@ os.environ.setdefault("TRAFFIC_SWEEP_SEC", "0")
 # przychodzi z tego samego "IP" — cała suita szybko wpadłaby w 429. Test
 # rate-limitu włącza go sam (monkeypatch main._RL_DISABLED + czysty licznik).
 os.environ["RATE_LIMIT_OFF"] = "true"
+# Suita zakłada setki kont w kilka minut — dla wykrywania nalotu rejestracji to
+# wzorcowy nalot. Wyłączone; test_signup_surge.py ustawia progi sam.
+os.environ["SIGNUP_SURGE_15MIN"] = "0"
+os.environ["SIGNUP_SURGE_HOUR"] = "0"
 
 # Testy panelu wystawiają sobie tokeny admina wprost (auth.make_token). 2FA admina
 # sprawdza test_admin_2fa.py, który włącza je sam (monkeypatch settings.admin_2fa).

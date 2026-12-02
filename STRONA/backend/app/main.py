@@ -1042,6 +1042,113 @@ def _limit_rejestracji_ip(session, request: Request) -> None:
                                  "Try again in an hour, or contact support.")
 
 
+# Limit wyżej liczy konta z JEDNEGO adresu. 01.12.2026 przyszło 529 rejestracji
+# z 280 adresów, w większości przez prawdziwe konta Google — żaden limit na IP
+# ani captcha tego nie widzi, widać to dopiero w sumie. Gdy rejestracji jest
+# nienaturalnie dużo, nowe konta dalej powstają (prawdziwy klient nie może
+# odbić się od ściany), ale dostają `signup_hold`: bez darmowej Trade Case,
+# powitania i maili marketingowych, dopóki admin ich nie zwolni.
+SIGNUP_SURGE_KLUCZ = "signup_surge"
+_RODZAJE_REJESTRACJI = ("signup", "signup_google")
+
+
+def _nalot_stan(session) -> dict:
+    wpis = session.get(AppSetting, SIGNUP_SURGE_KLUCZ)
+    try:
+        stan = json.loads(wpis.value) if wpis and wpis.value else {}
+    except ValueError:
+        stan = {}
+    return stan if isinstance(stan, dict) else {}
+
+
+def _nalot_chwila(stan: dict, pole: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(stan[pole])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _nalot_liczby(session, teraz: datetime) -> tuple[int, int]:
+    def ile(minut):
+        return (session.query(func.count(ConsentRecord.id))
+                .filter(ConsentRecord.kind.in_(_RODZAJE_REJESTRACJI),
+                        ConsentRecord.created_at >= teraz - timedelta(minutes=minut)).scalar() or 0)
+    return ile(15), ile(60)
+
+
+def nalot_trwa() -> bool:
+    """Czy konto zakładane w tej chwili ma dostać `signup_hold`.
+
+    Własna sesja i własny commit: wynik musi przetrwać także wtedy, gdy
+    rejestracja, która go wywołała, skończy się błędem — inaczej alert szedłby
+    przy każdej kolejnej próbie. Awaria nie blokuje rejestracji.
+    """
+    p15, p60 = settings.signup_surge_15min, settings.signup_surge_hour
+    if p15 <= 0 and p60 <= 0:
+        return False
+    teraz = datetime.now(timezone.utc).replace(tzinfo=None)
+    session = SessionLocal()
+    try:
+        stan = _nalot_stan(session)
+        wyciszony = _nalot_chwila(stan, "off_until")
+        if wyciszony and wyciszony > teraz:      # admin kliknął „End surge now”
+            return False
+        do = _nalot_chwila(stan, "until")
+        trwal = bool(do and do > teraz)
+        n15, n60 = _nalot_liczby(session, teraz)
+        przekroczony = (p15 > 0 and n15 >= p15) or (p60 > 0 and n60 >= p60)
+        if not przekroczony:
+            return trwal
+        wpis = session.get(AppSetting, SIGNUP_SURGE_KLUCZ)
+        if wpis is None:
+            wpis = AppSetting(key=SIGNUP_SURGE_KLUCZ, value="")
+            session.add(wpis)
+        wpis.value = json.dumps({
+            "until": (teraz + timedelta(hours=settings.signup_surge_hold_hours)).isoformat(),
+            "since": stan.get("since") if trwal else teraz.isoformat()})
+        if not trwal:
+            # Konta, które próg wywołały, powstały tuż PRZED wykryciem.
+            wczesniejsze = [i for (i,) in session.query(ConsentRecord.trader_id).filter(
+                ConsentRecord.kind.in_(_RODZAJE_REJESTRACJI), ConsentRecord.trader_id.isnot(None),
+                ConsentRecord.created_at >= teraz - timedelta(minutes=60 if p15 <= 0 else 15)).all()]
+            if wczesniejsze:
+                (session.query(Trader)
+                 .filter(Trader.id.in_(wczesniejsze), Trader.is_admin.isnot(True))
+                 .update({Trader.signup_hold: True}, synchronize_session=False))
+        session.commit()
+        if not trwal:
+            _alert_o_nalocie(n15, n60)
+        return True
+    except Exception as e:  # pragma: no cover - rejestracja ważniejsza niż licznik
+        print(f"[signup-surge] {e}")
+        return False
+    finally:
+        session.close()
+
+
+def _alert_o_nalocie(n15: int, n60: int) -> None:
+    """Raz na nalot: dzwonek i push w panelu oraz DM na Telegramie do adminów."""
+    tytul = "Signup surge: new accounts are on hold"
+    tresc = (f"{n15} sign-ups in the last 15 min, {n60} in the last hour. New accounts still work, "
+             "but their free Trade Case and marketing mail wait for you: Clients → Held.")
+    notify.notify_admins("admin_signup_surge", tytul, tresc, url="/admin#clients:held",
+                         tag="signup_surge")
+
+    def _dm():
+        try:
+            session = SessionLocal()
+            try:
+                admini = [u for (u,) in session.query(Trader.telegram_user_id).filter(
+                    Trader.is_admin.is_(True), Trader.telegram_user_id.isnot(None)).all()]
+            finally:
+                session.close()
+            for u in admini:
+                telegram.send_dm(u, f"⚠️ {tytul}\n{tresc}\n{settings.app_base_url}/admin")
+        except Exception as e:  # pragma: no cover
+            print(f"[signup-surge] telegram: {e}")
+    notify.w_tle(_dm)
+
+
 def _kraj_z_ip(request: Request) -> str | None:
     """ISO2 kraju z nagłówka, który Vercel dokleja do każdego requestu.
 
@@ -1269,13 +1376,18 @@ def reset_password(payload: ResetIn, request: Request, response: Response):
         session.close()
 
 
-def _budzet_maili_rejestracji() -> None:
+def _budzet_maili_rejestracji(nowe_konto: bool = False) -> None:
     """429, gdy rejestracje zużyły swoją część dziennego limitu SMTP.
 
     Sprawdzane PRZED założeniem konta albo zmianą kodu: człowiek dostaje jasne
     „spróbuj za godzinę”, zamiast konta, do którego kod nigdy nie przyjdzie.
+    Przy zakładaniu konta jest jeszcze druga droga: Google ręczy za adres,
+    więc taka rejestracja nie potrzebuje maila z kodem.
     """
     if notify.budzet_rejestracji_wyczerpany():
+        if nowe_konto and settings.google_client_id:
+            raise HTTPException(429, "We can't send confirmation e-mails right now. Sign up with "
+                                     "“Continue with Google” instead, or try again in about an hour")
         raise HTTPException(429, "We're receiving an unusual number of sign-ups right now. "
                                  "Please try again in about an hour")
 
@@ -1293,7 +1405,9 @@ def _potwierdz_email(session, tr: Trader) -> None:
     tr.email_verified = True
     tr.email_verify_code = None
     session.commit()
-    notify.send("welcome", tr.email, {"name": tr.full_name or tr.email})
+    # Konto z nalotu: 01.12.2026 powitania to 396 z 855 maili, które zjadły limit.
+    if not tr.signup_hold:
+        notify.send("welcome", tr.email, {"name": tr.full_name or tr.email})
 
 
 class VerifyTokenIn(BaseModel):
@@ -1374,7 +1488,11 @@ def change_unverified_email(payload: ChangeEmailIn, request: Request,
             raise HTTPException(400, "Your e-mail is already verified. Contact support to change it")
         if email == tr.email:
             raise HTTPException(400, "This is already the address on your account")
-        if session.query(Trader).filter(Trader.email == email).first():
+        klopot = fields.signup_email_problem(email)
+        if klopot:
+            raise HTTPException(400, klopot)
+        if (session.query(Trader).filter(Trader.id != tr.id, or_(
+                Trader.email == email, Trader.email_canon == fields.email_canon(email))).first()):
             raise HTTPException(409, "An account with this e-mail already exists")
         _budzet_maili_rejestracji()
         tr.email = email
@@ -1400,6 +1518,11 @@ def signup(payload: SignupIn, request: Request, response: Response):
         raise HTTPException(400, "You must accept the Terms of Service and Privacy Policy")
     if legal.is_restricted(_kraj_z_ip(request)):
         raise HTTPException(403, legal.RESTRICTED_MESSAGE)
+    # Literówka w domenie albo skrzynka jednorazowa: kod i tak by nie doszedł,
+    # a mail zszedłby z dziennego limitu.
+    klopot = fields.signup_email_problem(email)
+    if klopot:
+        raise HTTPException(400, klopot)
     # Captcha przy rejestracji e-mailem (Google sam odsiewa boty).
     if settings.signup_captcha_enabled and not vusdt.verify_turnstile(
             payload.turnstile_token, _client_ip(request)):
@@ -1415,8 +1538,12 @@ def signup(payload: SignupIn, request: Request, response: Response):
     session = SessionLocal()
     try:
         _limit_rejestracji_ip(session, request)
-        _budzet_maili_rejestracji()
-        istnieje = session.query(Trader).filter(Trader.email == email).first()
+        # Ten sam adres w innym zapisie (Gmail: kropki, „+tag”) to to samo konto.
+        istnieje = (session.query(Trader).filter(Trader.email == email).first()
+                    or session.query(Trader)
+                    .filter(Trader.email_canon == fields.email_canon(email)).first())
+        if not istnieje:
+            _budzet_maili_rejestracji(nowe_konto=True)
         if istnieje:
             # Samo „konto już istnieje" brzmi jak pomyłka serwera, gdy człowiek
             # zakładał je przez Google (wtedy hasła NIE MA i logowanie hasłem
@@ -1448,6 +1575,7 @@ def signup(payload: SignupIn, request: Request, response: Response):
             full_name=nazwa, referral_code=code,
             referred_by=referred_by,
             email_verified=False, email_verify_code=f"{secrets.randbelow(1_000_000):06d}",
+            signup_hold=nalot_trwa(),
             password_set=True,
             terms_accepted_at=datetime.now(timezone.utc),
             signup_country=_kraj_z_ip(request), last_login_country=_kraj_z_ip(request),
@@ -1608,6 +1736,7 @@ def google_login(payload: GoogleAuthIn, request: Request, response: Response):
                 # False tylko na moment: _potwierdz_email niżej przestawia flagę
                 # i wysyła welcome — tą samą ścieżką co klik w link z maila.
                 email_verified=False,
+                signup_hold=nalot_trwa(),
                 # Klauzula pod przyciskiem: kontynuacja przez Google = zgoda.
                 terms_accepted_at=datetime.now(timezone.utc),
                 signup_country=_kraj_z_ip(request),
@@ -5410,6 +5539,7 @@ _CASE_ODMOWY = {
     "empty": (409, "The Trade Case is not available right now"),
     "admin": (403, "Administrator accounts cannot open the Trade Case"),
     "verify_email": (403, "Confirm your e-mail first, then open your case"),
+    "review": (403, "Your Trade Case is being prepared. It will unlock soon"),
 }
 
 
@@ -6671,9 +6801,99 @@ def admin_traders(q: str | None = None, imported: int = 0):
                  # (endpoint odmawia komuś z żywym hasłem) — bez tej flagi lista
                  # oferowałaby przycisk kończący się u większości błędem.
                  "awaiting_claim": bool(t.must_set_password),
+                 "signup_hold": bool(t.signup_hold),
                  "created_at": t.created_at.isoformat() if t.created_at else None} for t in rows]
     finally:
         session.close()
+
+
+class TraderIdsIn(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=5000)   # None = wszystkie wstrzymane
+
+
+def _wstrzymani(session, ids: list[int] | None):
+    q = session.query(Trader).filter(Trader.signup_hold.is_(True), Trader.is_admin.isnot(True))
+    return q.filter(Trader.id.in_(ids)) if ids is not None else q
+
+
+@app.get("/api/admin/signup-surge", dependencies=[Depends(auth.require_admin)])
+def admin_signup_surge():
+    """Stan nalotu rejestracji do banera w Clients."""
+    teraz = datetime.now(timezone.utc).replace(tzinfo=None)
+    session = SessionLocal()
+    try:
+        stan = _nalot_stan(session)
+        do, wyciszony = _nalot_chwila(stan, "until"), _nalot_chwila(stan, "off_until")
+        n15, n60 = _nalot_liczby(session, teraz)
+        return {"active": bool(do and do > teraz and not (wyciszony and wyciszony > teraz)),
+                "until": do.isoformat() + "Z" if do else None,
+                "since": stan.get("since"),
+                "held": _wstrzymani(session, None).count(),
+                "last_15min": n15, "last_hour": n60,
+                "threshold_15min": settings.signup_surge_15min,
+                "threshold_hour": settings.signup_surge_hour}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/signup-surge/end", dependencies=[Depends(auth.require_admin)])
+def admin_signup_surge_end():
+    """Kończy nalot teraz. Liczniki z ostatniej godziny dalej są ponad progiem,
+    więc wykrywanie milczy przez godzinę — inaczej następna rejestracja
+    włączyłaby wstrzymanie z powrotem. Konta już wstrzymane zostają wstrzymane."""
+    teraz = datetime.now(timezone.utc).replace(tzinfo=None)
+    session = SessionLocal()
+    try:
+        wpis = session.get(AppSetting, SIGNUP_SURGE_KLUCZ)
+        if wpis is None:
+            wpis = AppSetting(key=SIGNUP_SURGE_KLUCZ, value="")
+            session.add(wpis)
+        wpis.value = json.dumps({"until": teraz.isoformat(),
+                                 "off_until": (teraz + timedelta(hours=1)).isoformat()})
+        session.commit()
+        return {"ok": True}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/signup-hold/release", dependencies=[Depends(auth.require_admin)])
+def admin_signup_hold_release(payload: TraderIdsIn):
+    """Zwalnia wstrzymane konta: Trade Case i maile wracają do zwykłego trybu."""
+    session = SessionLocal()
+    try:
+        n = _wstrzymani(session, payload.ids).update({Trader.signup_hold: False},
+                                                     synchronize_session=False)
+        session.commit()
+        return {"released": n}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/signup-hold/delete", dependencies=[Depends(auth.require_admin)])
+def admin_signup_hold_delete(payload: TraderIdsIn):
+    """Usuwa wstrzymane konta hurtem — tą samą ścieżką co „Delete client & all data”.
+
+    Tylko konta z `signup_hold` i bez opłaconego zamówienia: masowe kasowanie
+    nie może sięgnąć klienta, który zapłacił, nawet jeśli przyszedł w trakcie nalotu.
+    """
+    session = SessionLocal()
+    try:
+        kandydaci = [t.id for t in _wstrzymani(session, payload.ids).all()]
+        platni = {i for (i,) in session.query(Order.trader_id).filter(
+            Order.trader_id.in_(kandydaci), Order.status == "paid",
+            Order.amount_usd > 0).all()} if kandydaci else set()
+    finally:
+        session.close()
+    usuniete = 0
+    for tid in kandydaci:
+        if tid in platni:
+            continue
+        try:
+            admin_delete_trader(tid)
+            usuniete += 1
+        except HTTPException:
+            pass
+    return {"deleted": usuniete, "kept_paying": len(platni)}
 
 
 # Nazwy zdarzeń telemetrii → opis w dzienniku klienta. Zdarzenie spoza mapy
@@ -8394,8 +8614,11 @@ def _offer_blast(offer_id: int, email: bool, push_too: bool) -> dict:
         if o.trader_id is not None:
             traders = [session.get(Trader, o.trader_id)]
         else:
+            # Konta wstrzymane po nalocie rejestracji nie dostają oferty do całej
+            # bazy: jedno kliknięcie wysłałoby wtedy setki maili na adresy farmy.
             traders = (session.query(Trader)
-                       .filter(Trader.is_admin == False).all())              # noqa: E712
+                       .filter(Trader.is_admin == False,                     # noqa: E712
+                               Trader.signup_hold.isnot(True)).all())
         emailed = pushed = skipped = 0
         for tr in traders:
             if tr is None or not tr.email:
@@ -11436,7 +11659,7 @@ def _checkout_recovery(min_minutes: int = 60, max_hours: int = 72) -> dict:
                             Order.created_at >= zam.created_at).first()):
                 continue
             tr = session.get(Trader, zam.trader_id)
-            if tr is None or not tr.email:
+            if tr is None or not tr.email or tr.signup_hold:
                 continue
             notify.send("checkout_recovery", tr.email, {
                 "name": tr.first_name or tr.full_name or "trader",

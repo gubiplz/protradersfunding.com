@@ -109,3 +109,13 @@ def test_powitanie_pominiete_a_reset_hasla_nie(progi):
     reset = notify.send_now("password_reset", "budzet-reset@test.pl",
                             {"name": "X", "reset_url": "https://example.com/r"})
     assert not reset or "budżet" not in reset
+
+
+def test_wyczerpany_budzet_wskazuje_google_gdy_jest_wlaczone(progi, monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_client_id", "klient.apps.googleusercontent.com",
+                        raising=False)
+    progi(0, 10_000)
+    with TestClient(app) as c:
+        r = _signup(c, "budzet-google@test.pl")
+    assert r.status_code == 429 and "Continue with Google" in r.json()["detail"]
+    assert _ile_kont("budzet-google@test.pl") == 0

@@ -58,7 +58,23 @@ def init_db() -> None:
     _odbierz_konta_google()
     _uzupelnij_zgubione_claimy()
     _nadaj_znaki_biletom()
+    _uzupelnij_email_canon()
     _wlacz_rls()
+
+
+def _uzupelnij_email_canon() -> None:
+    """Konta sprzed kolumny `email_canon` (nowe ustawia nasłuch w models)."""
+    from sqlalchemy import text
+
+    from .fields import email_canon
+    with engine.begin() as conn:
+        puste = conn.execute(text(
+            "SELECT id, email FROM traders WHERE email_canon IS NULL AND email IS NOT NULL")).all()
+        for tid, adres in puste:
+            conn.execute(text("UPDATE traders SET email_canon = :c WHERE id = :i"),
+                         {"c": email_canon(adres), "i": tid})
+    if puste:
+        print(f"[db] email_canon uzupełniony dla {len(puste)} kont")
 
 
 def _wlacz_rls() -> None:
@@ -152,6 +168,10 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
         "body_text": "TEXT",
     },
     "traders": {
+        # Patrz models.Trader: jedna postać adresu na skrzynkę i wstrzymanie kont
+        # z nalotu rejestracji. Stare konta dostają `email_canon` w `_uzupelnij_email_canon`.
+        "email_canon": "VARCHAR(255)",
+        "signup_hold": "BOOLEAN DEFAULT FALSE",
         # FALSE dla wszystkich, którzy już są w bazie — hasło albo znają, albo
         # przejdą zwykłym „forgot password". Flaga dotyczy kont zakładanych ZA
         # klienta i tylko takie mają dostać w mailu link do ustawienia hasła.
@@ -408,6 +428,7 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
 # Kolumny statusowe (orders.status, accounts.status, traders.kyc_status) tu NIE
 # trafiaja: maja po 3-4 rozne wartosci, wiec planista i tak woli skan.
 _NEW_INDEXES: list[tuple[str, str]] = [
+    ("traders", "email_canon"),
     ("traders", "referred_by"),
     ("orders", "account_id"),
     # Odpowiedz na kanale niesie wylacznie numer wiadomosci, wiec kazda notatka

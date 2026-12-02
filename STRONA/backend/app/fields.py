@@ -81,3 +81,66 @@ def country_name(value: str | None) -> str:
         if nazwa.casefold() == tekst.casefold():
             return nazwa
     raise ValueError("Pick your country from the list.")
+
+
+# --- Adres e-mail przy rejestracji -------------------------------------------
+# 01.12.2026 ktoś założył 529 kont w 75 minut. Mail z kodem poszedł na każdy
+# wpisany adres, także na „gmail.con" i skrzynki jednorazowe — a każdy taki mail
+# schodzi z dziennego limitu SMTP, z którego żyją resety hasła i dane kont.
+
+# Literówki, których nie da się pomylić z prawdziwą domeną.
+_LITEROWKI = {
+    "gmail.con": "gmail.com", "gmail.co": "gmail.com", "gmail.cm": "gmail.com",
+    "gmail.om": "gmail.com", "gmail.comm": "gmail.com", "gmail.cim": "gmail.com",
+    "gmaiol.com": "gmail.com", "gmial.com": "gmail.com", "gamil.com": "gmail.com",
+    "gmai.com": "gmail.com", "gmal.com": "gmail.com", "gmil.com": "gmail.com",
+    "gnail.com": "gmail.com", "gmaill.com": "gmail.com", "gmail.cpm": "gmail.com",
+    "hotmial.com": "hotmail.com", "hotmai.com": "hotmail.com", "hotmail.con": "hotmail.com",
+    "hotmal.com": "hotmail.com", "outlok.com": "outlook.com", "outlook.con": "outlook.com",
+    "yaho.com": "yahoo.com", "yahooo.com": "yahoo.com", "yahoo.con": "yahoo.com",
+    "icloud.con": "icloud.com", "iclod.com": "icloud.com",
+}
+
+# Domeny z nalotu, których publiczna lista jeszcze nie zna.
+_JEDNORAZOWE_WLASNE = {"aluminico.com", "bankours.com"}
+_JEDNORAZOWE: set[str] | None = None
+
+
+def _jednorazowe() -> set[str]:
+    """Lista github.com/disposable-email-domains (CC0), czytana raz na proces."""
+    global _JEDNORAZOWE
+    if _JEDNORAZOWE is None:
+        from pathlib import Path
+        try:
+            tekst = (Path(__file__).parent / "data" / "disposable_domains.txt").read_text()
+        except OSError:
+            tekst = ""       # brak pliku nie może zgasić rejestracji
+        _JEDNORAZOWE = {w.strip().lower() for w in tekst.splitlines() if w.strip()} | _JEDNORAZOWE_WLASNE
+    return _JEDNORAZOWE
+
+
+def signup_email_problem(adres: str) -> str | None:
+    """Gotowy komunikat, gdy na ten adres nie warto wysyłać kodu (None = w porządku)."""
+    lokalna, _, domena = adres.strip().lower().rpartition("@")
+    if domena in _LITEROWKI:
+        return f"Did you mean {lokalna}@{_LITEROWKI[domena]}? Check the address and try again"
+    if domena in _jednorazowe():
+        return "Use a permanent e-mail address. Temporary inboxes are not accepted"
+    return None
+
+
+def email_canon(adres: str | None) -> str | None:
+    """Jedna postać adresu na jedną skrzynkę.
+
+    Gmail ignoruje kropki i wszystko po „+", więc j.doe+1@gmail.com i
+    jdoe@gmail.com to ta sama osoba — bez tego jedna skrzynka zakłada dowolnie
+    wiele kont. Poza Gmailem kropka bywa znacząca, więc tam adres zostaje.
+    """
+    tekst = (adres or "").strip().lower()
+    lokalna, malpa, domena = tekst.rpartition("@")
+    if not malpa:
+        return tekst or None
+    if domena in ("gmail.com", "googlemail.com"):
+        lokalna = lokalna.split("+", 1)[0].replace(".", "")
+        domena = "gmail.com"
+    return f"{lokalna}@{domena}"

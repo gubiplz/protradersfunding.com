@@ -8,6 +8,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timezone
 
+from sqlalchemy import event as _sa_event
 from sqlalchemy import (BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -111,6 +112,14 @@ class Trader(Base):
     # rejestracji; istniejące konta są uznane za zweryfikowane (DEFAULT TRUE).
     email_verified: Mapped[bool] = mapped_column(Boolean, default=True)
     email_verify_code: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    # Adres sprowadzony do jednej postaci (Gmail bez kropek i „+tag") — pilnuje,
+    # żeby jedna skrzynka nie założyła wielu kont. Ustawia się sam przy każdej
+    # zmianie `email` (nasłuch na dole pliku), nikt nie wpisuje go ręcznie.
+    email_canon: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    # Konto założone w trakcie nalotu rejestracji (main.nalot_trwa): działa
+    # normalnie, ale darmowa Trade Case i maile marketingowe czekają, aż admin
+    # je zwolni w Clients → Held.
+    signup_hold: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Portfel do wypłat. Zapisuje się przy pierwszej wypłacie (po akceptacji
     # admina) i jest podpowiadany przy kolejnych. Zmiana zapisanego portfela
@@ -1384,3 +1393,9 @@ class RateLimitHit(Base):
     key: Mapped[str] = mapped_column(String(160), primary_key=True)    # "bucket:ip"
     window_start: Mapped[int] = mapped_column(BigInteger, primary_key=True)  # epoch s
     hits: Mapped[int] = mapped_column(Integer, default=0)
+
+
+@_sa_event.listens_for(Trader.email, "set")
+def _trader_email_canon(target, value, _old, _initiator):
+    from .fields import email_canon
+    target.email_canon = email_canon(value)

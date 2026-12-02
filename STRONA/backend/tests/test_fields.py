@@ -359,3 +359,41 @@ def test_flagi_wektorowe_tam_gdzie_sa_lzejsze():
     assert len(css) < 130_000, "plik z flagami nie moze urosnac przez SVG z herbami"
     # `#` w SVG niesie kolory i musi byc zakodowany, inaczej urywa data: URI
     assert "%23" in css and 'url("data:image/svg+xml,#' not in css
+
+
+# --- adres przy rejestracji: literówki, skrzynki jednorazowe, jeden Gmail = jedno konto ---
+@pytest.mark.parametrize("adres,fragment", [
+    ("jan@gmail.con", "jan@gmail.com"),
+    ("jan@gmaiol.com", "jan@gmail.com"),
+    ("jan@hotmial.com", "jan@hotmail.com"),
+    ("jan@linuzer.com", "permanent"),
+    ("jan@aluminico.com", "permanent"),
+])
+def test_signup_email_problem(adres, fragment):
+    assert fragment in fields.signup_email_problem(adres)
+
+
+@pytest.mark.parametrize("adres", ["jan@gmail.com", "jan@test.pl", "jan@proton.me", "jan@firma.co"])
+def test_signup_email_zwykly_adres_przechodzi(adres):
+    assert fields.signup_email_problem(adres) is None
+
+
+def test_email_canon():
+    assert fields.email_canon("J.Kowal.Ski+promo@Gmail.com") == "jkowalski@gmail.com"
+    assert fields.email_canon("jkowalski@googlemail.com") == "jkowalski@gmail.com"
+    assert fields.email_canon("j.kowalski+x@firma.pl") == "j.kowalski+x@firma.pl"   # poza Gmailem bez zmian
+
+
+def test_signup_odrzuca_literowke_i_skrzynke_jednorazowa():
+    for adres in ("canon-lit@gmail.con", "canon-jedn@linuzer.com"):
+        r = client.post("/api/auth/signup", json={"email": adres, "password": "haslo12345",
+                                                  "terms_accepted": True})
+        assert r.status_code == 400, r.text
+
+
+def test_ten_sam_gmail_w_innym_zapisie_to_to_samo_konto():
+    dane = {"password": "haslo12345", "terms_accepted": True}
+    assert client.post("/api/auth/signup", json={**dane, "email": "canon.test.x9@gmail.com"}).status_code == 200
+    for wariant in ("canontestx9@gmail.com", "c.anontestx9+2@gmail.com"):
+        r = client.post("/api/auth/signup", json={**dane, "email": wariant})
+        assert r.status_code == 400 and "already registered" in r.json()["detail"], r.text

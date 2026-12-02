@@ -906,7 +906,9 @@ const VIEWS={
  },
 
  async clients(){
-  window._clients=await api('/api/admin/traders'+impQ());
+  /* Stan nalotu rejestracji idzie obok listy; jego awaria nie moze zgasic Clients. */
+  [window._clients,window._surge]=await Promise.all([api('/api/admin/traders'+impQ()),
+    api('/api/admin/signup-surge').catch(()=>null)]);
   window._cliFilter=window._cliFilter||'all';
   renderClients();
  },
@@ -4723,7 +4725,48 @@ const CLI_FILTERS=[
   ['noacc','No account yet',t=>!t.accounts],
   ['kyc','KYC pending',t=>t.kyc_status==='pending'],
   ['credits','Has credits',t=>t.credits_usd>0],
+  ['held','Held',t=>t.signup_hold],
 ];
+/* Nalot rejestracji: konta zalozone w jego trakcie maja `signup_hold` — bez
+   darmowej Trade Case i maili marketingowych, dopoki admin ich nie zwolni.
+   Pasek widac, gdy nalot trwa albo zostaly wstrzymane konta do przejrzenia. */
+function surgeBar(shown){
+  const s=window._surge;
+  if(!s||!(s.active||s.held))return '';
+  const held=(window._cliFilter==='held'),n=shown.length;
+  return `<div class="sec-card card-sm" style="border-color:var(--gold-line);background:var(--gold-bg);margin-bottom:14px">
+    <h3>${s.active?'Signup surge in progress':'Accounts held after a signup surge'}</h3>
+    <p class="muted" style="font-size:12.5px;margin:4px 0 10px">${s.active
+      ?`${s.last_15min} sign-ups in the last 15 minutes, ${s.last_hour} in the last hour. New accounts still work, but they are put on hold.`
+      :'The surge is over.'} <b>${s.held}</b> ${s.held===1?'account is':'accounts are'} on hold: no free Trade Case, no welcome or marketing e-mail until you release ${s.held===1?'it':'them'}.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${held?`<button class="btn-p sm" ${n?'':'disabled'} onclick="heldAct('release')">Release ${n} shown</button>
+        <button class="btn-o sm" ${n?'':'disabled'} style="border-color:var(--red-line);color:var(--red)" onclick="heldAct('delete')">Delete ${n} shown</button>`
+        :`<button class="btn-p sm" onclick="window._cliFilter='held';renderClients()">Review held accounts</button>`}
+      ${s.active?`<button class="btn-o sm" onclick="endSurge()" title="Stops putting new accounts on hold. Accounts already held stay held.">End surge now</button>`:''}
+    </div></div>`;
+}
+async function heldAct(what){
+  const ids=(window._heldShown||[]);
+  if(!ids.length)return;
+  const del=what==='delete';
+  if(!await askConfirm(del
+    ?{title:`Delete ${ids.length} held account${ids.length===1?'':'s'} and ALL their data?`,
+      body:'Removes every held account in this list for good. Accounts with a paid order are kept. <b>This cannot be undone.</b>',
+      ok:'Delete them',danger:true,requireText:'DELETE'}
+    :{title:`Release ${ids.length} held account${ids.length===1?'':'s'}?`,
+      body:'They get the free Trade Case and marketing e-mail like any other client.',ok:'Release'}))return;
+  try{
+    const r=await api('/api/admin/signup-hold/'+what,{method:'POST',body:JSON.stringify({ids})});
+    toast(del?`${r.deleted} deleted`+(r.kept_paying?`, ${r.kept_paying} kept (paid order)`:''):`${r.released} released`,'ok',7000);
+    go('clients');
+  }catch(e){toast(e.message,'err')}
+}
+async function endSurge(){
+  if(!await askConfirm({title:'End the signup surge now?',
+    body:'New accounts stop being put on hold for at least an hour. Accounts already held stay held until you release or delete them.',ok:'End surge'}))return;
+  try{await api('/api/admin/signup-surge/end',{method:'POST'});go('clients')}catch(e){toast(e.message,'err')}
+}
 function renderClients(){
   const all=window._clients||[];
   const f=window._cliFilter||'all';
@@ -4737,7 +4780,8 @@ function renderClients(){
     (!q||fold(t.email).includes(qf)||fold(t.full_name).includes(qf)));
   const ukryci=FREE_SHOWN?0:all.filter(isFreeOrigin).length;
   const cap=capList(rows,'_cliAll','renderClients');
-  $('view').innerHTML=`<div class="toolbar">
+  window._heldShown=rows.filter(t=>t.signup_hold).map(t=>t.id);
+  $('view').innerHTML=surgeBar(window._heldShown)+`<div class="toolbar">
       ${searchBox('cli-q','_cliQ','renderClients','Search name or email…')}
       <div class="tb-filters"><div class="seg">${CLI_FILTERS.map(([k,l])=>
         `<button class="${f===k?'on':''}"${k==='all'?' data-all="1"':''}
@@ -4754,6 +4798,7 @@ function renderClients(){
         <td class="muted" data-l="Joined" data-sort="${esc(t.created_at||'')}">${t.created_at?dstr(t.created_at):'—'}</td>
         <td class="rt-main" data-l="Client">${esc(t.full_name||'—')}
           ${t.awaiting_claim?'<span class="status pending" style="margin-left:6px"><span class="dot"></span>awaiting claim</span>':''}
+          ${t.signup_hold?'<span class="status pending" style="margin-left:6px" title="Signed up during a signup surge: no free Trade Case or marketing e-mail until released"><span class="dot"></span>held</span>':''}
           <div class="muted" style="font-size:11.5px">${esc(t.email)}${freeChip(t)}</div>
           ${t.referred_count?`<div class="muted" style="font-size:var(--fs-cap)" title="Traders who signed up with this client's referral code">brought ${t.referred_count}</div>`:''}</td>
         <td class="muted" data-l="Accounts" data-sort="${t.accounts}">${t.accounts||'—'}</td>

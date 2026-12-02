@@ -269,6 +269,13 @@ class Settings:
     # bez których klient nie odzyska konta ani nie dostanie zakupu.
     signup_mail_hourly_cap: int = int(os.getenv("SIGNUP_MAIL_HOURLY_CAP", "30"))
     signup_mail_daily_cap: int = int(os.getenv("SIGNUP_MAIL_DAILY_CAP", "150"))
+    # Nalot rejestracji: tyle nowych kont w kwadrans / godzinę włącza wstrzymanie
+    # (main.nalot_trwa). Zwykły dzień to 1–3 rejestracje, 01.12.2026 było ok. 100
+    # na kwadrans — każda z innego IP i w większości przez prawdziwe konto Google,
+    # więc captcha i limit na IP tego nie widziały. 0 wyłącza dany próg.
+    signup_surge_15min: int = int(os.getenv("SIGNUP_SURGE_15MIN", "10"))
+    signup_surge_hour: int = int(os.getenv("SIGNUP_SURGE_HOUR", "20"))
+    signup_surge_hold_hours: int = int(os.getenv("SIGNUP_SURGE_HOLD_HOURS", "6"))
 
     # --- Webhook powiadomień (np. Make/Telegram) — opcjonalny ---
     notify_webhook_url: str = os.getenv("NOTIFY_WEBHOOK_URL", "")

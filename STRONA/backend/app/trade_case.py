@@ -242,6 +242,10 @@ def powod_blokady(trader: Trader, cfg: dict, nagrody: list[dict]) -> str | None:
         return "empty"
     if trader.email_verified is False:
         return "verify_email"
+    # Konto założone w trakcie nalotu rejestracji (main.nalot_trwa). Skrzynka
+    # ma wartość pieniężną, więc czeka, aż admin zwolni konto w panelu.
+    if trader.signup_hold:
+        return "review"
     return None
 
 
