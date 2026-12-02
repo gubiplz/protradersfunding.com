@@ -1435,6 +1435,39 @@ def _juz_wyslany(event: str, to_email: str, subject: str) -> bool:
         return False
 
 
+#: Maile, które wywołuje sama rejestracja — i tylko one liczą się do budżetu
+#: (`signup_mail_*_cap`). Reset hasła, zakup czy wypłata nigdy nie czekają.
+BUDZET_REJESTRACJI = ("verify_email", "welcome")
+
+
+def budzet_rejestracji_wyczerpany() -> bool:
+    """Czy rejestracje zjadły już swoją część dziennego limitu SMTP.
+
+    Okna kroczące (ostatnia godzina i ostatnia doba) z `mail_log`, liczone
+    tylko udane wysyłki. Godzinowy próg zatrzymuje nalot w pierwszych
+    minutach, dobowy — powolne sączenie. Awaria dziennika nie blokuje
+    rejestracji: lepiej przepuścić mail niż odciąć prawdziwego klienta.
+    """
+    try:
+        from datetime import timedelta
+        from sqlalchemy import func
+        from .db import SessionLocal
+        from .models import MailLog
+        teraz = datetime.now(timezone.utc).replace(tzinfo=None)
+        session = SessionLocal()
+        try:
+            def ile(od):
+                return session.query(func.count(MailLog.id)).filter(
+                    MailLog.event.in_(BUDZET_REJESTRACJI), MailLog.ok.is_(True),
+                    MailLog.ts >= od).scalar() or 0
+            return (ile(teraz - timedelta(hours=1)) >= settings.signup_mail_hourly_cap
+                    or ile(teraz - timedelta(hours=24)) >= settings.signup_mail_daily_cap)
+        finally:
+            session.close()
+    except Exception:  # pragma: no cover - dziennik nie może zablokować rejestracji
+        return False
+
+
 #: Ile dni dziennik trzyma PEŁNĄ treść maila (podgląd w panelu). Adres, temat
 #: i wynik zostają na zawsze; sama treść to najcięższa część wpisu.
 TRESC_DNI = 90
@@ -1535,6 +1568,10 @@ def _send_teraz(event: str, to_email: str | None,
     if to_email and not _email_allowed(event, to_email):
         print(f"[notify] pominięto mail '{event}' do {to_email} (preferencje tradera)")
         pominiete = "klient wyłączył tę kategorię maili w ustawieniach portalu"
+        to_email = None
+    if to_email and event in BUDZET_REJESTRACJI and budzet_rejestracji_wyczerpany():
+        print(f"[notify] pominięto mail '{event}' do {to_email} (budżet rejestracji)")
+        pominiete = "budżet maili rejestracyjnych na tę godzinę/dobę wyczerpany"
         to_email = None
     if to_email and _juz_wyslany(event, to_email, subject):
         print(f"[notify] pominięto mail '{event}' do {to_email} (już wysłany)")

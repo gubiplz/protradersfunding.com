@@ -262,6 +262,13 @@ class Settings:
     smtp_user: str = os.getenv("SMTP_USER", "")
     smtp_pass: str = os.getenv("SMTP_PASS", "")
     mail_from: str = os.getenv("MAIL_FROM", "no-reply@propfunding.local")
+    # Budżet maili REJESTRACYJNYCH (kod weryfikacyjny + powitanie). Brevo Free
+    # wysyła 300 maili na dobę i nadmiar wypuszcza następnego dnia — farma kont
+    # z 01.12.2026 (855 maili w 2 h) zablokowała tak resety hasła i zakupy na
+    # dwa dni. Rejestracje biorą najwyżej tyle, reszta limitu zostaje dla maili,
+    # bez których klient nie odzyska konta ani nie dostanie zakupu.
+    signup_mail_hourly_cap: int = int(os.getenv("SIGNUP_MAIL_HOURLY_CAP", "30"))
+    signup_mail_daily_cap: int = int(os.getenv("SIGNUP_MAIL_DAILY_CAP", "150"))
 
     # --- Webhook powiadomień (np. Make/Telegram) — opcjonalny ---
     notify_webhook_url: str = os.getenv("NOTIFY_WEBHOOK_URL", "")
