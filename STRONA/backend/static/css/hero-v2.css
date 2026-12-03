@@ -284,6 +284,7 @@ html[data-theme=dark] .hx-art-in::after{-webkit-mask-image:url(/static/img/hero/
 html[data-theme=dark] .lp-stairs{mix-blend-mode:screen}
 .lps-svg{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light}
 html[data-theme=dark] .lps-svg{mix-blend-mode:screen}
+.lps-3d .lps-rib{fill:url(#lpsG);stroke:none}   /* demo ?st=b|c: wstęga jako taśma o zmiennej szerokości */
 .lps-slabs{position:absolute;inset:0}
 /* wygaszenie brzegów jest w kanale alfa obrazu (slab-*-f.webp), bez maski CSS na każdej warstwie */
 .lps-slab{position:absolute;left:0;top:0;width:420px;height:auto;will-change:transform,opacity;contain:layout paint}
