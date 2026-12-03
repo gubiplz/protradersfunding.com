@@ -118,7 +118,20 @@ table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc)
 .cr-num .v small{font:600 12px/1 var(--body); letter-spacing:0; margin-left:6px}
 .cr-prog{gap:10px}
 .cr-prog .prog-top{font-size:11.5px; margin-bottom:5px; align-items:baseline; gap:12px; white-space:nowrap}
-@media(min-width:1260px){
+@media(min-width:1260px) and (max-width:1759px){
+  /* Laptop: wiersz konta w dwoch poziomach. W jednej linii (uklad z portal.css)
+     kwoty w wiekszym kroju nie mieszcza sie obok paskow i nachodzily na siebie.
+     Tory dalej definiuje LISTA (subgrid), wiec Balance / Equity stoja w pionie
+     rowno miedzy kontami; nadmiar szerokosci bierze kolumna paskow (1fr). */
+  .chal-list{grid-template-columns:22px minmax(0,1fr) auto auto auto 22px}
+  .chal-row{grid-template-rows:auto auto; row-gap:16px; column-gap:36px}
+  .cr-id{grid-column:2/4; grid-row:1}
+  .cr-go{grid-column:4/6; grid-row:1}
+  .cr-prog{grid-column:2; grid-row:2; flex-direction:row; gap:28px; align-items:flex-end}
+  .cr-prog > div{flex:1; min-width:0}
+  .cr-nums{grid-column:3/6; grid-row:2; gap:0 36px}
+}
+@media(min-width:1760px){
   /* szersza kolumna paskow ryzyka niz w portal.css: etykieta i wartosc w jednej linii */
   .chal-list{grid-template-columns:20px minmax(240px,1.25fr) minmax(230px,1fr) auto auto auto auto 20px}
 }
@@ -151,7 +164,9 @@ table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc)
 .upsell .uc-fine{margin-top:14px}
 
 /* ---------- podium: mistrz + poscig, trofeum jako render ---------- */
-.podium{gap:16px}
+/* Wszystko pod `.pod-card`: zakladka Discipline uzywa tego samego `.podium`, `.pod-rank`,
+   `.pod-name` i `.pod-mini` na kartach `.disc-card`, ktore maja stac rowno, bez podium. */
+.podium:has(> .pod-card){gap:16px}
 :root:root body .pod-card{padding:0 0 18px; overflow:hidden}
 .pod-card .pod-medal{width:auto; height:150px; margin:0 0 16px; border-radius:0; position:relative; background:var(--pod-pic); --pod-pic:#EDF1F4}
 html[data-theme=dark] .pod-card .pod-medal{--pod-pic:#091729}
@@ -170,20 +185,20 @@ html[data-theme=dark] .pod-medal.gold{--pod-img:image-set(url(/static/img/podium
 html[data-theme=dark] .pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-dark.webp) 1x,url(/static/img/podium/silver-dark@2x.webp) 2x)}
 html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-dark.webp) 1x,url(/static/img/podium/bronze-dark@2x.webp) 2x)}
 /* "Rank #1" -> obrysowana cyfra jak numery krokow na LP */
-.pod-rank{top:12px; left:16px; font-size:0; z-index:1}
-.pod-rank::after{font:800 28px/1 var(--mono); color:transparent; -webkit-text-stroke:1px color-mix(in srgb,var(--txt) 38%,transparent)}
+.pod-card .pod-rank{top:12px; left:16px; font-size:0; z-index:1}
+.pod-card .pod-rank::after{font:800 28px/1 var(--mono); color:transparent; -webkit-text-stroke:1px color-mix(in srgb,var(--txt) 38%,transparent)}
 .pod-card:nth-child(1) .pod-rank::after{content:"01"; -webkit-text-stroke-color:var(--ui-gold)}
 .pod-card:nth-child(2) .pod-rank::after{content:"02"}
 .pod-card:nth-child(3) .pod-rank::after{content:"03"}
-.pod-name{font:600 16px/1.3 var(--display); padding:0 18px}
-.pod-ret{font-size:30px; font-weight:700; line-height:1.05; margin:8px 0 0; padding:0 18px}
+.pod-card .pod-name{font:600 16px/1.3 var(--display); padding:0 18px}
+.pod-card .pod-ret{font-size:30px; font-weight:700; line-height:1.05; margin:8px 0 0; padding:0 18px}
 .pod-card > div:has(> .status){display:none}   /* etap jest juz w .pod-mini */
-.pod-mini{margin:16px 20px 0; padding-top:13px; border-top-color:var(--ui-hair)}
-.pod-mini .l{letter-spacing:.1em}
+.pod-card .pod-mini{margin:16px 20px 0; padding-top:13px; border-top-color:var(--ui-hair)}
+.pod-card .pod-mini .l{letter-spacing:.1em}
 :root:root body .pod-card.first{border-color:var(--ui-gold-line);
   background:linear-gradient(180deg,var(--ui-gold-wash),transparent 62%),var(--lg-sheen),var(--lg-fill)}
 @media(min-width:761px){
-  .podium{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-rows:1fr 1fr}
+  .podium:has(> .pod-card){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-rows:1fr 1fr}
   :root:root body .pod-card{display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:1fr auto auto auto 1fr; text-align:left; padding:0}
   .pod-card .pod-medal{grid-column:1; grid-row:1/6; width:132px; height:100%; min-height:132px; margin:0 8px 0 0}
   .pod-card .pod-name{grid-column:2; grid-row:2}
@@ -193,10 +208,10 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
   .pod-card:nth-child(1) .pod-medal{width:clamp(200px,24vw,300px); min-height:290px}
   .pod-card:nth-child(1) .pod-name{font-size:22px}
   .pod-card:nth-child(1) .pod-ret{font-size:56px; margin-top:10px}
-  .pod-rank{left:auto; right:16px}
+  .pod-card .pod-rank{left:auto; right:16px}
   .pod-card:not(:first-child) .pod-ret{font-size:28px; margin-top:4px}
-  .pod-mini{margin:20px 20px 0 18px; max-width:320px}
-  .pod-mini div{text-align:left}
+  .pod-card .pod-mini{margin:20px 20px 0 18px; max-width:320px}
+  .pod-card .pod-mini div{text-align:left}
   /* poscig: rozmiar konta i etap w jednej linii, bez etykiet */
   .pod-card:not(:first-child) .pod-mini{border:0; padding:0; margin:8px 18px 0; gap:0; display:flex; color:var(--muted)}
   .pod-card:not(:first-child) .pod-mini > div{flex:none}
@@ -210,6 +225,11 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
   .podium:has(.pod-card:nth-child(2):last-child) .pod-card:nth-child(1){grid-row:auto}
 }
 @media(max-width:760px){.pod-card .pod-medal{height:128px}}
+/* Discipline: te same powierzchnie i kroj liczb, uklad trzech rownych kart bez zmian
+   (kolorowa lewa krawedz z portal.css zostaje, wiec bez nadpisywania obramowania) */
+:root:root body .disc-card{background:var(--lg-sheen),var(--lg-fill); box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); border-radius:var(--ui-r)}
+.disc-score{font-family:var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.disc-card .pod-name{font-family:var(--display)}
 
 /* ---------- osiagniecia: "co dalej" + nagrody + lista ---------- */
 .ach-next{display:grid; grid-template-columns:minmax(220px,340px) minmax(0,1fr); overflow:hidden; margin-bottom:16px}
@@ -372,10 +392,11 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 
 /* ---------- certyfikaty ---------- */
 .cert-head h3{font-size:20px; font-weight:700}
-.cert-row{border-radius:var(--ui-r2); padding-left:18px}
-.cert-row::before{content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--ui-gold2);
+/* kropka stanu stoi absolutnie przy pierwszej linii: na telefonie wiersz uklada sie w kolumne
+   i kropka jako element flex zajmowalaby osobna linie */
+.cert-row{border-radius:var(--ui-r2); position:relative; padding-left:40px}
+.cert-row::before{content:""; position:absolute; left:17px; top:20px; width:8px; height:8px; border-radius:50%; background:var(--ui-gold2);
   box-shadow:0 0 0 4px color-mix(in srgb,var(--ui-gold) 16%,transparent)}
-.cert-row > div:first-of-type{flex:1; min-width:0}
 .cert-row.done::before{background:var(--green); box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 16%,transparent)}
 .cert-row.lock::before{background:var(--dim); box-shadow:none}
 .cert-row b{font-family:var(--display); font-size:15px}

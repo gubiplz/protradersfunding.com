@@ -2136,8 +2136,7 @@ const VIEWS={
       </div>`
     :'';
   if(!accs.length){
-    $('view').innerHTML=caseB+`<div class="empty">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+    $('view').innerHTML=caseB+`<div class="empty">${uiPic('badges','first_challenge')}
       <h3>No challenges yet</h3><p>Start a challenge and your MT5 account will appear here automatically.</p>
       <button class="btn-p" onclick="go('store')">Browse challenges</button></div>`;
     return;
@@ -2226,8 +2225,8 @@ const VIEWS={
   const live=shown.filter(zywe);
   const balance=live.reduce((s,a)=>s+a.balance,0);
   const profit=live.reduce((s,a)=>s+(a.balance-a.initial_balance),0);
-  /* Kafla "Total Payouts" tu nie ma: wypłaty mają swoją zakładkę, a "Paid out"
-     stoi przy każdym koncie funded w wierszu niżej. */
+  /* Wyplat nie ma ani w kaflach, ani w wierszu konta: maja swoja zakladke (Payouts),
+     a przy koncie stoja w jego karcie. */
   const zakres=cf==='all'?'':{active:'Evaluation only',funded:'Funded only',failed:'Ended only'}[cf];
   const podpis=zakres?`<div class="sub">${zakres}</div>`:'';
   const stats=`<div class="stats-row">
@@ -2282,9 +2281,7 @@ const VIEWS={
           <div class="v">$${fmt(a.balance)}${funded?` <small class="${ret>=0?'up':'down'}">${ret>=0?'+':''}${ret.toFixed(2)}%</small>`:''}</div></div>
         <div class="cr-num"><div class="l">Equity${openPnl?' <i class="live-dot" title="Open position"></i>':''}</div>
           <div class="v">$${fmt(a.equity)}${openPnl?` <small class="${openPnl>=0?'up':'down'}">${money(openPnl)}</small>`:''}</div></div>
-        ${funded
-          ?`<div class="cr-num"><div class="l">Paid out</div><div class="v">$${fmt(a.paid_out||0)}</div></div>`
-          :`<div class="cr-num"><div class="l">Trading days</div><div class="v">${m.trading_days??0}<small>/${m.min_trading_days??0}</small></div></div>`}
+        ${funded?'':`<div class="cr-num"><div class="l">Trading days</div><div class="v">${m.trading_days??0}<small>/${m.min_trading_days??0}</small></div></div>`}
       </div>
       <div class="cr-go">${dead
         ?`<button class="btn-o sm" onclick="event.stopPropagation();openAcc(${a.id})">${ICO.eye} Review</button>
