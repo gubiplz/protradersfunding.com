@@ -4,8 +4,11 @@ Three folders share one pipeline: `img/badges/`, `img/podium/`, `img/empty/`.
 
 Figma `generate_image` (gpt-image-2.5-flare, file `NCdUoGFVqb6TTfVzn65PSW`), one sprite sheet per theme
 (1536×864), cut with `scripts/cut_render_sheet.py` into `<name>-{light|dark}.webp` and `@2x`, `webp -q 82`.
-`static/css/portal-ui.css` paints the tile in the render background (`--ui-pic`: light `#EAF0F5`, dark `#091428`;
-podium light `#EDF1F4`, dark `#091729`) and fades the image edges with a mask, so no seam shows.
+Then `scripts/render_alpha.py` cuts the background out (alpha channel), so the object sits straight on the glass
+card in every theme: no tile behind it (a tile in the render colour always showed as a third tone between the card
+and the image). Run it on the `@2x` files, it rewrites `@2x` and `1x` in place, in its own venv with
+`pip install "rembg[cpu]"` (three segmentation models, ~550 MB, download to `~/.rembg` on the first run). Bump
+`PIC_V` in `static/js/portal-app.js` and the `?v=` of the image URLs in `portal-ui.css` / `admin-ui.css`.
 
 | Folder | Grid | Crop (@2x) | Names, row by row |
 |---|---|---|---|
@@ -16,7 +19,12 @@ podium light `#EDF1F4`, dark `#091729`) and fades the image edges with a mask, s
 ```
 python3 -I scripts/cut_render_sheet.py SHEET.png static/img/badges dark  4 2 384 384 first_challenge,...,kyc
 python3 -I scripts/cut_render_sheet.py SHEET.png static/img/badges light 4 2 384 384 first_challenge,...,kyc "#EAF0F5"
+VENV/bin/python scripts/render_alpha.py dark  "#091428" static/img/badges/*-dark@2x.webp
+VENV/bin/python scripts/render_alpha.py light "#EAF0F5" static/img/badges/*-light@2x.webp
 ```
+
+Background colours for `render_alpha.py`: badges, empty, rewards dark `#091428`, light `#EAF0F5`; podium dark
+`#091729`, light `#EDF1F4`; steps `auto` (median of the crop edge).
 
 The last argument on light sheets evens out the background near the crop edges: the model does not keep a light
 backdrop perfectly flat. If a light sheet comes back with a dark vignette, regenerate it with the "high-key" opening

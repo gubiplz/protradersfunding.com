@@ -32,23 +32,22 @@ html[data-theme=dark]{--ui-pic:#091428}
 .ui-eyebrow.gold{color:var(--ui-gold); font-weight:700; letter-spacing:.2em}
 .ui-num{font-family:var(--display); font-weight:700; letter-spacing:-.03em; line-height:1.04; font-variant-numeric:tabular-nums}
 
-/* render w kaflu: tlo kafla = tlo renderu, krawedzie obrazka wygaszone maska,
-   zeby nie bylo widac szwu (arkusze z Figmy nie maja idealnie rownego tla) */
-.ui-pic{background:var(--ui-pic); overflow:hidden; display:grid; place-items:center}
-.ui-pic img{display:block; max-width:100%; height:100%; width:auto;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
-  -webkit-mask-composite:source-in;
-  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
-  mask-composite:intersect}
+/* render bez kafla: pliki maja kanal alfa (scripts/render_alpha.py), wiec obiekt
+   lezy wprost na karcie w kazdym motywie. Kafel w kolorze renderu odcinal sie od
+   szkla karty (trzy tony: karta, kafel, obrazek) */
+.ui-pic{background:none; display:grid; place-items:center}
+.ui-pic img{display:block; max-width:100%; height:100%; width:auto}
 .ui-pic .p-dark{display:none}
 html[data-theme=dark] .ui-pic .p-dark{display:block}
 html[data-theme=dark] .ui-pic .p-light{display:none}
 .ui-pic.ui-pic-ic{color:var(--acc)} .ui-pic.ui-pic-ic svg{width:34%; height:auto}
-/* stan "zablokowane": obrazek oddaje kaflowi tylko jasnosc (luminosity), barwe
-   bierze z tla kafla — jest odbarwiony, a kafel zostaje w kolorze sasiadow i nie
-   widac na nim prostokata obrazka */
-.ui-pic{isolation:isolate}
-.locked > .ui-pic img{mix-blend-mode:luminosity; opacity:.55}
+/* stan "zablokowane": odbarwiony i przygaszony obiekt (przezroczyste tlo, wiec
+   wystarczy filtr; mieszanie z kaflem przestalo miec sens) */
+.locked > .ui-pic img{filter:grayscale(1); opacity:.55}
+
+/* kupony w sklepiku nagrod (portal.css maluje kafel w kolorze renderu) */
+.rw-pic{background:none}
+html[data-theme=dark] .rw-pic{background:none}
 
 /* duze liczby poza kaflami: ten sam kroj co .stat-tile .val */
 .rc-pnl,.res-stat .v,.detail-head h2,.pod-ret,.cert-head h3{font-family:var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
@@ -169,22 +168,17 @@ table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc)
    `.pod-name` i `.pod-mini` na kartach `.disc-card`, ktore maja stac rowno, bez podium. */
 .podium:has(> .pod-card){gap:16px}
 :root:root body .pod-card{padding:0 0 18px; overflow:hidden}
-.pod-card .pod-medal{width:auto; height:150px; margin:0 0 16px; border-radius:0; position:relative; background:var(--pod-pic); --pod-pic:#EDF1F4}
-html[data-theme=dark] .pod-card .pod-medal{--pod-pic:#091729}
-/* obrazek w pseudo-elemencie z maska na krawedziach: tlo renderu wtapia sie w kafel */
+.pod-card .pod-medal{width:auto; height:150px; margin:0 0 16px; border-radius:0; position:relative; background:none}
+/* puchar z kanalem alfa w pseudo-elemencie: lezy wprost na karcie, bez kafla */
 .pod-card .pod-medal::before{content:""; position:absolute; top:3%; left:50%; height:94%; aspect-ratio:4/5; translate:-50% 0;
-  background:var(--pod-img) center/contain no-repeat;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
-  -webkit-mask-composite:source-in;
-  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
-  mask-composite:intersect}
+  background:var(--pod-img) center/contain no-repeat}
 .pod-card .pod-medal svg{display:none}
-.pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-light.webp) 1x,url(/static/img/podium/gold-light@2x.webp) 2x)}
-.pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-light.webp) 1x,url(/static/img/podium/silver-light@2x.webp) 2x)}
-.pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-light.webp) 1x,url(/static/img/podium/bronze-light@2x.webp) 2x)}
-html[data-theme=dark] .pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-dark.webp) 1x,url(/static/img/podium/gold-dark@2x.webp) 2x)}
-html[data-theme=dark] .pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-dark.webp) 1x,url(/static/img/podium/silver-dark@2x.webp) 2x)}
-html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-dark.webp) 1x,url(/static/img/podium/bronze-dark@2x.webp) 2x)}
+.pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-light.webp?v=a1) 1x,url(/static/img/podium/gold-light@2x.webp?v=a1) 2x)}
+.pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-light.webp?v=a1) 1x,url(/static/img/podium/silver-light@2x.webp?v=a1) 2x)}
+.pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-light.webp?v=a1) 1x,url(/static/img/podium/bronze-light@2x.webp?v=a1) 2x)}
+html[data-theme=dark] .pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-dark.webp?v=a1) 1x,url(/static/img/podium/gold-dark@2x.webp?v=a1) 2x)}
+html[data-theme=dark] .pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-dark.webp?v=a1) 1x,url(/static/img/podium/silver-dark@2x.webp?v=a1) 2x)}
+html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-dark.webp?v=a1) 1x,url(/static/img/podium/bronze-dark@2x.webp?v=a1) 2x)}
 /* "Rank #1" -> obrysowana cyfra jak numery krokow na LP */
 .pod-card .pod-rank{top:12px; left:16px; font-size:0; z-index:1}
 .pod-card .pod-rank::after{font:800 28px/1 var(--mono); color:transparent; -webkit-text-stroke:1px color-mix(in srgb,var(--txt) 38%,transparent)}

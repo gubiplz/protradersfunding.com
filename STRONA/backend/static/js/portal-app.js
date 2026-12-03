@@ -4900,18 +4900,21 @@ function txPager(ile,strona){
 }
 /* Loty: terminal pozwala na mniej niż 0,01 (np. 0,004 BTC) — toFixed(2) pokazywało 0.00. */
 function lotsTxt(v){v=+v||0;return v&&Math.abs(v)<0.01?String(+v.toFixed(4)):v.toFixed(2)}
+/* Wersja renderow z kanalem alfa (scripts/render_alpha.py): zmienic przy kazdej podmianie
+   plikow w img/{badges,empty,rewards,podium}, bo obrazki bez ?v= wisza w cache dobe. */
+const PIC_V='a1';
 /* Nagroda w sklepiku: metalowy kupon z Figmy (srebro / złoto / obsydian), osobny render na
-   każdy motyw — kafelek ma kolor tła renderu, więc krawędzi nie widać. Prompty: img/rewards/README.md. */
+   każdy motyw, z przezroczystym tłem — leży wprost na karcie. Prompty: img/rewards/README.md. */
 function rwPic(pct){
   const t=pct<=15?15:pct<=25?25:35, f=m=>`/static/img/rewards/reward-${t}-${m}`;
-  const im=m=>`<img class="rw-pic-${m}" src="${f(m)}.webp" srcset="${f(m)}.webp 1x, ${f(m)}@2x.webp 2x" width="240" height="120" alt="" loading="lazy" decoding="async">`;
+  const im=m=>`<img class="rw-pic-${m}" src="${f(m)}.webp?v=${PIC_V}" srcset="${f(m)}.webp?v=${PIC_V} 1x, ${f(m)}@2x.webp?v=${PIC_V} 2x" width="240" height="120" alt="" loading="lazy" decoding="async">`;
   return `<div class="rw-pic">${im('light')}${im('dark')}</div>`;
 }
 /* Render panelu w parze light/dark (odznaki, puste stany): static/img/<dir>/<name>-{light,dark}[@2x].webp.
-   Kafel i maskę krawędzi daje `.ui-pic` w portal-ui.css. Prompty: img/badges/README.md. */
+   Pliki mają kanał alfa, `.ui-pic` w portal-ui.css nie maluje już kafla. Prompty: img/badges/README.md. */
 function uiPic(dir,name){
   const f=m=>`/static/img/${dir}/${name}-${m}`;
-  const im=m=>`<img class="p-${m}" src="${f(m)}.webp" srcset="${f(m)}.webp 1x, ${f(m)}@2x.webp 2x" alt="" loading="lazy" decoding="async">`;
+  const im=m=>`<img class="p-${m}" src="${f(m)}.webp?v=${PIC_V}" srcset="${f(m)}.webp?v=${PIC_V} 1x, ${f(m)}@2x.webp?v=${PIC_V} 2x" alt="" loading="lazy" decoding="async">`;
   return `<div class="ui-pic">${im('light')}${im('dark')}</div>`;
 }
 /* Slupki P&L (Analytics): kolory z tokenow motywu zamiast wpisanych na sztywno,

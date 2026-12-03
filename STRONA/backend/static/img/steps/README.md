@@ -10,7 +10,8 @@ Each step has two renders, one per theme, so nothing has to be keyed out:
 | `step-N-light.webp` / `@2x` | `#EEF3F6` (renders out at ≈ `#EAF0F5`) | light theme |
 | `step-N-dark.webp` / `@2x` | `#0F182C` (renders out at ≈ `#091326`) | dark theme |
 
-The tile behind the image is painted with the same colour (`site-landing.css`), so the edges are invisible.
+The background is then cut out with `scripts/render_alpha.py light|dark auto …@2x.webp` (alpha channel, see
+`img/badges/README.md`), so the objects sit straight on the step card and `site.css` paints no tile behind them.
 Sizes: 640×480 (`step-N-*.webp`) and 1280×960 (`@2x`), `cwebp -q 80`. `home.html` macro `step_pic` writes the srcset.
 
 ## Shared prompt
