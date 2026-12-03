@@ -1112,7 +1112,9 @@ async function checkNewAchievements(){
 
 /* roll-up on plain money stats only (e.g. "$1,234.56", "+$80.00") */
 function rollStats(){
-  document.querySelectorAll('#view .stat-tile .val,#view .wide-card .val').forEach((el,i)=>{
+  /* Bez `.stat-tile .val`: te liczby odlicza juz ui-motion.js przy wejsciu widoku
+     i dwa odliczania na jednym elemencie sie gryzly. */
+  document.querySelectorAll('#view .wide-card .val').forEach((el,i)=>{
     const m=el.textContent.trim().match(/^([+-]?)\$([\d,]+(?:\.\d+)?)$/);
     if(!m)return;
     const v=parseFloat(m[2].replace(/,/g,''));
@@ -2224,7 +2226,8 @@ const VIEWS={
   const live=shown.filter(zywe);
   const balance=live.reduce((s,a)=>s+a.balance,0);
   const profit=live.reduce((s,a)=>s+(a.balance-a.initial_balance),0);
-  const payouts=shown.reduce((s,a)=>s+(a.paid_out||0),0);
+  /* Kafla "Total Payouts" tu nie ma: wypłaty mają swoją zakładkę, a "Paid out"
+     stoi przy każdym koncie funded w wierszu niżej. */
   const zakres=cf==='all'?'':{active:'Evaluation only',funded:'Funded only',failed:'Ended only'}[cf];
   const podpis=zakres?`<div class="sub">${zakres}</div>`:'';
   const stats=`<div class="stats-row">
@@ -2234,8 +2237,6 @@ const VIEWS={
       <div><div class="lbl">Total Profit</div><div class="val ${profit>=0?'up':'down'}">${profit>=0?'+':''}$${fmt(profit)}</div>${podpis}</div></div>
     <div class="stat-tile"><div class="tile-ic blue">${TI('layers')}</div>
       <div><div class="lbl">Total Accounts</div><div class="val">${shown.length} <small>${live.length} live</small></div>${podpis}</div></div>
-    <div class="stat-tile"><div class="tile-ic orange">${TI('wallet')}</div>
-      <div><div class="lbl">Total Payouts</div><div class="val">$${fmt(payouts)}</div>${podpis}</div></div>
   </div>`;
   const filterBar=`<div class="chal-filter">
     <div class="shop-tabs">${[['all','All'],['active','Active'],['funded','Funded'],['failed','Failed']]
@@ -2261,6 +2262,7 @@ const VIEWS={
              `${(m.profit_pct||0).toFixed(1)}% / ${m.profit_target_pct||0}%`)}
         ${prog('Daily loss',m.daily_loss_used_pct,true,
            dayLeft!=null?`$${fmt(dayLeft)} left today`:`${(m.daily_loss_used_pct||0).toFixed(1)}% / ${m.max_daily_loss_pct}%`)}`;
+    const ret=m.profit_pct||0;
     /* Caly wiersz otwiera konto; przyciski w srodku musza zatrzymac bubbling,
        bo "Restart challenge" prowadzi gdzie indziej niz klikniecie w wiersz. */
     return `<div class="chal-row${dead?' dead':''}" role="button" tabindex="0" onclick="openAcc(${a.id})"
@@ -2269,16 +2271,15 @@ const VIEWS={
         <div class="acct-ava acct-ava-txt">MT5</div>
         <div class="cr-txt">
           <div class="login">${a.status==='provisioning'?'<span class="muted">MT5 account pending…</span>':esc(a.login)}
-            <span class="status ${esc(a.status)}"><span class="dot"></span>${a.status==='active'?'evaluation':esc(a.status)}</span>
-            <span class="phase-chip">${PHASE_LABEL[a.phase]||esc(a.phase)}</span></div>
+            ${stanKonta(a)}</div>
           <div class="sub">${planKind(a.steps)} · $${fmt0(a.initial_balance)} · split ${a.profit_split_pct}%${
             a.status==='provisioning'?' · creating on MetaQuotes-Demo':''}</div>
         </div>
       </div>
       <div class="cr-prog">${bars}</div>
       <div class="cr-nums">
-        <div class="cr-num"><div class="l">Balance</div><div class="v">$${fmt(a.balance)}</div>
-          ${funded?`<div class="ret ${(m.profit_pct||0)>=0?'up':'down'}">${(m.profit_pct||0)>=0?'+':''}${(m.profit_pct||0).toFixed(2)}%</div>`:''}</div>
+        <div class="cr-num"><div class="l">Balance</div>
+          <div class="v">$${fmt(a.balance)}${funded?` <small class="${ret>=0?'up':'down'}">${ret>=0?'+':''}${ret.toFixed(2)}%</small>`:''}</div></div>
         <div class="cr-num"><div class="l">Equity${openPnl?' <i class="live-dot" title="Open position"></i>':''}</div>
           <div class="v">$${fmt(a.equity)}${openPnl?` <small class="${openPnl>=0?'up':'down'}">${money(openPnl)}</small>`:''}</div></div>
         ${funded
@@ -2554,8 +2555,10 @@ const VIEWS={
   let prevRanks=null;try{prevRanks=JSON.parse(localStorage.getItem('pf_board_prev')||'null')}catch(e){}
   const mv=(r,rank)=>{if(!prevRanks||prevRanks[r.trader]==null)return'';const d=prevRanks[r.trader]-rank;
     return d>0?` <span class="rank-up">▲${d}</span>`:d<0?` <span class="rank-down">▼${-d}</span>`:''};
+  /* cienki pasek pod zyskiem w tabeli: proporcja do najlepszego wyniku poza podium */
+  const szczyt=Math.max(1,...b.slice(3).map(r=>Math.abs(r.profit_pct)||0));
   const podium=b.slice(0,3).map((r,i)=>`
-    <div class="pod-card${i===0?' first':''}">
+    <div class="pod-card${i===0?' first':''}" style="--i:${i}">
       <div class="pod-rank">Rank #${i+1}</div>
       <div class="pod-medal ${medal[i]}">${ICO.trophy}</div>
       <div class="pod-name">${esc(r.trader)}${mv(r,i+1)}</div>
@@ -2575,7 +2578,7 @@ const VIEWS={
         <td>${esc(r.trader)}${mv(r,i+4)}</td>
         <td class="num muted">$${fmt0(r.account_size)}</td>
         <td><span class="status ${r.status==='funded'?'funded':'active'}"><span class="dot"></span>${r.status==='funded'?'Funded':'Evaluation'}</span></td>
-        <td class="num ${r.profit_pct>=0?'up':'down'}" style="text-align:right" data-sort="${r.profit_pct}">${r.profit_pct>=0?'+':''}${r.profit_pct.toFixed(2)}%</td></tr>`).join('')+`
+        <td class="num ui-bar ${r.profit_pct>=0?'up':'down'}" style="text-align:right;--w:${(Math.abs(r.profit_pct)/szczyt).toFixed(3)}" data-sort="${r.profit_pct}">${r.profit_pct>=0?'+':''}${r.profit_pct.toFixed(2)}%</td></tr>`).join('')+`
       </tbody></table></div>`:''}
     <p class="muted" style="font-size:11.5px;margin-top:12px">Funded accounts only, ranked by profit. Names are masked for privacy.</p>`;
   localStorage.setItem('pf_board_prev',JSON.stringify(Object.fromEntries(b.map((r,i)=>[r.trader,i+1]))));
@@ -2674,12 +2677,23 @@ const VIEWS={
 
  async achievements(){
   const d=await api('/api/me/achievements');
-  const list=d.badges, done=d.unlocked;
+  const list=d.badges, done=d.unlocked, total=d.total;
+  /* Uklad "co dalej": na gorze najblizszy zablokowany kamien z tym, co trzeba
+     zrobic, i postepem do nastepnej nagrody; nizej nagrody i zwarta lista reszty.
+     Wczesniej bylo osiem jednakowych kafli z ikona i napisem LOCKED/UNLOCKED. */
+  const KROK={first_challenge:['store','Start a challenge'],first_payout:['payouts','Open Payouts'],
+    referrer:['rewards','Get your link'],kyc:['kyc','Verify identity']};
+  const Z_RENDEREM=new Set(['first_challenge','phase_passed','funded','first_payout','days_5','scaled','referrer','kyc']);
+  const odznaka=k=>Z_RENDEREM.has(k)?uiPic('badges',k):`<div class="ui-pic ui-pic-ic">${BADGE_ICO[k]||ICO.medal}</div>`;
+  const IK_OK='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  const IK_KLODKA='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7"/></svg>';
+  const stanOdz=u=>`<span class="ach-state ${u?'on':'off'}">${u?IK_OK:IK_KLODKA}<b>${u?'Unlocked':'Locked'}</b></span>`;
   /* Wlasny prefiks klas (mrw-), bo `.rw-code` nalezy juz do kodow wymienianych
      za punkty w Loyalty — dwie rozne rzeczy pod jedna nazwa to prosta droga do
      tego, co zrobila klasa `.fl` etykietom w KYC. */
-  const nagroda=r=>{
-    const ikona=r.plan?ICO.crown:ICO.gift;
+  const BILET=['reward-15','reward-25','reward-35'];   /* srebro, zloto, obsydian: kolejne progi */
+  const skrot=r=>String(r.label).replace(' your next challenge','').replace(/\$(\d+),000 challenge/,'$$$1K');
+  const nagroda=(r,i)=>{
     const stan=r.status==='claimed'
       ?(r.code?`<div class="mrw-code"><b>${esc(r.code)}</b>
            <button class="icon-btn" aria-label="Copy code"
@@ -2688,29 +2702,36 @@ const VIEWS={
       :r.status==='ready'
         ?`<button class="btn-p sm mrw-go" onclick="claimReward(${r.tier},this)">Claim reward</button>`
         :`<div class="mrw-need">${r.remaining} more to unlock</div>`;
-    return `<div class="mrw-card ${r.status}">
-      <div class="mrw-top"><div class="mrw-ic">${ikona}</div><b>${r.tier} / ${d.total}</b></div>
-      <div class="mrw-label">${esc(r.label)}</div>${stan}</div>`;
+    return `<div class="mrw-card ${r.status}" style="--i:${i}">
+      ${uiPic('rewards',BILET[Math.min(i,BILET.length-1)])}
+      <div class="mrw-body"><div class="mrw-top">At ${r.tier} of ${total}</div>
+        <div class="mrw-label">${esc(r.label)}</div>${stan}</div></div>`;
   };
+  const next=list.find(b=>!b.unlocked);
+  const cel=d.rewards.find(r=>r.status==='locked');
+  const krok=next&&(KROK[next.key]||['accounts','Open Challenges']);
+  const wiersze=[...list.filter(b=>!b.unlocked&&b!==next),...list.filter(b=>b.unlocked)];
   $('view').innerHTML=`
-    <div class="panel" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-      <div class="tile-ic purple">${TI('medal')}</div>
-      <div style="flex:1"><h3>${done} / ${d.total} unlocked</h3>
-        <p class="muted" style="font-size:13px">Milestones are earned automatically from your real activity on the platform.</p></div>
-      <div class="phase-bar" style="width:180px"><i style="width:${d.total?done/d.total*100:0}%"></i></div>
+    <div class="ui-card ach-next">
+      ${odznaka(next?next.key:'funded')}
+      <div class="ach-next-body">
+        <span class="ui-eyebrow gold">${next?'Next milestone':'Milestones'}</span>
+        <h3>${next?esc(next.name):`All ${total} unlocked`}</h3>
+        <p>${next?esc(next.desc)+'.':'Every milestone on the platform is yours.'}</p>
+        ${next?`<button class="btn-p" onclick="go('${krok[0]}')">${krok[1]}</button>`:''}
+        <div class="ach-meter"><div class="ach-meter-top"><span>${done} of ${total} unlocked</span>
+            <b>${cel?`${cel.remaining} more to ${esc(skrot(cel))}`:'All rewards unlocked'}</b></div>
+          <div class="phase-bar"><i style="width:${cel?Math.min(100,done/cel.tier*100):100}%"></i></div></div>
+      </div>
     </div>
-    <div class="sec-card">
-      <h3>Milestone rewards</h3>
-      <p class="muted" style="font-size:13px;margin:-8px 0 14px">Each reward is issued once and belongs to your account only.</p>
+    ${d.rewards.length?`<div class="ui-card ach-rewards">
+      <div class="ach-rewards-head"><span class="ui-eyebrow">Milestone rewards</span>
+        <span>Each reward is issued once and belongs to your account only.</span></div>
       <div class="mrw-grid">${d.rewards.map(nagroda).join('')}</div>
-    </div>
-    <div class="badge-grid">`+list.map(b=>`
-      <div class="badge-card${b.unlocked?'':' locked'}">
-        <div class="badge-ic">${BADGE_ICO[b.key]||ICO.medal}</div>
-        <div><h4>${esc(b.name)}</h4><p>${esc(b.desc)}</p>
-          <div class="badge-state ${b.unlocked?'on':'off'}">${b.unlocked?'✓ UNLOCKED':'LOCKED'}</div></div>
-      </div>`).join('')+`</div>`;
-  document.querySelectorAll('.badge-card:not(.locked) .badge-ic').forEach((el,i)=>setTimeout(()=>RFX.pop(el),150+i*60));
+    </div>`:''}
+    <div class="ach-list">${wiersze.map((b,i)=>`
+      <div class="ui-card ach-row ${b.unlocked?'unlocked':'locked'}" style="--i:${i}">
+        ${odznaka(b.key)}<div><h4>${esc(b.name)}</h4><p>${esc(b.desc)}</p></div>${stanOdz(b.unlocked)}</div>`).join('')}</div>`;
  },
 
  async loyalty(){
@@ -2774,8 +2795,7 @@ const VIEWS={
   const head=`<div style="display:flex;justify-content:flex-end;margin-bottom:14px">
     <button class="btn-p sm" onclick="openJournalModal()">+ New Entry</button></div>`;
   if(!rows.length){
-    $('view').innerHTML=head+`<div class="empty">
-      ${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:38px;height:38px;margin:0 auto 14px;display:block;color:var(--dim)"><path d="M4 19V5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M19 17H6a2 2 0 0 0-2 2"/></svg>'}
+    $('view').innerHTML=head+`<div class="empty">${uiPic('empty','journal')}
       <h3>No entries yet</h3><p>Write down your setups, mistakes and lessons — future you will thank you.</p>
       <button class="btn-p" onclick="openJournalModal()">Write your first entry</button></div>`;
     return;
@@ -2831,6 +2851,10 @@ const VIEWS={
     <div class="sym-bar"><i class="${b.pnl>=0?'ok':'bad'}" style="width:${Math.abs(b.pnl)/maxLS*100}%"></i></div>
     <span class="num ${b.pnl>=0?'up':'down'}">${money(b.pnl)}</span>
   </div>`;
+  /* Liczby stoja w czterech grupach wedlug znaczenia (wynik, przewaga, skrajnosci,
+     regularnosc) zamiast dwunastu jednakowych kafli — patrz .an-* w portal-ui.css. */
+  const sredniaMax=has?Math.max(1,st.avg_win||0,-(st.avg_loss||0)):1;
+  const para=(label,val,cls,sub)=>`<div class="an-pair"><span class="l">${label}</span><span class="v ${cls}">${val}</span><span class="s">${sub}</span></div>`;
   $('view').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
       <select id="an-sel" class="inp" style="max-width:340px" onchange="const [i,f]=this.value.split('|');window._anAcc=parseInt(i);window._anPhase[window._anAcc]=f;VIEWS.analytics()">
@@ -2841,39 +2865,42 @@ const VIEWS={
         ?`${esc(fazaInfo.label)} only${fazaInfo.from?` · since ${dstr(fazaInfo.from)}`:''}${fazaInfo.to?` until ${dstr(fazaInfo.to)}`:''} — every phase starts from zero.`
         :'Computed server-side from every closed trade on this account.'}</span>
     </div>
-    <div class="stats-row">
-      <div class="stat-tile"><div class="tile-ic ${total>=0?'green':'coral'}">${TI('trend')}</div>
-        <div><div class="lbl">Total P&amp;L</div><div class="val ${total>=0?'up':'down'}">${total>=0?'+':''}$${fmt(total)}</div></div></div>
-      ${has?`
-      <div class="stat-tile"><div class="tile-ic purple">${TI('target')}</div>
-        <div><div class="lbl">Win rate</div><div class="val">${st.win_rate.toFixed(1)}%</div>
-        <div class="sub">${st.wins} of ${st.trades} trades</div></div></div>
-      <div class="stat-tile"><div class="tile-ic blue">${TI('bars')}</div>
-        <div><div class="lbl">Profit factor</div><div class="val">${pf}</div>
-        <div class="sub">$${fmt(st.gross_profit)} won / $${fmt(-st.gross_loss)} lost</div></div></div>
-      <div class="stat-tile"><div class="tile-ic teal">${TI('spark')}</div>
-        <div><div class="lbl">Expectancy</div><div class="val ${st.expectancy>=0?'up':'down'}">${money(st.expectancy)}</div>
-        <div class="sub">per trade</div></div></div>
-      <div class="stat-tile"><div class="tile-ic orange">${TI('dollar')}</div>
-        <div><div class="lbl">Avg win / loss</div>
-        <div class="val">${st.avg_win!==null?'+$'+fmt(st.avg_win):'—'} <span class="muted" style="font-weight:400">/</span> ${st.avg_loss!==null?'-$'+fmt(-st.avg_loss):'—'}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic coral">${TI('eye')}</div>
-        <div><div class="lbl">Avg duration</div><div class="val">${dur(st.avg_duration_sec)}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic ${st.streak>=0?'green':'orange'}">${TI('flame')}</div>
-        <div><div class="lbl">Streak</div><div class="val ${st.streak>0?'up':st.streak<0?'down':''}">${st.streak===0?'—':Math.abs(st.streak)+(st.streak>0?' wins':' losses')}</div>
-        <div class="sub">most recent trades</div></div></div>
-      <div class="stat-tile"><div class="tile-ic blue">${TI('trophy')}</div>
-        <div><div class="lbl">Best trade</div><div class="val up">${money(st.best_trade.pnl)}</div>
-        <div class="sub">${esc(st.best_trade.symbol)}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic coral">${TI('alert')}</div>
-        <div><div class="lbl">Worst trade</div><div class="val ${st.worst_trade.pnl<0?'down':''}">${money(st.worst_trade.pnl)}</div>
-        <div class="sub">${esc(st.worst_trade.symbol)}</div></div></div>`:''}
-      <div class="stat-tile"><div class="tile-ic teal">${TI('dollar')}</div>
-        <div><div class="lbl">Best day</div><div class="val up">${bestD?'+$'+fmt(Math.max(0,bestD.pnl)):'—'}</div><div class="sub">${bestD?bestD.day:''}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic orange">${TI('alert')}</div>
-        <div><div class="lbl">Worst day</div><div class="val ${worstD&&worstD.pnl<0?'down':''}">${worstD?(worstD.pnl<0?'-$'+fmt(-worstD.pnl):'$'+fmt(worstD.pnl)):'—'}</div><div class="sub">${worstD?worstD.day:''}</div></div></div>
-      <div class="stat-tile"><div class="tile-ic blue">${TI('cal')}</div>
-        <div><div class="lbl">Profitable days</div><div class="val">${green} / ${days.length}</div></div></div>
+    <div class="an-groups">
+      <div class="ui-card an-g result" style="--i:0">
+        <div class="an-hero"><div><span class="ui-eyebrow">Total P&amp;L</span>
+            <div class="ui-num ${total>=0?'up':'down'}">${total>=0?'+':''}$${fmt(total)}</div>
+            <small>${has?`${st.wins} of ${st.trades} trades won`:'No closed trades yet'}</small></div>
+          ${has?`<div class="an-ring" style="--c:263.9;--p:${(st.win_rate/100).toFixed(3)}" role="img" aria-label="Win rate ${st.win_rate.toFixed(1)}%">
+            <svg viewBox="0 0 100 100"><circle class="t" cx="50" cy="50" r="42"/><circle class="f" cx="50" cy="50" r="42"/></svg>
+            <b>${st.win_rate.toFixed(1)}%<small>win rate</small></b></div>`:''}</div>
+        ${has?`<div class="an-kv"><span class="l">Profit factor</span><span class="v">${pf}</span></div>
+        <div class="an-split" aria-hidden="true"><i style="flex:${Math.max(st.gross_profit,.0001)}"></i><i style="flex:${Math.max(-st.gross_loss,.0001)}"></i></div>
+        <div class="an-split-l"><span>$${fmt(st.gross_profit)} won</span><span>$${fmt(-st.gross_loss)} lost</span></div>`:''}
+      </div>
+      ${has?`<div class="ui-card an-g edge" style="--i:1"><span class="ui-eyebrow">Edge per trade</span>
+        <div><div class="ui-num ${st.expectancy>=0?'up':'down'}">${money(st.expectancy)}</div><small>expectancy per trade</small></div>
+        <div class="an-duo">
+          <div><span>Avg win</span><i style="--w:${((st.avg_win||0)/sredniaMax).toFixed(3)}"></i><b>${st.avg_win!==null?'+$'+fmt(st.avg_win):'—'}</b></div>
+          <div class="loss"><span>Avg loss</span><i style="--w:${(-(st.avg_loss||0)/sredniaMax).toFixed(3)}"></i><b>${st.avg_loss!==null?'-$'+fmt(-st.avg_loss):'—'}</b></div>
+        </div>
+        <div class="an-kv"><span class="l">Avg duration</span><span class="v">${dur(st.avg_duration_sec)}</span></div>
+      </div>`:''}
+      <div class="ui-card an-g ext" style="--i:2"><span class="ui-eyebrow">Extremes</span>
+        <div class="an-pairs">
+          ${has?para('Best trade',money(st.best_trade.pnl),'up',esc(st.best_trade.symbol))
+               +para('Worst trade',money(st.worst_trade.pnl),st.worst_trade.pnl<0?'down':'',esc(st.worst_trade.symbol)):''}
+          ${para('Best day',bestD?'+$'+fmt(Math.max(0,bestD.pnl)):'—','up',bestD?bestD.day:'')}
+          ${para('Worst day',worstD?(worstD.pnl<0?'-$'+fmt(-worstD.pnl):'$'+fmt(worstD.pnl)):'—',worstD&&worstD.pnl<0?'down':'',worstD?worstD.day:'')}
+        </div></div>
+      <div class="ui-card an-g cons" style="--i:3">
+        <div><span class="ui-eyebrow">Consistency</span>
+          <div class="an-cons-n">${green} <small>of ${days.length} day${days.length===1?'':'s'} profitable</small></div></div>
+        ${days.length?`<div class="grow"><span class="ui-eyebrow">Every trading day</span>
+          <div class="an-days" aria-hidden="true">${days.map(d=>`<i${d.pnl<0?' class="l"':d.pnl===0?' class="z"':''}></i>`).join('')}</div></div>`:''}
+        ${has?`<div><span class="ui-eyebrow">Streak</span>
+          <div class="an-cons-n ${st.streak>0?'up':st.streak<0?'down':''}">${st.streak===0?'—':Math.abs(st.streak)}
+            <small>${st.streak===0?'':st.streak>0?(st.streak===1?'win':'wins'):(st.streak===-1?'loss':'losses')} in a row</small></div></div>`:''}
+      </div>
     </div>
     ${has?`
     <div class="card-cols">
@@ -2902,24 +2929,12 @@ const VIEWS={
         :'<p class="muted" style="font-size:13px">No daily data yet. The chart appears after the first risk-engine readings.</p>'}
     </div>`;
   if(chart){chart.destroy();chart=null}
-  const th=chartTheme();
-  const bar=(el,labels,data,maxTicks)=>anCharts.push(new Chart($(el),{type:'bar',
-    data:{labels,datasets:[{data,backgroundColor:data.map(v=>v>=0?'rgba(16,185,129,.75)':'rgba(239,68,68,.75)'),borderRadius:5}]},
-    options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
-      scales:{x:{ticks:{color:th.dim,font:{size:10},autoSkip:true,maxRotation:0,maxTicksLimit:maxTicks},grid:{display:false}},
-        y:{ticks:{color:th.dim,font:{size:10},callback:v=>'$'+v},grid:{color:th.line}}}}}));
+  const waski=matchMedia('(max-width:640px)').matches;
   if(has){
-    bar('an-wd',['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],st.by_weekday.map(b=>b.pnl));
-    bar('an-hr',st.by_hour.map((_,h)=>h+':00'),st.by_hour.map(b=>b.pnl),
-        matchMedia('(max-width:640px)').matches?8:12);
+    anCharts.push(uiBars('an-wd',['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],st.by_weekday.map(b=>b.pnl),{thick:34}));
+    anCharts.push(uiBars('an-hr',st.by_hour.map((_,h)=>h+':00'),st.by_hour.map(b=>b.pnl),{thick:14,ticks:waski?8:12}));
   }
-  if(days.length)chart=new Chart($('an-chart'),{type:'bar',
-    data:{labels:days.map(d=>d.day),datasets:[{data:days.map(d=>d.pnl),
-      backgroundColor:days.map(d=>d.pnl>=0?'rgba(16,185,129,.75)':'rgba(239,68,68,.75)'),borderRadius:5}]},
-    options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
-      scales:{x:{ticks:{color:th.dim,font:{size:10},autoSkip:true,maxRotation:0,
-          maxTicksLimit:matchMedia('(max-width:640px)').matches?6:undefined},grid:{display:false}},
-        y:{ticks:{color:th.dim,font:{size:10},callback:v=>'$'+v},grid:{color:th.line}}}}});
+  if(days.length)chart=uiBars('an-chart',days.map(d=>d.day),days.map(d=>d.pnl),{thick:10,ticks:waski?6:10,dates:true});
  },
 
  /* Przeglad ZAMKNIETEGO tygodnia — cel poniedzialkowego powiadomienia. Nie ma
@@ -3002,8 +3017,9 @@ const VIEWS={
  async certificates(){
   const d=await api('/api/me/certificates');
   const noCerts=!d.accounts.length&&!d.payouts.length;
-  if(noCerts){$('view').innerHTML='<div class="empty"><h3>No certificates yet</h3>'
-    +'<p>Pass an evaluation stage or receive a payout and the document appears here.</p></div>';return}
+  if(noCerts){$('view').innerHTML='<div class="empty">'+uiPic('empty','certificates')+'<h3>No certificates yet</h3>'
+    +'<p>Pass an evaluation stage or receive a payout and the document appears here.</p>'
+    +'<button class="btn-p" onclick="go(\'accounts\')">Open Challenges</button></div>';return}
 
   const certRow=(accId,it)=>{
     if(it.url) return `<div class="cert-row done">
@@ -3041,7 +3057,10 @@ const VIEWS={
                <button class="btn-o sm" onclick="copyLink('${location.origin}${p.url}')">Copy link</button>`
             : `<button class="btn-p sm" onclick="issuePayoutCert(${p.id})">Get certificate</button>`}
           </div></div>`).join('')}</div>`
-        :'<p class="muted" style="font-size:13px">No payouts yet. Request one from a funded account.</p>'}
+        :`<div class="ui-blank">${uiPic('empty','certificates')}
+            <div><b>No payout certificates yet</b>
+              <p>Every paid-out reward gets its own verifiable document. Request a payout from a funded account and it appears here.</p></div>
+            <button class="btn-o sm" onclick="go('payouts')">Open Payouts</button></div>`}
     </div>
 
     <p class="muted" style="font-size:12px">Every document carries a unique ID and a QR code.
@@ -3065,11 +3084,11 @@ const VIEWS={
             <button class="copy" onclick="copyVal(this,'${jsq(link)}')" title="Copy">${ICO.copy}</button>
           </div>
         </div>
-        <div style="display:flex;gap:22px;text-align:center">
-          <div><div class="muted" style="font-size:11px">Referred</div><div class="mono" style="font-weight:700;font-size:18px">${aff.referred??0}</div></div>
-          <div><div class="muted" style="font-size:11px">Rate</div><div class="mono" style="font-weight:700;font-size:18px">${aff.commission_pct??10}%</div></div>
-          <div><div class="muted" style="font-size:11px">Earned</div><div class="mono up" style="font-weight:700;font-size:18px">$${fmt(aff.commission_earned??0)}</div></div>
-          <div><div class="muted" style="font-size:11px">Unclaimed</div><div class="mono" style="font-weight:700;font-size:18px">$${fmt(aff.commission_unclaimed??0)}</div></div>
+        <div class="aff-stats">
+          <div><span class="ui-eyebrow">Referred</span><b>${aff.referred??0}</b></div>
+          <div><span class="ui-eyebrow">Rate</span><b>${aff.commission_pct??10}%</b></div>
+          <div><span class="ui-eyebrow">Earned</span><b class="up">$${fmt(aff.commission_earned??0)}</b></div>
+          <div><span class="ui-eyebrow">Unclaimed</span><b>$${fmt(aff.commission_unclaimed??0)}</b></div>
         </div>
         ${(aff.commission_unclaimed??0)>=10?`<div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn-p sm" onclick="claimAffiliate(this,'store_credit')">Claim $${fmt(aff.commission_unclaimed)} as store credit</button>
@@ -3081,21 +3100,21 @@ const VIEWS={
         <a href="/affiliate-terms" target="_blank" rel="noopener" style="color:var(--acc)">Affiliate Terms</a>.</p>
     </div>`;
   const cards=[
-    {ic:'wallet',cls:'green',badge:'Active',name:'Fee credit',desc:'On 2-Step plans your one-time challenge fee is credited in full as additional vUSDT on your first payout from a funded account — a credit, not a card refund. Instant Funding has no fee credit.',cond:['Pass the evaluation','Complete KYC','Request your first payout']},
-    {ic:'trend',cls:'purple',badge:'Your call',name:'Scaling Plan',desc:'Grow a funded account by +15% and you choose: take the payout, or move up to the next plan in our pricing. Repeatable, no applications.',cond:['Funded account','+15% growth','You pick payout or a bigger plan']},
-    {ic:'spark',cls:'blue',badge:'10% recurring',name:'Affiliate Program',desc:'Share your referral link and earn 10% of every challenge purchased by traders you refer — for life. Claim as store credit or vUSDT in the portal.',cond:['Share your link','Friend buys a challenge','Claim store credit or vUSDT']},
-    {ic:'crown',cls:'orange',badge:'Spend-based',name:'Loyalty Points',desc:'Every $1 spent earns a loyalty point, and check-ins add more. Trade the points for your own one-time discount code on the Loyalty page.',cond:['500 points: 15% off','1,000 points: 25% off','2,000 points: 35% off']},
+    {pic:['badges','first_payout'],badge:'Active',name:'Fee credit',desc:'On 2-Step plans your one-time challenge fee is credited in full as additional vUSDT on your first payout from a funded account — a credit, not a card refund. Instant Funding has no fee credit.',cond:['Pass the evaluation','Complete KYC','Request your first payout']},
+    {pic:['badges','scaled'],badge:'Your call',name:'Scaling Plan',desc:'Grow a funded account by +15% and you choose: take the payout, or move up to the next plan in our pricing. Repeatable, no applications.',cond:['Funded account','+15% growth','You pick payout or a bigger plan']},
+    {pic:['badges','referrer'],badge:'10% recurring',name:'Affiliate Program',desc:'Share your referral link and earn 10% of every challenge purchased by traders you refer — for life. Claim as store credit or vUSDT in the portal.',cond:['Share your link','Friend buys a challenge','Claim store credit or vUSDT']},
+    {pic:['rewards','reward-25'],badge:'Spend-based',name:'Loyalty Points',desc:'Every $1 spent earns a loyalty point, and check-ins add more. Trade the points for your own one-time discount code on the Loyalty page.',cond:['500 points: 15% off','1,000 points: 25% off','2,000 points: 35% off']},
   ];
-  $('view').innerHTML=caseCardHtml()+revealHtml+affPanel+`<div class="badge-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">`+cards.map(c=>`
-    <div class="panel">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
-        <div class="tile-ic ${c.cls}">${TI(c.ic)}</div>
-        <div><h3 style="font-size:15.5px">${c.name}</h3>
-          <span class="status paid" style="margin-top:2px"><span class="dot"></span>${c.badge}</span></div>
-      </div>
-      <p class="muted" style="font-size:13px;margin-bottom:12px">${c.desc}</p>
-      <div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px">
-        ${c.cond.map(x=>`<div style="font-size:12px;color:var(--muted);padding:3px 0">· ${x}</div>`).join('')}
+  /* Program = render po lewej na pelna wysokosc karty + tresc; siatka 2x2 zamiast
+     trzech kart i jednej osieroconej w drugim rzedzie. */
+  $('view').innerHTML=caseCardHtml()+revealHtml+affPanel+`<div class="prog-grid">`+cards.map((c,i)=>`
+    <div class="ui-card prog-card" style="--i:${i}">
+      ${uiPic(c.pic[0],c.pic[1])}
+      <div class="prog-body">
+        <span class="ui-eyebrow gold">${c.badge}</span>
+        <h3>${c.name}</h3>
+        <p>${c.desc}</p>
+        <ul class="prog-steps">${c.cond.map(x=>`<li>${x}</li>`).join('')}</ul>
       </div>
     </div>`).join('')+`</div>
   <p class="muted" style="font-size:12px;margin-top:14px">Every program above is a real platform mechanism. Nothing here requires manual approval games.</p>`;
@@ -3167,7 +3186,7 @@ const VIEWS={
           ${r.status==='unlocked'?`<div class="muted" style="font-size:11px">Add your payment details above</div>`:''}
           ${r.status==='rejected'&&r.reject_reason?`<div class="muted" style="font-size:11px;max-width:220px">${esc(r.reject_reason)}</div>`:''}</td></tr>`).join('')+`
       </tbody></table></div>`
-      :`<div class="empty"><h3>No payout requests yet</h3><p>Pass a challenge, get funded and request your first performance reward. On 2-Step plans the challenge fee is credited with it.</p></div>`}
+      :`<div class="empty">${uiPic('empty','payouts')}<h3>No payout requests yet</h3><p>Pass a challenge, get funded and request your first performance reward. On 2-Step plans the challenge fee is credited with it.</p></div>`}
 
     ${(data.history||[]).length?`<div class="sec-card" style="margin-top:18px">
       <h3>Payout history</h3>
@@ -3205,6 +3224,13 @@ const VIEWS={
           <td class="muted">${esc(l.note||(l.amount<0?'Used at checkout':'Credit granted'))}</td>
           <td class="num">${l.order_id?'#'+l.order_id:'—'}</td></tr>`).join('')}</tbody></table></div>
     </div>`:'';
+  if(!os.length){
+    $('view').innerHTML=`<div class="empty">${uiPic('empty','orders')}
+      <h3>No orders yet</h3>
+      <p>Every challenge you buy shows up here with its invoice and the account it delivered.</p>
+      <button class="btn-p" onclick="go('store')">Browse challenges</button></div>`+credits;
+    return;
+  }
   $('view').innerHTML=`<div class="tbl-wrap"><table class="tbl sortable" data-tkey="portal.orders">
     <thead><tr><th>#</th><th>Product</th><th>Amount</th><th>Status</th><th>Account</th><th class="no-sort"></th></tr></thead>
     <tbody>`+(os.map(o=>`<tr>
@@ -3245,9 +3271,12 @@ const VIEWS={
     return;
   }
   if(s==='approved'){
-    $('view').innerHTML=`<div class="panel" style="display:flex;gap:14px;align-items:center">
-      <div class="tile-ic green">${TI('shield')}</div>
-      <div><h3>Identity verified</h3><p class="muted" style="font-size:13.5px">Your KYC is approved. You can request payouts on funded accounts.</p></div></div>`;
+    $('view').innerHTML=`<div class="ui-card ui-hero">
+      ${uiPic('badges','kyc')}
+      <div class="ui-hero-body"><span class="ui-eyebrow gold">Verified</span>
+        <h3>Identity verified</h3>
+        <p>Your KYC is approved. You can request payouts on funded accounts.</p>
+        <button class="btn-o sm" onclick="go('payouts')">Open Payouts</button></div></div>`;
     return;
   }
   /* Poprawka w trakcie oczekiwania: rozmazany skan dowodu widac dopiero po
@@ -4609,8 +4638,7 @@ async function openAcc(id){
     </div>`:''}
     <div class="detail-head">
       <h2>${a.status==='provisioning'?'MT5 account pending…':esc(a.login)}</h2>
-      <span class="status passed" style="text-transform:none">${PHASE_LABEL[a.phase]||esc(a.phase)}</span>
-      <span class="status ${esc(a.status)}"><span class="dot"></span>${a.status==='active'?'evaluation':esc(a.status)}</span>
+      ${stanKonta(a)}
     </div>
     <div class="acts-row">
       <button class="act-chip" id="creds-btn" onclick="toggleCreds()">${ICO.key} Credentials</button>
@@ -4707,12 +4735,13 @@ async function openAcc(id){
 
     <div class="sec-card">
       <h3>Objectives</h3>
-      <div class="progress-list">
-        ${prog('Profit target',targetPct?(profitPct/targetPct*100):0,false,
-          targetPct?`${profitPct.toFixed(1)}% / ${targetPct}% ($${fmt0(targetUsd)})`:'funded, no target')}
-        ${prog('Daily loss used',m.daily_loss_used_pct,true,`${dlPct.toFixed(2)}% / ${m.max_daily_loss_pct}% ($${fmt0(dlUsd)} / $${fmt0(dlLimUsd)})`)}
-        ${prog('Max drawdown used',m.overall_dd_used_pct,true,`${ddPct.toFixed(2)}% / ${m.max_overall_loss_pct}% ($${fmt0(ddUsd)} / $${fmt0(ddLimUsd)})`)}
-        ${a.max_lots?`<div><div class="prog-top"><span>Open volume limit (all positions combined)</span><b>max ${a.max_lots} lots</b></div></div>`:''}
+      <div class="obj-grid">
+        ${targetPct
+          ?objCell('Profit target',`${profitPct.toFixed(1)}%`,`of ${targetPct}% · $${fmt0(targetUsd)}`,profitPct/targetPct*100,false)
+          :objCell('Profit target','No target','funded account',null)}
+        ${objCell('Daily loss used',`${dlPct.toFixed(2)}%`,`of ${m.max_daily_loss_pct}% · $${fmt0(dlUsd)} / $${fmt0(dlLimUsd)}`,m.daily_loss_used_pct,true)}
+        ${objCell('Max drawdown used',`${ddPct.toFixed(2)}%`,`of ${m.max_overall_loss_pct}% · $${fmt0(ddUsd)} / $${fmt0(ddLimUsd)}`,m.overall_dd_used_pct,true)}
+        ${a.max_lots?objCell('Open volume limit',`${a.max_lots} lots`,'all positions combined',null):''}
       </div>
       ${/* Powod zlamania niesie karta podsumowania na gorze — razem z liczbami,
             ktore do niego doprowadzily. Pasek zostaje tylko dla kont sprzed
@@ -4879,6 +4908,51 @@ function rwPic(pct){
   const im=m=>`<img class="rw-pic-${m}" src="${f(m)}.webp" srcset="${f(m)}.webp 1x, ${f(m)}@2x.webp 2x" width="240" height="120" alt="" loading="lazy" decoding="async">`;
   return `<div class="rw-pic">${im('light')}${im('dark')}</div>`;
 }
+/* Render panelu w parze light/dark (odznaki, puste stany): static/img/<dir>/<name>-{light,dark}[@2x].webp.
+   Kafel i maskę krawędzi daje `.ui-pic` w portal-ui.css. Prompty: img/badges/README.md. */
+function uiPic(dir,name){
+  const f=m=>`/static/img/${dir}/${name}-${m}`;
+  const im=m=>`<img class="p-${m}" src="${f(m)}.webp" srcset="${f(m)}.webp 1x, ${f(m)}@2x.webp 2x" alt="" loading="lazy" decoding="async">`;
+  return `<div class="ui-pic">${im('light')}${im('dark')}</div>`;
+}
+/* Slupki P&L (Analytics): kolory z tokenow motywu zamiast wpisanych na sztywno,
+   najlepszy slupek pelnym kolorem i z podpisem, reszta przygaszona, siatka ledwo
+   widoczna, dymek z kwota. opts: thick (maks. grubosc), ticks (limit etykiet osi X),
+   dates (etykiety YYYY-MM-DD skracane na osi do MM-DD). */
+function uiRgba(kolor,a){
+  const p=document.createElement('i');p.style.color=kolor;document.body.appendChild(p);
+  const m=getComputedStyle(p).color.match(/[\d.]+/g);p.remove();
+  return m?`rgba(${m[0]},${m[1]},${m[2]},${a})`:kolor;
+}
+function uiBars(id,labels,data,opts={}){
+  const cs=getComputedStyle(document.documentElement), tok=n=>cs.getPropertyValue(n).trim();
+  const up=tok('--green'), down=tok('--red'), dim=tok('--dim'), line=tok('--line'), txt=tok('--txt'), panel=tok('--panel');
+  const best=data.length?data.indexOf(Math.max(...data)):-1;
+  const kwota=v=>(v<0?'-':'+')+'$'+fmt(Math.abs(v));
+  const skrot=v=>(v<0?'-':'')+'$'+(Math.abs(v)>=1000?+(Math.abs(v)/1000).toFixed(1)+'k':Math.abs(v));
+  const podpis={id:'uiTop',afterDatasetsDraw(c){
+    if(best<0||data[best]<=0)return;
+    const b=c.getDatasetMeta(0).data[best]; if(!b)return;
+    const g=c.ctx; g.save(); g.font='600 11px Inter, system-ui, sans-serif'; g.fillStyle=txt; g.textAlign='center';
+    g.fillText('+$'+fmt0(data[best]),Math.min(Math.max(b.x,34),c.chartArea.right-30),b.y-7); g.restore();}};
+  return new Chart($(id),{type:'bar',plugins:[podpis],
+    data:{labels,datasets:[{data,
+      backgroundColor:data.map((v,i)=>uiRgba(v>=0?up:down,i===best||v<0?.92:.5)),
+      hoverBackgroundColor:data.map(v=>uiRgba(v>=0?up:down,1)),
+      borderRadius:4,borderSkipped:'start',maxBarThickness:opts.thick||30,categoryPercentage:.72,barPercentage:.86}]},
+    options:{maintainAspectRatio:false,
+      animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:650,easing:'easeOutQuart'},
+      layout:{padding:{top:18}},interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},
+        tooltip:{backgroundColor:panel,borderColor:line,borderWidth:1,titleColor:dim,bodyColor:txt,padding:10,cornerRadius:10,
+          displayColors:false,titleFont:{size:11,weight:'600'},bodyFont:{size:13,weight:'700'},
+          callbacks:{label:c=>kwota(c.parsed.y)}}},
+      scales:{x:{border:{display:false},grid:{display:false},
+          ticks:{color:dim,font:{size:11},maxRotation:0,autoSkip:true,maxTicksLimit:opts.ticks||12,
+            callback(v){const l=this.getLabelForValue(v);return opts.dates?String(l).slice(5):l}}},
+        y:{border:{display:false},grid:{color:uiRgba(dim,.14),drawTicks:false},
+          ticks:{color:dim,font:{size:11},padding:8,maxTicksLimit:5,callback:skrot}}}}});
+}
 function txPage(n){
   const tbl=$('tx-tbl'); if(!tbl||!tbl.tBodies[0])return;
   const wszystkie=[...tbl.tBodies[0].rows];
@@ -4974,6 +5048,26 @@ function credCell(label,val){
     <div class="v"><span class="mono">${esc(val)}</span>
       <button class="copy" onclick="copyVal(this,'${jsq(val)}')" title="Copy">${ICO.copy}</button>
     </div></div>`;
+}
+/* Jeden znacznik stanu konta zamiast dwoch: przy koncie funded status i faza
+   mowily to samo ("funded" + "Funded"). W ewaluacji liczy sie faza, wiec to ona
+   jest etykieta. Po zakonczeniu konta etykieta jest status, a faza, w ktorej
+   padlo, zostaje obok jako spokojny dopisek. */
+function stanKonta(a){
+  const faza=PHASE_LABEL[a.phase]||a.phase||'';
+  const stan=a.status==='active'?(faza||'Evaluation'):a.status;
+  const dopisek=a.status!=='active'&&faza&&String(faza).toLowerCase()!==String(a.status).toLowerCase();
+  return `<span class="status ${esc(a.status)}"><span class="dot"></span>${esc(stan)}</span>${
+    dopisek?` <span class="phase-chip">${esc(faza)}</span>`:''}`;
+}
+/* Cel konta jako wskaznik: etykieta, duza wartosc, dopisek z limitem i pasek.
+   pct=null daje komorke bez paska (np. limit lotow). */
+function objCell(label,val,sub,pct,danger){
+  const p=pct==null?null:Math.min(100,Math.max(0,pct||0));
+  const cls=danger?(p>=100?'bad':p>=70?'warn':'mid'):'ok';
+  return `<div class="obj"><span class="ui-eyebrow">${label}</span>
+    <div class="obj-v">${val}</div><div class="obj-s">${sub}</div>
+    ${p==null?'':`<div class="prog-bar"><i class="${cls}" style="width:${p}%"></i></div>`}</div>`;
 }
 function prog(label,pct,danger,suffix){const p=Math.min(100,Math.max(0,pct||0));
   const cls=danger?(p>=100?'bad':p>=70?'warn':'mid'):'ok';
