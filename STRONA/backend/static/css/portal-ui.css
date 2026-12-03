@@ -1,0 +1,356 @@
+/* portal-ui.css — warstwa wygladu panelu tradera (2026-12).
+   Laduje sie OSTATNIA w portal.html (po ptf-fx.css) i tylko tam: portal.css jest
+   porownywany tekstem w testach, theme-*-portal.css generuje skrypt, a
+   portal-glass/apple/notifications laduje tez admin. Tu wolno uzywac wylacznie
+   tokenow (var(--acc), var(--brand) ...), bez surowych kolorow palety.
+
+   Zasady: zloto = nagroda i status, turkus = akcja, zielen/czerwien = tylko P&L.
+   Jedna rodzina powierzchni (szklo jak .stat-tile), promienie 20 / 14 / 10.
+   Duze liczby w --display z tabular-nums; --mono zostaje w tabelach i etykietach.
+
+   html[data-ui=a|b] to przelacznik wariantow ze strony demo; po wyborze wariantu
+   reguly zostaja, a atrybut znika z selektorow. */
+
+:root{
+  --ui-r:20px; --ui-r2:14px; --ui-r3:10px;
+  --ui-ease:cubic-bezier(.22,1,.36,1);
+  --ui-pic:#EAF0F5;
+  --ui-gold:var(--brand); --ui-gold2:var(--brand2);
+  --ui-gold-line:color-mix(in srgb,var(--brand) 46%,transparent);
+  --ui-gold-wash:color-mix(in srgb,var(--brand) 10%,transparent);
+  --ui-hair:var(--line);
+  --ui-loss:var(--red);
+}
+html[data-theme=dark]{--ui-pic:#091428}
+
+/* ---------- wspolne klocki ---------- */
+:root:root body :is(.pod-card,.badge-card,.empty,.ui-card){
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); border-radius:var(--ui-r)}
+:root:root body .panel{border-radius:var(--ui-r)}
+
+.ui-eyebrow{display:block; font:600 11px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+.ui-eyebrow.gold{color:var(--ui-gold); font-weight:700; letter-spacing:.2em}
+.ui-num{font-family:var(--display); font-weight:700; letter-spacing:-.03em; line-height:1.04; font-variant-numeric:tabular-nums}
+
+/* render w kaflu: tlo kafla = tlo renderu, krawedzie obrazka wygaszone maska,
+   zeby nie bylo widac szwu (arkusze z Figmy nie maja idealnie rownego tla) */
+.ui-pic{background:var(--ui-pic); overflow:hidden; display:grid; place-items:center}
+.ui-pic img{display:block; max-width:100%; height:100%; width:auto;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
+  mask-composite:intersect}
+.ui-pic .p-dark{display:none}
+html[data-theme=dark] .ui-pic .p-dark{display:block}
+html[data-theme=dark] .ui-pic .p-light{display:none}
+
+/* duze liczby poza kaflami: ten sam kroj co .stat-tile .val */
+.rc-pnl,.res-stat .v,.detail-head h2,.pod-ret{font-family:var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+
+/* ---------- tabele ---------- */
+:root:root body .tbl-wrap{border-color:var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop)}
+table.tbl th{background:transparent; border-bottom:1px solid var(--ui-hair); font-weight:600; letter-spacing:.1em; padding:15px 18px 13px}
+table.tbl td{padding:12px 18px; height:46px; font-variant-numeric:tabular-nums; transition:background-color .15s}
+table.tbl tbody tr:first-child td{border-top:0}
+table.tbl tbody tr:hover td{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+/* status w tabeli: kropka w kolorze stanu + spokojny tekst; pigulka zostaje poza tabelami */
+table.tbl .status{background:none; padding:0; border-radius:0; font-weight:500; color:var(--txt); --sc:var(--dim)}
+table.tbl .status .dot{background:var(--sc); width:7px; height:7px; box-shadow:0 0 0 3px color-mix(in srgb,var(--sc) 18%,transparent)}
+table.tbl .status:is(.funded,.paid){--sc:var(--green)}
+table.tbl .status.active{--sc:var(--blue)}
+table.tbl .status.failed{--sc:var(--red)}
+table.tbl .status:is(.passed,.pending){--sc:var(--gold)}
+table.tbl .status.provisioning{--sc:var(--purple)}
+/* pasek proporcji pod wartoscia (ranking): --w = 0..1 ustawia widok */
+table.tbl td.ui-bar{background-image:linear-gradient(color-mix(in srgb,var(--green) 55%,transparent),color-mix(in srgb,var(--green) 55%,transparent));
+  background-repeat:no-repeat; background-position:right 18px bottom 9px; background-size:calc((100% - 36px)*var(--w,0)) 2px}
+table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc) 6%,transparent)}
+
+/* ---------- pusty stan ---------- */
+:root:root body .empty{border-style:solid; padding:36px 24px 40px}
+.empty .ui-pic{width:216px; height:162px; margin:0 auto 18px; border-radius:var(--ui-r2)}
+.empty h3{font-size:19px; letter-spacing:-.01em}
+.empty p{max-width:46ch; margin-left:auto; margin-right:auto}
+:root:root body .empty:has(.ui-pic) > svg{display:none}
+
+/* ---------- kafle liczb: A = pasek ksiegi ---------- */
+:root:root[data-ui=a] body .stats-row{display:grid; grid-template-columns:repeat(var(--cols,4),minmax(0,1fr)); gap:0;
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); overflow:hidden}
+:root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)){--cols:6}
+:root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(3):last-child){--cols:3}
+:root:root[data-ui=a] body .stats-row .stat-tile{display:block; background:none; border:0; border-radius:0; box-shadow:none;
+  padding:20px 24px 22px; transform:none; position:relative}
+:root:root[data-ui=a] body .stats-row .stat-tile::before{content:""; position:absolute; left:0; top:18px; bottom:18px; width:1px; background:var(--ui-hair)}
+:root:root[data-ui=a] body .stats-row .stat-tile:nth-child(4n+1)::before{display:none}
+:root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(4n+1)::before{display:block}
+:root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(6n+1)::before{display:none}
+:root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(n+7){border-top:1px solid var(--ui-hair)}
+[data-ui=a] .stats-row .tile-ic{display:none}
+[data-ui=a] .stats-row .stat-tile .lbl{font:600 11px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 12px}
+[data-ui=a] .stats-row .stat-tile .val{font:700 30px/1.04 var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+[data-ui=a] .stats-row:has(.stat-tile:nth-child(5)) .stat-tile .val{font-size:23px}
+[data-ui=a] .stats-row .stat-tile .val small{font:500 12.5px/1 var(--body); letter-spacing:0; color:var(--muted); margin-left:8px}
+[data-ui=a] .stats-row .stat-tile .sub{font-size:12px; color:var(--muted); margin-top:8px}
+@media(max-width:1180px){
+  :root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)){--cols:3}
+  :root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(n+4){border-top:1px solid var(--ui-hair)}
+  :root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(6n+1)::before{display:block}
+  :root:root[data-ui=a] body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile:nth-child(3n+1)::before{display:none}
+}
+@media(max-width:720px){
+  :root:root[data-ui=a] body .stats-row{--cols:2!important}
+  :root:root[data-ui=a] body .stats-row .stat-tile{padding:16px 16px 18px}
+  :root:root[data-ui=a] body .stats-row .stat-tile:nth-child(n+3){border-top:1px solid var(--ui-hair)}
+  :root:root[data-ui=a] body .stats-row .stat-tile::before{display:block!important}
+  :root:root[data-ui=a] body .stats-row .stat-tile:nth-child(odd)::before{display:none!important}
+  [data-ui=a] .stats-row .stat-tile .val{font-size:22px!important}
+}
+
+/* ---------- kafle liczb: B = lider + trojka ---------- */
+.ui-lead{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:14px; margin-bottom:20px}
+.ui-lead-main{padding:26px 28px 24px; display:flex; flex-direction:column; gap:14px; position:relative; overflow:hidden}
+.ui-lead-main .ui-num{font-size:clamp(38px,4vw,52px)}
+.ui-chip{display:inline-flex; align-items:center; gap:8px; align-self:flex-start; padding:6px 12px; border-radius:999px;
+  font:600 13px/1 var(--body); font-variant-numeric:tabular-nums; background:var(--green-bg); color:var(--green)}
+.ui-chip.down{background:var(--red-bg); color:var(--red)}
+.ui-chip i{width:1px; height:11px; background:currentColor; opacity:.35}
+.ui-lead-note{font-size:13px; color:var(--muted)}
+.ui-rows{padding:6px 24px; display:flex; flex-direction:column; justify-content:center}
+.ui-row{display:flex; align-items:baseline; justify-content:space-between; gap:16px; padding:15px 0; border-top:1px solid var(--ui-hair)}
+.ui-row:first-child{border-top:0}
+.ui-row .l{font-size:13.5px; color:var(--muted)}
+.ui-row .v{font:700 20px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.ui-row .v small{font:500 12px/1 var(--body); color:var(--muted); letter-spacing:0; margin-left:6px}
+.ui-row .v.gold{color:var(--ui-gold)}
+@media(max-width:860px){.ui-lead{grid-template-columns:1fr}}
+
+/* ---------- podium (oba warianty): trofeum jako render ---------- */
+.podium{gap:16px}
+:root:root body .pod-card{padding:0 0 18px; overflow:hidden}
+.pod-card .pod-medal{width:auto; height:150px; margin:0 0 16px; border-radius:0; position:relative; background:var(--pod-pic); --pod-pic:#EDF1F4}
+html[data-theme=dark] .pod-card .pod-medal{--pod-pic:#091729}
+/* obrazek w pseudo-elemencie z maska na krawedziach: tlo renderu wtapia sie w kafel */
+.pod-card .pod-medal::before{content:""; position:absolute; top:3%; left:50%; height:94%; aspect-ratio:4/5; translate:-50% 0;
+  background:var(--pod-img) center/contain no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
+  mask-composite:intersect}
+.pod-card .pod-medal svg{display:none}
+.pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-light.webp) 1x,url(/static/img/podium/gold-light@2x.webp) 2x)}
+.pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-light.webp) 1x,url(/static/img/podium/silver-light@2x.webp) 2x)}
+.pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-light.webp) 1x,url(/static/img/podium/bronze-light@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-dark.webp) 1x,url(/static/img/podium/gold-dark@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-dark.webp) 1x,url(/static/img/podium/silver-dark@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-dark.webp) 1x,url(/static/img/podium/bronze-dark@2x.webp) 2x)}
+/* "Rank #1" -> obrysowana cyfra jak numery krokow na LP */
+.pod-rank{top:12px; left:16px; font-size:0; z-index:1}
+.pod-rank::after{font:800 28px/1 var(--mono); color:transparent; -webkit-text-stroke:1px color-mix(in srgb,var(--txt) 38%,transparent)}
+.pod-card:nth-child(1) .pod-rank::after{content:"01"; -webkit-text-stroke-color:var(--ui-gold)}
+.pod-card:nth-child(2) .pod-rank::after{content:"02"}
+.pod-card:nth-child(3) .pod-rank::after{content:"03"}
+.pod-name{font:600 16px/1.3 var(--display); padding:0 18px}
+.pod-ret{font-size:30px; font-weight:700; line-height:1.05; margin:8px 0 0; padding:0 18px}
+.pod-card > div:has(> .status){display:none}   /* etap jest juz w .pod-mini */
+.pod-mini{margin:16px 20px 0; padding-top:13px; border-top-color:var(--ui-hair)}
+.pod-mini .l{letter-spacing:.1em}
+:root:root body .pod-card.first{border-color:var(--ui-gold-line);
+  background:linear-gradient(180deg,var(--ui-gold-wash),transparent 62%),var(--lg-sheen),var(--lg-fill)}
+
+/* A: klasyczne 2-1-3, wysokosc mowi o randze */
+@media(min-width:761px){
+  [data-ui=a] .podium{grid-template-columns:1fr 1.14fr 1fr; align-items:end}
+  [data-ui=a] .pod-card:nth-child(1){order:2}
+  [data-ui=a] .pod-card:nth-child(2){order:1}
+  [data-ui=a] .pod-card:nth-child(3){order:3}
+  [data-ui=a] .pod-card:nth-child(1) .pod-medal{height:196px}
+  [data-ui=a] .pod-card:nth-child(1) .pod-ret{font-size:38px}
+  [data-ui=a] .pod-card:nth-child(3) .pod-medal{height:124px}
+}
+/* B: mistrz + poscig */
+@media(min-width:761px){
+  [data-ui=b] .podium{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-rows:1fr 1fr}
+  :root:root[data-ui=b] body .pod-card{display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:1fr auto auto auto 1fr; text-align:left; padding:0}
+  [data-ui=b] .pod-card .pod-medal{grid-column:1; grid-row:1/6; width:132px; height:100%; min-height:132px; margin:0 8px 0 0}
+  [data-ui=b] .pod-card .pod-name{grid-column:2; grid-row:2}
+  [data-ui=b] .pod-card .pod-ret{grid-column:2; grid-row:3}
+  [data-ui=b] .pod-card .pod-mini{grid-column:2; grid-row:4}
+  [data-ui=b] .pod-card:nth-child(1){grid-row:1/3}
+  [data-ui=b] .pod-card:nth-child(1) .pod-medal{width:clamp(200px,24vw,300px); min-height:290px}
+  [data-ui=b] .pod-card:nth-child(1) .pod-name{font-size:22px}
+  [data-ui=b] .pod-card:nth-child(1) .pod-ret{font-size:56px; margin-top:10px}
+  [data-ui=b] .pod-rank{left:auto; right:16px}
+  [data-ui=b] .pod-card:not(:first-child) .pod-ret{font-size:28px; margin-top:4px}
+  [data-ui=b] .pod-mini{margin:20px 20px 0 18px; max-width:320px}
+  [data-ui=b] .pod-mini div{text-align:left}
+  /* pościg: rozmiar konta i etap w jednej linii, bez etykiet */
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini{border:0; padding:0; margin:8px 18px 0; gap:0; display:flex; color:var(--muted)}
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini > div{flex:none}
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini .l{display:none}
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini .v{font-weight:500; margin:0; color:var(--muted)}
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini > div + div::before{content:"·"; margin:0 8px; color:var(--dim)}
+  [data-ui=b] .pod-card:not(:first-child) .pod-mini > div + div{display:flex}
+}
+@media(max-width:760px){
+  .pod-card .pod-medal{height:128px}
+}
+
+/* ---------- osiagniecia ---------- */
+.ach-head{padding:24px 26px 22px; margin-bottom:16px}
+.ach-head-top{display:flex; align-items:flex-end; justify-content:space-between; gap:18px; flex-wrap:wrap}
+.ach-head h3{font:700 26px/1.1 var(--display); letter-spacing:-.02em; margin:8px 0 6px}
+.ach-head h3 b{color:var(--ui-gold)}
+.ach-head p{font-size:13.5px; color:var(--muted); max-width:52ch}
+/* sciezka: 8 punktow, wezly nagrod zlote (wzor "Path to payout" z LP) */
+.ach-track{display:grid; grid-template-columns:repeat(var(--n,8),1fr); position:relative; margin:26px 0 4px}
+.ach-track::before,.ach-track::after{content:""; position:absolute; left:calc(50%/var(--n,8)); top:13px; height:2px; border-radius:2px}
+.ach-track::before{right:calc(50%/var(--n,8)); background:var(--ui-hair)}
+.ach-track::after{width:calc((100% - 100%/var(--n,8))*var(--p,0)); background:linear-gradient(90deg,var(--acc2),var(--acc) 70%,var(--ui-gold2))}
+.ach-node{position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:8px; font:600 11px/1.2 var(--mono); color:var(--dim)}
+.ach-node i{width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-weight:700;
+  background:var(--bg2); border:2px solid var(--line2); color:var(--dim)}
+.ach-node.done i{border-color:var(--acc); color:var(--acc); background:color-mix(in srgb,var(--acc) 14%,var(--bg2))}
+.ach-node.rw i{border-color:var(--ui-gold-line); color:var(--ui-gold)}
+.ach-node.rw.done i{border:0; color:#2a1d06; background:radial-gradient(circle at 35% 30%,#fff3d6,var(--ui-gold2) 45%,var(--ui-gold))}
+.ach-node span{text-align:center; letter-spacing:.04em}
+.ach-node.rw span{color:var(--ui-gold)}
+
+/* nagrody: bilet z Loyalty jako grafika progu */
+:root:root body .mrw-card{background:var(--lg-sheen),var(--lg-fill-in,var(--lg-fill)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2);
+  padding:0; overflow:hidden; display:grid; grid-template-columns:132px minmax(0,1fr); gap:0}
+.mrw-card .ui-pic{grid-row:1/span 3; height:100%; min-height:104px}
+.mrw-card .ui-pic img{height:66px}
+.mrw-card > :not(.ui-pic){margin:0 16px}
+:root:root body .mrw-card{align-content:center}
+.mrw-card .mrw-top{margin-top:14px; font:600 10.5px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+.mrw-card .mrw-ic{display:none}
+.mrw-card .mrw-label{font:600 15px/1.25 var(--display)}
+.mrw-card :is(.mrw-need,.mrw-go,.mrw-code){margin-bottom:14px}
+:root:root body .mrw-card.ready{border-color:var(--ui-gold-line); background:linear-gradient(90deg,var(--ui-gold-wash),transparent 70%),var(--lg-sheen),var(--lg-fill)}
+.mrw-card.locked{opacity:1}
+.mrw-card.locked .ui-pic img{filter:grayscale(1) brightness(1.5); opacity:.55}
+.mrw-card.locked .mrw-label{color:var(--muted)}
+.mrw-card .mrw-go{width:auto; justify-self:start}
+.mrw-card .mrw-code{background:transparent}
+.ach-rewards{margin-top:22px; padding-top:20px; border-top:1px solid var(--ui-hair)}
+.ach-rewards .mrw-grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); margin-top:12px}
+
+/* karta osiagniecia z renderem */
+.ach-grid{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px}
+@media(max-width:1080px){.ach-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:root:root body .ach-card{padding:0; overflow:hidden; display:block; position:relative; opacity:1; filter:none;
+  transition:transform .22s var(--ui-ease), box-shadow .22s var(--ui-ease)}
+.ach-card .ui-pic{aspect-ratio:4/3}
+.ach-card .ui-pic img{height:86%}
+.ach-body{padding:15px 18px 18px}
+.ach-body h4{font:600 15.5px/1.25 var(--display); margin:0 0 4px}
+.ach-body p{font-size:12.5px; line-height:1.45; color:var(--muted)}
+.ach-state{position:absolute; top:12px; right:12px; display:inline-flex; align-items:center; gap:6px; padding:5px 10px 5px 8px; border-radius:999px;
+  font:700 10.5px/1 var(--body); letter-spacing:.08em; text-transform:uppercase}
+.ach-state svg{width:12px; height:12px}
+.ach-state.on{color:#2a1d06; background:linear-gradient(135deg,#f0d9a6,var(--ui-gold2) 55%,var(--ui-gold))}
+.ach-state.off{color:var(--muted); background:color-mix(in srgb,var(--bg) 72%,transparent); box-shadow:inset 0 0 0 1px var(--ui-hair)}
+/* na karcie stan to sama okragla plakietka w rogu (tekst zostaje dla czytnikow) */
+.ach-card .ach-state{width:28px; height:28px; padding:0; justify-content:center}
+.ach-card .ach-state svg{width:13px; height:13px}
+.ach-card .ach-state b{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.ach-state b{font-weight:inherit}
+:root:root body .ach-card.unlocked{border-color:var(--ui-gold-line)}
+.ach-card.locked .ui-pic img{filter:grayscale(1) brightness(1.15) contrast(.9); opacity:.5}
+.ach-card.locked .ach-body h4{color:var(--muted)}
+@media(hover:hover){.ach-card.unlocked:hover{transform:translateY(-3px)}}
+
+/* B: "co dalej" + lista */
+.ach-next{display:grid; grid-template-columns:minmax(220px,340px) minmax(0,1fr); overflow:hidden; margin-bottom:16px; position:relative}
+:root:root body .ach-next{border-color:var(--ui-gold-line)}
+.ach-next .ui-pic{min-height:240px}
+.ach-next .ui-pic img{height:82%}
+.ach-next-body{padding:28px 30px; display:flex; flex-direction:column; gap:10px; justify-content:center; align-items:flex-start}
+.ach-next-body h3{font:700 28px/1.1 var(--display); letter-spacing:-.02em}
+.ach-next-body p{font-size:14.5px; color:var(--muted); max-width:48ch}
+.ach-next-body .btn-p{margin-top:8px}
+.ach-meter{width:100%; max-width:420px; margin-top:14px}
+.ach-meter-top{display:flex; justify-content:space-between; gap:12px; font-size:12.5px; color:var(--muted); margin-bottom:8px}
+.ach-meter-top b{color:var(--ui-gold); font-weight:600}
+.ach-meter .phase-bar{height:6px}
+.ach-meter .phase-bar i{background:linear-gradient(90deg,var(--acc2),var(--acc) 70%,var(--ui-gold2))}
+.ach-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:10px}
+:root:root body .ach-row{display:grid; grid-template-columns:76px minmax(0,1fr) auto; align-items:center; gap:14px; padding:10px 16px 10px 10px;
+  border-radius:var(--ui-r2); opacity:1; filter:none}
+.ach-row .ui-pic{width:76px; height:60px; border-radius:var(--ui-r3)}
+.ach-row .ui-pic img{height:92%}
+.ach-row h4{font:600 14.5px/1.25 var(--display); margin:0 0 2px}
+.ach-row p{font-size:12.5px; color:var(--muted)}
+.ach-row .ach-state{position:static}
+.ach-row.locked .ui-pic img{filter:grayscale(1) brightness(1.15); opacity:.5}
+.ach-row.locked h4{color:var(--muted)}
+@media(max-width:760px){
+  .ach-next{grid-template-columns:1fr}
+  .ach-next .ui-pic{min-height:180px}
+  .ach-track{margin-top:20px}
+  .ach-node span{display:none}
+  .ach-node.rw span{display:block}
+  :root:root body .mrw-card{grid-template-columns:104px minmax(0,1fr)}
+}
+
+/* ---------- analityka: B = cztery grupy ---------- */
+.an-groups{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:14px; margin-bottom:20px}
+.an-g{padding:22px 24px; display:flex; flex-direction:column; gap:16px; grid-column:span 4}
+.an-g.result{grid-column:span 5} .an-g.edge{grid-column:span 4} .an-g.ext{grid-column:span 3} .an-g.cons{grid-column:1/-1}
+.an-hero{display:flex; align-items:center; justify-content:space-between; gap:18px}
+.an-hero .ui-num{font-size:clamp(34px,3.4vw,46px)}
+.an-hero small{display:block; font-size:12.5px; color:var(--muted); margin-top:8px}
+.an-ring{position:relative; width:92px; height:92px; flex:none}
+.an-ring svg{width:100%; height:100%; transform:rotate(-90deg)}
+.an-ring circle{fill:none; stroke-width:7; stroke-linecap:round}
+.an-ring .t{stroke:var(--bg3)}
+.an-ring .f{stroke:var(--acc); stroke-dasharray:var(--c); stroke-dashoffset:calc(var(--c)*(1 - var(--p)));
+  transition:stroke-dashoffset .9s var(--ui-ease)}
+@starting-style{.an-ring .f{stroke-dashoffset:var(--c)}}
+.an-ring b{position:absolute; inset:0; display:grid; place-items:center; font:700 17px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.an-ring b small{display:block; font:600 8.5px/1 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin-top:4px}
+.an-ring b{align-content:center}
+.an-duo i{justify-self:start}
+.an-kv{display:flex; align-items:baseline; justify-content:space-between; gap:14px; padding-top:14px; border-top:1px solid var(--ui-hair)}
+.an-kv .l{font-size:13px; color:var(--muted)}
+.an-kv .v{font:700 19px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.an-kv .v small{font:500 12px/1 var(--body); color:var(--muted); letter-spacing:0; margin-left:6px}
+.an-split{display:flex; height:6px; border-radius:6px; overflow:hidden; gap:2px; margin-top:-6px}
+.an-split i{background:var(--green); border-radius:6px} .an-split i + i{background:var(--ui-loss)}
+.an-split-l{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:-8px; font-variant-numeric:tabular-nums}
+.an-duo{display:grid; gap:10px}
+.an-duo div{display:grid; grid-template-columns:74px minmax(0,1fr) auto; align-items:center; gap:12px; font-size:13px; color:var(--muted)}
+.an-duo i{height:6px; border-radius:6px; background:var(--green); width:calc(100%*var(--w))}
+.an-duo .loss i{background:var(--ui-loss)}
+.an-duo b{font:700 15px/1 var(--display); color:var(--txt); font-variant-numeric:tabular-nums}
+.an-pairs{display:grid; gap:0}
+.an-pair{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; padding:11px 0; border-top:1px solid var(--ui-hair)}
+.an-pair:first-child{border-top:0; padding-top:0}
+.an-pair .l{font-size:13px; color:var(--muted)}
+.an-pair .v{font:700 17px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; text-align:right}
+.an-pair .s{grid-column:1/-1; font:500 11.5px/1.2 var(--mono); color:var(--dim)}
+.an-g.cons{flex-direction:row; align-items:center; gap:28px; padding:18px 24px}
+.an-g.cons .grow{flex:1; min-width:0}
+.an-days{display:flex; gap:2px; height:22px; margin-top:10px}
+.an-days i{flex:1; min-width:2px; border-radius:2px; background:color-mix(in srgb,var(--green) 72%,transparent)}
+.an-days i.l{background:var(--ui-loss)}
+.an-cons-n{font:700 26px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; white-space:nowrap}
+.an-cons-n small{font:500 12.5px/1 var(--body); color:var(--muted); letter-spacing:0; margin-left:8px}
+@media(max-width:1180px){.an-g.result,.an-g.edge{grid-column:span 6} .an-g.ext{grid-column:1/-1}
+  .an-g.ext .an-pairs{grid-template-columns:1fr 1fr; column-gap:28px} .an-g.ext .an-pair:nth-child(2){border-top:0; padding-top:0}}
+@media(max-width:760px){.an-g.result,.an-g.edge{grid-column:1/-1} .an-g.ext .an-pairs{grid-template-columns:1fr}
+  .an-g.ext .an-pair:nth-child(2){border-top:1px solid var(--ui-hair); padding-top:11px} .an-g.cons{flex-direction:column; align-items:stretch; gap:14px}}
+
+/* wykresy: naglowek karty jak etykieta, wysokosc pod slupki */
+.card-cols .sec-card > h3{font-size:16px}
+.chart-box{height:240px}
+
+/* ---------- wejscie elementow, ktorych nie obejmuje ui-motion.js ---------- */
+@media(prefers-reduced-motion:no-preference){
+  :is(.pod-card,.ach-card,.ach-row,.mrw-card,.ui-card,.empty){transition:opacity .5s var(--ui-ease), translate .6s var(--ui-ease), transform .22s var(--ui-ease);
+    transition-delay:calc(var(--i,0)*40ms),calc(var(--i,0)*40ms),0s}
+  @starting-style{:is(.pod-card,.ach-card,.ach-row,.mrw-card,.ui-card,.empty){opacity:0; translate:0 10px}}
+}
