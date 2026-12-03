@@ -151,12 +151,9 @@ html[data-theme=dark]{--ui-pic:#091428}
   }
 }
 
-/* ---------- Leads: jakosc leada jako kropka w jednej skali zamiast emoji ---------- */
-/* poziom jest w atrybucie title ("high 87 ..."), wiec wystarczy sam CSS */
-.g-dot{font-size:0; display:inline-flex; align-items:center; vertical-align:middle; margin-right:2px}
-.g-dot::before{content:""; width:8px; height:8px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--dim)}
-.g-dot[title^=warm]::before{box-shadow:inset 0 0 0 1.5px var(--ui-gold2)}
-.g-dot[title^=high]::before{background:var(--ui-gold2); box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-gold) 24%,transparent)}
+/* ---------- Leads: jakosc leada zostaje jako emoji z admin-panel.js (🔥 hot, 🟡 warm, ⚪️ cold) ----------
+   decyzja usera 2026-12-04: emoji czytelniejsze niz kropki w jednej skali */
+.g-dot{display:inline-block; vertical-align:middle; line-height:1}
 
 /* ---------- puste stany ---------- */
 :root:root body #view .empty{background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
