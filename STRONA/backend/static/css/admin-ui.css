@@ -1,0 +1,151 @@
+/* admin-ui.css — warstwa wygladu panelu admina (2026-12).
+   Laduje sie OSTATNIA w dashboard.html i tylko tam. Sam CSS: zadnych zmian w
+   admin-panel.js, wiec zamowienia, wyplaty, KYC i boty zachowuja sie identycznie.
+   Te same zasady co portal-ui.css (zloto = nagroda i status, turkus = akcja,
+   jedna rodzina szklanych powierzchni, liczby w --display), ale spokojniej i
+   gesciej: ruch do 150 ms, grafiki tylko w pustych stanach.
+   Szklo w portal-glass.css ma prefiks `:root:root body` (0,3,1), wiec reguly,
+   ktore maja je przebic, niosa ten sam prefiks. */
+
+:root{
+  --ui-r:20px; --ui-r2:14px; --ui-r3:10px;
+  --ui-pic:#EAF0F5;
+  --ui-gold:var(--brand); --ui-gold2:var(--brand2);
+  --ui-gold-line:color-mix(in srgb,var(--brand) 46%,transparent);
+  --ui-hair:var(--line);
+  --ui-tint:color-mix(in srgb,var(--acc) 6%,transparent);
+}
+html[data-theme=dark]{--ui-pic:#091428}
+
+/* ---------- Overview ---------- */
+/* naglowki sekcji jak etykiety na LP */
+.ov-h{font:600 11px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:10px 2px 10px}
+.ov-h small{font:500 12px/1.2 var(--body); letter-spacing:0; text-transform:none; color:var(--muted)}
+
+/* "Needs attention": jeden pas z licznikami zamiast osobnych kart */
+:root:root body .todo-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:0; overflow:hidden;
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop)}
+:root:root body .todo-grid .todo{background:none; border:0; border-radius:0; padding:16px 20px; transform:none; opacity:1;
+  box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair); transition:background-color .15s}
+:root:root body .todo-grid .todo:hover{background:var(--ui-tint); transform:none}
+:root:root body .todo-grid .todo:active{transform:none}
+.todo-grid .todo .n{font:700 26px/1 var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+.todo-grid .todo:not(.has) .n,.todo-grid .todo:not(.has) .l{color:var(--dim)}
+.todo-grid .todo .l{margin-top:6px}
+.todo-grid .todo .go{transition:transform .15s}
+
+/* kafle liczb: pasek ksiegi (jak w portalu) */
+:root:root body .stats-row{display:grid; grid-template-columns:repeat(var(--cols,4),minmax(0,1fr)); gap:0;
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); overflow:hidden}
+:root:root body .stats-row:has(.stat-tile:nth-child(5)){--cols:5}
+:root:root body .stats-row:has(.stat-tile:nth-child(6)){--cols:6}
+:root:root body .stats-row:has(.stat-tile:nth-child(7)){--cols:4}
+:root:root body .stats-row:has(.stat-tile:nth-child(3):last-child){--cols:3}
+:root:root body .stats-row:has(.stat-tile:nth-child(2):last-child){--cols:2}
+:root:root body .stats-row .stat-tile{display:block; background:none; border:0; border-radius:0; transform:none; position:relative;
+  padding:18px 22px 20px; box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair); transition:background-color .15s}
+:root:root body .stats-row .stat-tile.clickable:hover{background:var(--ui-tint); transform:none}
+.stats-row .tile-ic{display:none}
+:root:root body .stats-row .stat-tile .lbl{font:600 11px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 10px}
+/* przy 5+ kaflach etykieta moze zajac dwie linie zamiast urywac sie wielokropkiem ("Failed sign-ins, 24 h") */
+:root:root body .stats-row:has(.stat-tile:nth-child(5)) .stat-tile .lbl{white-space:normal; overflow:visible; text-overflow:clip; min-height:2.4em; letter-spacing:.08em}
+.stats-row .stat-tile .val{font:700 27px/1.04 var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+.stats-row .stat-tile .val small{font:500 12.5px/1 var(--body); letter-spacing:0; color:var(--muted); margin-left:8px}
+.stats-row .stat-tile .sub{font-size:12px; color:var(--muted); margin-top:8px}
+@media(max-width:1100px){
+  :root:root body .stats-row:has(.stat-tile:nth-child(5)),
+  :root:root body .stats-row:has(.stat-tile:nth-child(6)){--cols:3}
+}
+@media(max-width:720px){
+  :root:root body .stats-row,
+  :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child),
+  :root:root body .stats-row:has(.stat-tile:nth-child(5)),
+  :root:root body .stats-row:has(.stat-tile:nth-child(6)),
+  :root:root body .stats-row:has(.stat-tile:nth-child(7)){--cols:2}
+  :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child) .stat-tile:last-child{grid-column:1/-1}
+  :root:root body .stats-row .stat-tile{padding:14px 16px 16px}
+  .stats-row .stat-tile .val{font-size:21px}
+}
+
+/* karta z tabela (np. Recent orders) na pelna szerokosc, jak kafle nad nia;
+   waski limit .card-sm zostaje dla kart z formularzami */
+.sec-card.card-sm:has(> .tbl-wrap){max-width:var(--wrap)}
+.sec-card.card-sm > .tbl-wrap.tw-sm{max-width:none}
+/* tabela WEWNATRZ karty: bez wlasnego tla i ramki, same linie */
+:root:root body .sec-card :is(.tbl-wrap,.scroll-x){background:none; border:0; border-radius:0; box-shadow:none}
+
+/* pasek "System": spokojne znaczniki zamiast pigulek */
+.sysbar{gap:6px 18px}
+
+/* ---------- tabele (desktop; na telefonie .rtbl uklada wiersze w karty) ---------- */
+@media(min-width:861px){
+  :root:root body .tbl-wrap{border-color:var(--lg-rim); border-radius:var(--ui-r);
+    box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop)}
+  table.tbl th{background:transparent; border-bottom:1px solid var(--ui-hair); font-weight:600; letter-spacing:.1em;
+    padding-top:14px; padding-bottom:12px; white-space:nowrap}
+  table.tbl td{padding-top:10px; padding-bottom:10px; height:44px; font-variant-numeric:tabular-nums; transition:background-color .12s}
+  table.tbl tbody tr:first-child td{border-top:0}
+  table.tbl tbody tr:hover td{background:var(--ui-tint)}
+  /* liczby i daty w jednej linii */
+  table.tbl td.num{white-space:nowrap}
+  /* status w tabeli: kropka + tekst w kolorze stanu, bez tla pigulki.
+     Kolor zostaje z klasy stanu, wiec kazdy stan (takze nowy) czyta sie tak samo jak dotad.
+     .status-tap to przycisk i zostaje pigulka. */
+  table.tbl .status:not(.status-tap){background:none; padding:0; border-radius:0; white-space:nowrap}
+  /* pierwsza kolumna to data albo numer: nie lamie sie na trzy linie */
+  table.tbl td.muted:first-child{white-space:nowrap}
+  /* przyciski w wierszu o stopien mniejsze: mniej szerokosci, mniej przewijania w bok */
+  table.tbl td.rt-acts :is(.btn-o,.btn-p).sm{padding:6px 10px; font-size:12.5px}
+
+  /* Payouts: powod odrzucenia ma gdzie sie zmiescic, a kolumna z akcja ("Mark as paid",
+     "Approve") stoi przy prawej krawedzi takze wtedy, gdy tabela przewija sie w bok */
+  table[data-tkey="admin.payouts"] td:nth-child(7){min-width:210px}
+  table[data-tkey="admin.payouts"] :is(th,td):last-child{position:sticky; right:0; z-index:1; background:var(--panel);
+    box-shadow:-14px 0 14px -14px rgba(2,8,20,.5)}
+  table[data-tkey="admin.payouts"] tbody tr:hover td:last-child{background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
+
+  /* Accounts: 14 kolumn. Plan i faza w jednej linii ("2step-100k", "Phase 1"), a w zamian
+     ciasniejsze odstepy miedzy kolumnami, zeby tabela nie rosla w bok */
+  table[data-tkey^="admin.accounts"] td.muted{white-space:nowrap}
+  .tbl-wrap.tw-wide table[data-tkey^="admin.accounts"] :is(th,td){padding-left:10px; padding-right:10px}
+
+  /* Clients: "Sell / pay link" w kazdym wierszu jako obrys; pelny kolor dostaje wiersz pod kursorem */
+  @media(hover:hover){
+    table[data-tkey="admin.clients"] td.rt-acts .btn-p{background:transparent; color:var(--acc); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent);
+      transition:background-color .12s,color .12s}
+    table[data-tkey="admin.clients"] tr:is(:hover,:focus-within) td.rt-acts .btn-p{background:var(--grad); color:#fff; box-shadow:none}
+  }
+
+  /* akcje w wierszu: spokojne do czasu najechania albo fokusu w wierszu */
+  @media(hover:hover){
+    table.tbl td.rt-acts .btn-o{background:transparent; border-color:var(--ui-hair); color:var(--muted); transition:color .12s,border-color .12s,background-color .12s}
+    table.tbl tr:is(:hover,:focus-within) td.rt-acts .btn-o{color:var(--acc); border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+    table.tbl td.rt-acts .btn-o:hover{background:var(--acc-bg); border-color:var(--acc)}
+  }
+}
+
+/* ---------- puste stany ---------- */
+:root:root body #view .empty{background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); padding:34px 24px 38px}
+#view .empty h3{font-size:18px; letter-spacing:-.01em}
+#view .empty p{max-width:46ch; margin-left:auto; margin-right:auto}
+/* grafika z portalu (static/img/empty, static/img/badges), dobrana po aktywnej zakladce menu:
+   bez zmian w znacznikach widokow */
+body:has(.sb-link.on:is([data-v=leads],[data-v=kyc],[data-v=payouts],[data-v=orders],[data-v=tickets])) #view > .empty::before{
+  content:""; display:block; width:200px; height:150px; margin:0 auto 16px; border-radius:var(--ui-r2);
+  background:var(--ui-pic) var(--pic) center/auto 100% no-repeat}
+body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp)}
+body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp)}
+body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-light.webp)}
+body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-light.webp)}
+body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-light.webp)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-dark.webp)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-dark.webp)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-dark.webp)}
+
+/* ---------- ruch: w panelu roboczym nic nie trwa dluzej niz 150 ms ---------- */
+.todo,.stat-tile.clickable,.sb-link,.shop-tab{transition-duration:.15s}
