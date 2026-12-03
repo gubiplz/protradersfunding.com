@@ -99,12 +99,30 @@ html[data-theme=dark]{--ui-pic:#091428}
   /* przyciski w wierszu o stopien mniejsze: mniej szerokosci, mniej przewijania w bok */
   table.tbl td.rt-acts :is(.btn-o,.btn-p).sm{padding:6px 10px; font-size:12.5px}
 
-  /* Payouts: powod odrzucenia ma gdzie sie zmiescic, a kolumna z akcja ("Mark as paid",
-     "Approve") stoi przy prawej krawedzi takze wtedy, gdy tabela przewija sie w bok */
+  /* Payouts i Orders: kolumna z akcja ("Mark as paid", "Approve", "Mark paid") stoi przy prawej
+     krawedzi takze wtedy, gdy tabela przewija sie w bok. W Payouts powod odrzucenia ma gdzie sie zmiescic. */
   table[data-tkey="admin.payouts"] td:nth-child(7){min-width:210px}
-  table[data-tkey="admin.payouts"] :is(th,td):last-child{position:sticky; right:0; z-index:1; background:var(--panel);
-    box-shadow:-14px 0 14px -14px rgba(2,8,20,.5)}
-  table[data-tkey="admin.payouts"] tbody tr:hover td:last-child{background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
+  /* przyklejona kolumna nie moze byc szersza niz dwa przyciski, inaczej zaslania status:
+     dopisek ("Waiting for the payment details") lamie sie nad przyciskiem (inline ma nowrap) */
+  table[data-tkey="admin.payouts"] td:last-child{white-space:normal!important; max-width:216px}
+  table[data-tkey="admin.payouts"] td:last-child > *{margin-top:2px; margin-bottom:2px}
+  .tbl-wrap.tw-wide table[data-tkey="admin.payouts"] :is(th,td){padding-left:10px; padding-right:10px}
+
+  /* Orders: data, produkt i dostawca w jednej linii; przyciski nieoplaconego zamowienia
+     ukladaja sie w dwa rzedy zamiast wypychac tabele w bok */
+  table[data-tkey="admin.orders"] :is(td.muted,td:nth-child(4)){white-space:nowrap}
+  table[data-tkey="admin.orders"] td.rt-acts{white-space:normal!important; text-align:right}
+  /* szerokosc tylko tam, gdzie akcji jest duzo (zamowienie nieoplacone); oplacone ma sam krzyzyk
+     i nie zabiera miejsca kolumnie Account */
+  table[data-tkey="admin.orders"] td.rt-acts:has(> :nth-child(3)){min-width:236px}
+  table[data-tkey="admin.orders"] td.rt-acts > *{margin:2px 0 2px 2px}
+  .tbl-wrap.tw-wide table[data-tkey="admin.orders"] :is(th,td){padding-left:10px; padding-right:10px}
+  /* tylko od 1400 px: w wezszym oknie przyklejona kolumna zaslanialaby status, wiec tam zostaje zwykle przewijanie w bok */
+  @media(min-width:1400px){
+    :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) :is(th,td):last-child{position:sticky; right:0; z-index:1; background:var(--panel);
+      box-shadow:-14px 0 14px -14px rgba(2,8,20,.5)}
+    :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) tbody tr:hover td:last-child{background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
+  }
 
   /* Accounts: 14 kolumn. Plan i faza w jednej linii ("2step-100k", "Phase 1"), a w zamian
      ciasniejsze odstepy miedzy kolumnami, zeby tabela nie rosla w bok */
@@ -125,6 +143,13 @@ html[data-theme=dark]{--ui-pic:#091428}
     table.tbl td.rt-acts .btn-o:hover{background:var(--acc-bg); border-color:var(--acc)}
   }
 }
+
+/* ---------- Leads: jakosc leada jako kropka w jednej skali zamiast emoji ---------- */
+/* poziom jest w atrybucie title ("high 87 ..."), wiec wystarczy sam CSS */
+.g-dot{font-size:0; display:inline-flex; align-items:center; vertical-align:middle; margin-right:2px}
+.g-dot::before{content:""; width:8px; height:8px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--dim)}
+.g-dot[title^=warm]::before{box-shadow:inset 0 0 0 1.5px var(--ui-gold2)}
+.g-dot[title^=high]::before{background:var(--ui-gold2); box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-gold) 24%,transparent)}
 
 /* ---------- puste stany ---------- */
 :root:root body #view .empty{background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
