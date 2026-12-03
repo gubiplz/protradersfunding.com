@@ -104,7 +104,7 @@ html[data-theme=dark]{--ui-pic:#091428}
   table[data-tkey="admin.payouts"] td:nth-child(7){min-width:210px}
   /* przyklejona kolumna nie moze byc szersza niz dwa przyciski, inaczej zaslania status:
      dopisek ("Waiting for the payment details") lamie sie nad przyciskiem (inline ma nowrap) */
-  table[data-tkey="admin.payouts"] td:last-child{white-space:normal!important; max-width:216px}
+  table[data-tkey="admin.payouts"] td:last-child:not([colspan]){white-space:normal!important; max-width:216px}
   table[data-tkey="admin.payouts"] td:last-child > *{margin-top:2px; margin-bottom:2px}
   .tbl-wrap.tw-wide table[data-tkey="admin.payouts"] :is(th,td){padding-left:10px; padding-right:10px}
 
@@ -119,7 +119,7 @@ html[data-theme=dark]{--ui-pic:#091428}
   .tbl-wrap.tw-wide table[data-tkey="admin.orders"] :is(th,td){padding-left:10px; padding-right:10px}
   /* tylko od 1400 px: w wezszym oknie przyklejona kolumna zaslanialaby status, wiec tam zostaje zwykle przewijanie w bok */
   @media(min-width:1400px){
-    :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) :is(th,td):last-child{position:sticky; right:0; z-index:1; background:var(--panel);
+    :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) :is(th,td):last-child:not([colspan]){position:sticky; right:0; z-index:1; background:var(--panel);
       box-shadow:-14px 0 14px -14px rgba(2,8,20,.5)}
     :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) tbody tr:hover td:last-child{background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
   }
