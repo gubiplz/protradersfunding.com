@@ -720,3 +720,10 @@ def test_okienko_pomocy_na_stronie_i_artykuly_z_faq():
     assert "first payout" in po_tytule["When is my challenge fee credited?"]["body"]
     # Nieaktualne „3–4" zastąpione liczbami z katalogu (te same co u asystenta).
     assert "3–4" not in po_tytule["What counts as a trading day?"]["body"]
+
+
+def test_security_txt():
+    with TestClient(app) as c:
+        r = c.get("/.well-known/security.txt")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    assert "Expires: " in r.text and "Canonical: https://" in r.text

@@ -149,6 +149,8 @@ html[data-theme=dark]:root:root body .hx .hx-gold{background-image:linear-gradie
 .hx-slider:focus-visible .hx-knob{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--hx-teal)}
 .hx-labels{position:relative;height:18px;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
 .hx-labels button{position:absolute;transform:translateX(-50%);padding:2px 4px;border-radius:5px;transition:color 160ms ease}
+/* Cel dotyku min. 24px (WCAG 2.5.8): większy padding, a margin-top:-4px trzyma tekst w tym samym miejscu. */
+.hx-labels button{margin-top:-4px;padding-top:6px;padding-bottom:6px;min-width:24px}
 .hx-labels button:first-child{transform:none;left:-4px!important}.hx-labels button:last-child{transform:translateX(-100%);left:calc(100% + 4px)!important}
 @media (hover:hover) and (pointer:fine){.hx-labels button:hover{color:var(--txt)}}
 .hx-labels button.on{color:var(--hx-gold);font-weight:600}
