@@ -164,20 +164,21 @@ html[data-theme=dark]{--ui-pic:#091428}
 #view .empty h3{font-size:18px; letter-spacing:-.01em}
 #view .empty p{max-width:46ch; margin-left:auto; margin-right:auto}
 /* grafika z portalu (static/img/empty, static/img/badges), dobrana po aktywnej zakladce menu:
-   bez zmian w znacznikach widokow */
+   bez zmian w znacznikach widokow. Rendery maja kanal alfa, wiec bez kafla pod spodem
+   (kafel w kolorze renderu dawal trzeci ton miedzy karta a obrazkiem) */
 body:has(.sb-link.on:is([data-v=leads],[data-v=kyc],[data-v=payouts],[data-v=orders],[data-v=tickets])) #view > .empty::before{
   content:""; display:block; width:200px; height:150px; margin:0 auto 16px; border-radius:var(--ui-r2);
-  background:var(--ui-pic) var(--pic) center/auto 100% no-repeat}
-body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp)}
-body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp)}
-body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-light.webp)}
-body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-light.webp)}
-body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-light.webp)}
-html[data-theme=dark] body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp)}
-html[data-theme=dark] body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp)}
-html[data-theme=dark] body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-dark.webp)}
-html[data-theme=dark] body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-dark.webp)}
-html[data-theme=dark] body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-dark.webp)}
+  background:var(--pic) center/contain no-repeat}
+body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp?v=a1)}
+body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-light.webp?v=a1)}
+body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-light.webp?v=a1)}
+body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-light.webp?v=a1)}
+body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-light.webp?v=a1)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=leads]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp?v=a1)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=tickets]) #view > .empty{--pic:url(/static/img/empty/journal-dark.webp?v=a1)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=orders]) #view > .empty{--pic:url(/static/img/empty/orders-dark.webp?v=a1)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=payouts]) #view > .empty{--pic:url(/static/img/empty/payouts-dark.webp?v=a1)}
+html[data-theme=dark] body:has(.sb-link.on[data-v=kyc]) #view > .empty{--pic:url(/static/img/badges/kyc-dark.webp?v=a1)}
 
 /* ---------- ruch: w panelu roboczym nic nie trwa dluzej niz 150 ms ---------- */
 .todo,.stat-tile.clickable,.sb-link,.shop-tab{transition-duration:.15s}

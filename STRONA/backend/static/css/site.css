@@ -273,10 +273,10 @@ html[data-theme=dark] .step-img{border-bottom:1px solid rgba(120,170,255,.16);
 html[data-theme=dark] .step-num{top:14px;right:18px;-webkit-text-stroke-color:rgba(120,170,255,.35)}
 @media (prefers-reduced-motion:reduce){.step,.step:hover,.step-img img{transform:none;transition:none}}
 
-/* --- How it works: rendery z Figmy, para jasny/ciemny; tło kafla = tło renderu --- */
+/* --- How it works: rendery z Figmy, para jasny/ciemny z kanałem alfa (scripts/render_alpha.py):
+   obiekt leży wprost na karcie, bez kafla w trzecim kolorze --- */
 .step{container-type:inline-size}
-.step-img{background:#eaf0f5!important}
-html[data-theme=dark] .step-img{background:#091326!important}
+.step-img,html[data-theme=dark] .step-img{background:none!important}
 .step-img img{object-fit:contain}
 .step-img .si-dark,html[data-theme=dark] .step-img .si-light{display:none}
 html[data-theme=dark] .step-img .si-dark{display:block}
