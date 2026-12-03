@@ -4625,6 +4625,8 @@ async function openAcc(id){
   const startLbl=(a.phases&&a.phases.length>1&&a.phase_started_at)?((a.phases.find(f=>f.current)||{}).label||'Phase')+' started':'Start';
   const split=a.profit_split_pct??90;
   const objOn=objLinesOn();
+  /* suma otwartych lotow: wskaznik limitu wolumenu w Objectives */
+  const otwarteLoty=(pos||[]).reduce((x,t)=>x+(+t.lots||0),0);
   $('view').innerHTML=`
     <button class="backlink" onclick="go('accounts')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
@@ -4738,7 +4740,7 @@ async function openAcc(id){
           :objCell('Profit target','No target','funded account',null)}
         ${objCell('Daily loss used',`${dlPct.toFixed(2)}%`,`of ${m.max_daily_loss_pct}% · $${fmt0(dlUsd)} / $${fmt0(dlLimUsd)}`,m.daily_loss_used_pct,true)}
         ${objCell('Max drawdown used',`${ddPct.toFixed(2)}%`,`of ${m.max_overall_loss_pct}% · $${fmt0(ddUsd)} / $${fmt0(ddLimUsd)}`,m.overall_dd_used_pct,true)}
-        ${a.max_lots?objCell('Open volume limit',`${a.max_lots} lots`,'all positions combined',null):''}
+        ${a.max_lots?objCell('Open volume limit',`${lotsTxt(otwarteLoty)} lots`,`of ${a.max_lots} lots · all positions combined`,otwarteLoty/a.max_lots*100,true):''}
       </div>
       ${/* Powod zlamania niesie karta podsumowania na gorze — razem z liczbami,
             ktore do niego doprowadzily. Pasek zostaje tylko dla kont sprzed
@@ -5068,7 +5070,7 @@ function objCell(label,val,sub,pct,danger){
   const cls=danger?(p>=100?'bad':p>=70?'warn':'mid'):'ok';
   return `<div class="obj"><span class="ui-eyebrow">${label}</span>
     <div class="obj-v">${val}</div><div class="obj-s">${sub}</div>
-    ${p==null?'':`<div class="prog-bar"><i class="${cls}" style="width:${p}%"></i></div>`}</div>`;
+    ${p==null?'':`<div class="prog-bar"><i class="${cls}" style="width:max(${p}%,${p>0?6:0}px)"></i></div>`}</div>`;
 }
 function prog(label,pct,danger,suffix){const p=Math.min(100,Math.max(0,pct||0));
   const cls=danger?(p>=100?'bad':p>=70?'warn':'mid'):'ok';
