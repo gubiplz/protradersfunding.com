@@ -143,7 +143,8 @@ table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc)
 .upsell .up-eyebrow{color:var(--ui-gold); letter-spacing:.2em; font-weight:700}
 .upsell .upsell-head h3{font-size:19px; letter-spacing:-.01em; margin:8px 0 6px}
 .upsell .up-based{font-size:13px}
-:root:root body .upsell .upsell-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; padding:0; overflow:hidden;
+/* justify-items:stretch, bo portal.css centruje kafle w torach (komorka kurczylaby sie do tresci) */
+:root:root body .upsell .upsell-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; padding:0; overflow:hidden; justify-items:stretch;
   max-width:none; border:1px solid var(--ui-hair); border-radius:var(--ui-r2); margin-top:18px}
 :root:root body .upsell .upsell-card{flex:none; width:auto; max-width:none; min-width:0; background:none; border:0; border-radius:0;
   padding:18px 18px 16px; gap:3px; box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair); transform:none;
@@ -223,6 +224,17 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
   .podium:has(.pod-card:only-child){grid-template-columns:1fr; grid-template-rows:auto}
   .podium:has(.pod-card:nth-child(2):last-child){grid-template-rows:auto}
   .podium:has(.pod-card:nth-child(2):last-child) .pod-card:nth-child(1){grid-row:auto}
+}
+@media(min-width:761px) and (max-width:1199px){
+  /* waskie okno z paskiem bocznym: mniejsze trofea i liczby, zeby wynik i dopisek miescily sie w kartach */
+  .pod-card:nth-child(1) .pod-medal{width:clamp(150px,17vw,200px); min-height:230px}
+  .pod-card:nth-child(1) .pod-ret{font-size:clamp(34px,4.2vw,48px)}
+  .pod-card:nth-child(1) .pod-name{font-size:19px}
+  .pod-card:not(:first-child) .pod-medal{width:104px; min-height:112px}
+  .pod-card:not(:first-child) .pod-ret{font-size:23px}
+  .pod-card:not(:first-child) .pod-mini{flex-wrap:wrap; margin-right:10px}
+  .pod-card:not(:first-child) .pod-rank::after{font-size:20px}
+  .pod-card .pod-name{padding-right:44px}
 }
 @media(max-width:760px){.pod-card .pod-medal{height:128px}}
 /* Discipline: te same powierzchnie i kroj liczb, uklad trzech rownych kart bez zmian

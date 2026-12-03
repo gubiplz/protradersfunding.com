@@ -4916,10 +4916,14 @@ function uiPic(dir,name){
    najlepszy slupek pelnym kolorem i z podpisem, reszta przygaszona, siatka ledwo
    widoczna, dymek z kwota. opts: thick (maks. grubosc), ticks (limit etykiet osi X),
    dates (etykiety YYYY-MM-DD skracane na osi do MM-DD). */
+const _uiRgb={};   /* kolor tokenu -> "r,g,b"; klucz to juz rozwiazana wartosc, wiec zmiana motywu go nie psuje */
 function uiRgba(kolor,a){
-  const p=document.createElement('i');p.style.color=kolor;document.body.appendChild(p);
-  const m=getComputedStyle(p).color.match(/[\d.]+/g);p.remove();
-  return m?`rgba(${m[0]},${m[1]},${m[2]},${a})`:kolor;
+  if(!(kolor in _uiRgb)){
+    const p=document.createElement('i');p.style.color=kolor;document.body.appendChild(p);
+    const m=getComputedStyle(p).color.match(/[\d.]+/g);p.remove();
+    _uiRgb[kolor]=m?`${m[0]},${m[1]},${m[2]}`:null;
+  }
+  return _uiRgb[kolor]?`rgba(${_uiRgb[kolor]},${a})`:kolor;
 }
 function uiBars(id,labels,data,opts={}){
   const cs=getComputedStyle(document.documentElement), tok=n=>cs.getPropertyValue(n).trim();
