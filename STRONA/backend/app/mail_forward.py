@@ -187,7 +187,7 @@ def przekaz(email_id: str) -> tuple[bool, str]:
         m, klucz = _pobierz(email_id)
     except RuntimeError as e:
         return False, str(e)
-    if podszywka(m.get("from"), m.get("headers")):
+    if podszywka(m):
         # Phishing z podrobionym nadawcą „od nas” — nie roznosimy go dalej
         # (kopia z Reply-To = oszust i klikalnym linkiem). Zostaje w panelu,
         # oznaczony; wpis w dzienniku blokuje ponowienia webhooka.

@@ -82,23 +82,37 @@ def marka_maila(do: list[str] | None, mapa: dict[str, set[str]] | None = None) -
     return None
 
 
-def podszywka(od: str | None, naglowki: dict | None = None,
-              mapa: dict[str, set[str]] | None = None) -> bool:
+def nasza_domena(od: str | None, mapa: dict[str, set[str]] | None = None) -> bool:
+    """Nadawca z naszej domeny albo jej subdomeny (`x@mail.ptf.com` też)."""
+    d = _domena(od)
+    if not d:
+        return False
+    return any(d == n or d.endswith("." + n)
+               for n in set().union(*(mapa or domeny()).values()))
+
+
+def podszywka(m: dict | None, mapa: dict[str, set[str]] | None = None) -> bool:
     """Odebrany mail „od nas samych”, którego nikt nie uwierzytelnił.
 
-    Platforma nie pisze na własną skrzynkę, więc nadawca z naszej domeny w
-    poczcie PRZYCHODZĄCEJ to prawie zawsze phishing z podrobionym `From`
-    (np. „no-reply@… → support@…, anuluj dezaktywację skrzynki”). Wyjątek:
-    nagłówek `Authentication-Results` z `dmarc=pass` (Resend dopisuje go do
-    każdego odebranego maila) — wtedy list naprawdę wyszedł z naszego
-    serwera, np. test z contact@ landingu. Lista z API nie ma nagłówków,
-    więc ocena zapada dopiero przy pełnym mailu (podgląd, kopia na Gmail).
+    Platforma nie pisze na własną skrzynkę, więc nadawca z naszej domeny (lub
+    subdomeny) w poczcie PRZYCHODZĄCEJ to prawie zawsze phishing z podrobionym
+    `From` (np. „no-reply@… → support@…, anuluj dezaktywację skrzynki”).
+    Wyjątek: DMARC przeszedł — wtedy list naprawdę wyszedł z naszego serwera,
+    np. test z contact@ landingu.
+
+    Werdykt bierzemy z pola `authentication` odpowiedzi Resenda: liczy je
+    serwer odbierający, nadawca nie ma na nie wpływu. Nagłówka
+    `Authentication-Results` z treści NIE czytamy — oszust może go dopisać
+    sam („dmarc=pass”), a słownik `headers` z API skleja duplikaty. Mail bez
+    pola `authentication` (sprzed jego wprowadzenia) = nieuwierzytelniony.
+    Lista z API nie ma tych danych, więc ocena zapada przy pełnym mailu.
     """
-    mapa = mapa or domeny()
-    if _domena(od) not in set().union(*mapa.values()):
+    m = m or {}
+    if not nasza_domena(m.get("from"), mapa):
         return False
-    ar = (naglowki or {}).get("authentication-results") if isinstance(naglowki, dict) else ""
-    return "dmarc=pass" not in str(ar or "").lower()
+    auth = m.get("authentication")
+    dmarc = auth.get("dmarc") if isinstance(auth, dict) else None
+    return str(dmarc or "").strip().lower() != "pass"
 
 
 def _zbierz(sciezka: str, marka: str, *, wyslane: bool) -> dict:
@@ -138,7 +152,10 @@ def _zbierz(sciezka: str, marka: str, *, wyslane: bool) -> dict:
                 "to": do, "subject": m.get("subject") or "",
                 "created_at": m.get("created_at"),
                 "last_event": m.get("last_event") if wyslane else None,
-                "attachments": len(m.get("attachments") or []),            })
+                "attachments": len(m.get("attachments") or []),
+                # Lista nie niesie wyniku DMARC: tylko znacznik „nadawca z
+                # naszej domeny” — werdykt (spoof) zapada w podglądzie.
+                "own_domain": (not wyslane) and nasza_domena(m.get("from"), mapa)})
     wynik["items"].sort(key=lambda x: x.get("created_at") or "", reverse=True)
     return wynik
 
@@ -169,7 +186,7 @@ def jeden(email_id: str, k: int = 0, *, wyslany: bool = False) -> dict:
     od = parseaddr(m.get("from") or "")[1].lower()
     # Podszywka: bez HTML-a (przycisk „anuluj” prowadzi na stronę wyłudzającą
     # hasło, a w ramce da się go kliknąć) — sam tekst i ostrzeżenie w panelu.
-    spoof = (not wyslany) and podszywka(m.get("from"), m.get("headers"))
+    spoof = (not wyslany) and podszywka(m)
     return {"id": m.get("id") or email_id, "spoof": spoof,
             "brand": marka_maila([m.get("from") or ""] if wyslany else do),
             "from": m.get("from") or "", "from_email": od,

@@ -40,7 +40,7 @@ def resend(monkeypatch):
         if sciezka.endswith("/attachments"):
             return {"data": stan["zal"]}
         return {"id": sciezka.rsplit("/", 1)[1], "from": stan.get("od", "Jan <jan@klient.com>"),
-                "headers": stan.get("naglowki", {}),
+                "headers": stan.get("naglowki", {}), "authentication": stan.get("auth"),
                 "to": ["support@platforma-test.com"], "subject": "Pomoc",
                 "text": "treść", "html": "<p>treść</p>"}
 
@@ -146,6 +146,15 @@ def test_podszywka_pod_nasza_domene_nie_idzie_na_gmail(resend, monkeypatch):
     r = _hook(eid)
     assert r.status_code == 200 and r.json()["status"] == "spoofed sender, not forwarded"
     assert resend["wyslane"] == []
-    # Prawdziwy list z naszego serwera (DMARC przeszedł) idzie normalnie.
+    # Podrobiony nagłówek „dmarc=pass” w treści nie otwiera drogi na Gmail.
     resend["naglowki"] = {"authentication-results": "mx.resend.com; dkim=pass; dmarc=pass"}
+    resend["auth"] = {"spf": "none", "dkim": "none", "dmarc": "fail"}
+    assert _hook(str(uuid.uuid4())).json()["status"] == "spoofed sender, not forwarded"
+    # Subdomena naszej domeny też jest pilnowana.
+    resend["od"] = "no-reply@mail.platforma-test.com"
+    assert _hook(str(uuid.uuid4())).json()["status"] == "spoofed sender, not forwarded"
+    assert resend["wyslane"] == []
+    # Prawdziwy list z naszego serwera (DMARC przeszedł u Resenda) idzie normalnie.
+    resend["od"] = "no-reply@platforma-test.com"
+    resend["auth"] = {"spf": "pass", "dkim": "pass", "dmarc": "pass"}
     assert _hook(str(uuid.uuid4())).json()["status"] == "forwarded"
