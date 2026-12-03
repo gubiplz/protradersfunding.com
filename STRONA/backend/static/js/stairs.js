@@ -1,5 +1,5 @@
 /* Schody przez całą stronę główną (wariant A z dema, wybór usera 2026-11-29).
-   Jeden render szklanego stopnia z Figmy (static/img/hero/slab-{light,dark}-f.webp,
+   Jeden render szklanego stopnia z Figmy (static/img/hero/slab-{light,dark}-g.webp, z poświatą pod spodem,
    z wygaszeniem brzegów wypalonym w kanale alfa: maska CSS na każdym stopniu to osobna
    powierzchnia renderowania na klatkę)
    ustawiany na spirali transformacjami CSS (2.5D: obraz zawsze przodem do kamery,
@@ -26,8 +26,28 @@
   /* Ruch w bok przy scrollu (user 2026-11-30, wariant d z dema): ~35 px na 100 px scrolla zamiast ~100–160.
      SPIN = obrót stopnia na krok spirali; brzegi 60/40% zamiast 80/20% (przeskok środka co sekcję był głównym ruchem). */
   const SPIN = .15, XS_DESK = [.5, .6, .4], XS_MOB = [.46, .56, .44];
+  /* Głębia (user 2026-12-03: „za mało 3D”, wybrany wariant c z dema).
+     F = ogniskowa (mniejsza → dalsze stopnie mocniej maleją); dz = o ile każdy stopień niżej jest
+     bliżej kamery (schody „idą na widza”); near = limit powiększenia najbliższych; fog = przygaszenie
+     dalekich. Do tego poświata pod stopniem wypalona w obrazie (slab-*-g.webp, zero pracy na klatkę)
+     i wstęga jako cienka złota nić, która zwęża się w głębi (wypełniony kształt, nie kreska);
+     gap = odstęp stopni względem dawnego (user: „lekko za blisko siebie”). */
+  const D3 = { F: 430, dz: 46, near: 1.22, fog: .75, gap: 1.32 };
   const dark = () => document.documentElement.dataset.theme === 'dark';
-  const src = () => dark() ? '/static/img/hero/slab-dark-f.webp' : '/static/img/hero/slab-light-f.webp';
+  /* ten sam ?v= co skrypt: obraz pod wersjonowanym adresem wisi w cache rok (bez ?v= tylko dobę) */
+  const ver = ((document.currentScript || {}).src || '').split('?')[1], q = ver ? '?' + ver : '';
+  const src = () => `/static/img/hero/slab-${dark() ? 'dark' : 'light'}-g.webp${q}`;
+  /* taśma: dwa brzegi odsunięte od osi o połowę szerokości, wygładzone krzywymi przez środki odcinków */
+  function band(p, w) {
+    const L = [], Rr = [], n = p.length, f1 = v => v.toFixed(1);
+    for (let i = 0; i < n; i++) {
+      const a = p[i - 1] || p[i], b = p[i + 1] || p[i];
+      let nx = a[1] - b[1], ny = b[0] - a[0]; const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+      L.push([p[i][0] + nx * w[i] / 2, p[i][1] + ny * w[i] / 2]); Rr.unshift([p[i][0] - nx * w[i] / 2, p[i][1] - ny * w[i] / 2]);
+    }
+    const q = a => { let d = ''; for (let i = 1; i < a.length - 1; i++) d += `Q${f1(a[i][0])},${f1(a[i][1])} ${f1((a[i][0] + a[i + 1][0]) / 2)},${f1((a[i][1] + a[i + 1][1]) / 2)} `; return d + `L${f1(a[a.length - 1][0])},${f1(a[a.length - 1][1])} `; };
+    return `M${f1(L[0][0])},${f1(L[0][1])} ${q(L)}L${f1(Rr[0][0])},${f1(Rr[0][1])} ${q(Rr)}Z`;
+  }
   const slabs = [], tags = [];
   /* etykieta przystanku = „pill” sekcji (Markets, Evaluation process…), a bez niej jej h2 */
   const label = s => { const e = s.querySelector('.pill, .eyebrow, h2'); return e ? e.textContent.trim().replace(/\s+/g, ' ').slice(0, 28) : ''; };
@@ -85,7 +105,9 @@
   let f = PER + stopPos() * PER, mx = 0, my = 0;
   if (fine && !reduced) addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
   const t0 = performance.now();
-  let wasVisible = true;
+  /* false na starcie: scena ma w CSS krycie 0 i odsłania ją dopiero pierwsza widoczna klatka. Z true strona
+     odświeżona w połowie (przeglądarka przywraca scroll) nie pokazywała schodów aż do powrotu na samą górę. */
+  let wasVisible = false;
 
   const lowFps = innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
   /* telefony i dotyk: bez ruchu „w spoczynku”. Schody ruszają się tylko ze scrollem, a gdy dojadą
@@ -117,8 +139,9 @@
     const slabOp = Math.max(op, (dark() ? .26 : .3) * edgeK);
     const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
     if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
-    if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
-    const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = 900;
+    if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = (calm ? 0 : ribOp * .18).toFixed(3); }
+    const R = mob ? W * .34 : Math.min(330, W * .2), dy = (mob ? 46 : 62) * D3.gap, F = D3.F;
+    const zNear = F * (1 - 1 / D3.near), wid = [];
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
     /* tor spirali: wychodzi spod schodów z hero, potem łukiem na zmianę na prawą i lewą stronę,
@@ -154,12 +177,15 @@
       if (Math.abs(r) > RNG) { show(el, false); if (tag) show(tag, false); continue; }
       show(el, true); if (tag) show(tag, true);
       const th = r * SPIN + idle + mx * .08;
-      const x = R * Math.sin(th), z = R * (Math.cos(th) - 1), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
+      const x = R * Math.sin(th), y = r * dy + (calm ? 0 : Math.sin(tt * .9 + i * .8) * 3);
+      /* 3D: stopnie wyżej są dalej, niżej bliżej (do limitu), więc schody zbiegają się w górze i rosną ku dołowi */
+      const z = Math.min(zNear, R * (Math.cos(th) - 1) + r * D3.dz);
       const k = F / (F - z), px = cx + x * k, py = cy + y * k;
       const front = (Math.cos(th) + 1) / 2, fade = Math.max(0, 1 - Math.abs(r) / RNG);
       const sc = k * (mob ? .62 : .78);
-      el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)}) rotate(${(-th * 6).toFixed(2)}deg)`;
-      const depth = fade * (.35 + .65 * front);
+      /* obraz z poświatą jest wyższy o 30% w dół: środek stopnia wypada na 38.5% wysokości */
+      el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-38.5%) scale(${sc.toFixed(3)}) rotate(${(-th * 6).toFixed(2)}deg)`;
+      const depth = fade * (.35 + .65 * front) * (1 - D3.fog * (1 - Math.min(1, k)));
       el.style.opacity = (depth * slabOp).toFixed(3);
       if (tag) {
         /* etykieta po stronie, gdzie jest miejsce: po prawej stopnia, a przy prawej krawędzi po lewej */
@@ -175,9 +201,11 @@
         tag.style.opacity = (Math.max(0, 1 - Math.abs(r) / 1.6) * .45 * (front > .5 ? 1 : .35) * (1 - finK)).toFixed(3);
         tag.style.zIndex = 101;
       }
-      el.style.zIndex = Math.round(front * 100);
+      el.style.zIndex = Math.round(50 + r * 5);   // bliższy (niższy) stopień na wierzchu
       /* głębia bez filter:blur — blur na ruchomych elementach co klatkę zjadał budżet klatki na telefonach */
       pts.push([px, py + 10 * k]);
+      /* nić: grubość maleje z odległością (ok. 5 px przy widzu, 1–2 px w głębi) */
+      wid.push(Math.max(1.2, (mob ? 3 : 4.5) * k));
     }
     if (ribOn && pts.length > 2) {
       let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
@@ -185,8 +213,7 @@
         const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
         d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
       }
-      rib.setAttribute('d', d); ribHi.setAttribute('d', d);
-      if (!calm) ribHi.style.strokeDashoffset = (-tt * 140 % 1400).toFixed(0);   // błysk biegnący po wstędze
+      rib.setAttribute('d', band(pts, wid)); ribHi.setAttribute('d', d);   // nić + szeroka poświata po osi
     }
   }
   requestAnimationFrame(frame);

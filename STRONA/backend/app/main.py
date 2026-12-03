@@ -11035,7 +11035,7 @@ async def _html_no_cache(request: Request, call_next):
 # Te dyrektywy niczego nie blokują: osadzanie w cudzej ramce (clickjacking na
 # wypłatach), podmianę <base> i wtyczki.
 _NAGLOWKI_BEZPIECZENSTWA = {
-    "Strict-Transport-Security": "max-age=31536000",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "strict-origin-when-cross-origin",

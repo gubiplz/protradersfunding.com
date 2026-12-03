@@ -285,7 +285,7 @@ html[data-theme=dark] .lp-stairs{mix-blend-mode:screen}
 .lps-svg{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light}
 html[data-theme=dark] .lps-svg{mix-blend-mode:screen}
 .lps-slabs{position:absolute;inset:0}
-/* wygaszenie brzegów jest w kanale alfa obrazu (slab-*-f.webp), bez maski CSS na każdej warstwie */
+/* wygaszenie brzegów jest w kanale alfa obrazu (slab-*-g.webp), bez maski CSS na każdej warstwie */
 .lps-slab{position:absolute;left:0;top:0;width:420px;height:auto;will-change:transform,opacity;contain:layout paint}
 html[data-theme=dark] .lps-slab{mix-blend-mode:screen}
 .lps-tag{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:10px;white-space:nowrap;
