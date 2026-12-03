@@ -92,12 +92,15 @@ table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc)
 /* linie miedzy komorkami: cien w lewo i w gore, przyciety przez overflow kontenera */
 :root:root body .stats-row .stat-tile{box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair)}
 .stats-row .tile-ic{display:none}
-.stats-row .stat-tile .lbl{font:600 11px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 12px}
+/* prefiks, bo apple.css ustawia etykiete selektorem (0,3,1) z margin:0 */
+:root:root body .stats-row .stat-tile .lbl{font:600 11px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 12px}
 .stats-row .stat-tile .val{font:700 30px/1.04 var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
 .stats-row .stat-tile .val small{font:500 12.5px/1 var(--body); letter-spacing:0; color:var(--muted); margin-left:8px}
 .stats-row .stat-tile .sub{font-size:12px; color:var(--muted); margin-top:8px}
 @media(max-width:720px){
-  :root:root body .stats-row{--cols:2}
+  /* ten sam selektor :has co wyzej, inaczej regula "3 kafle = 3 kolumny" wygrywa specyficznoscia */
+  :root:root body .stats-row,
+  :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child){--cols:2}
   :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child) .stat-tile:last-child{grid-column:1/-1}
   :root:root body .stats-row .stat-tile{padding:16px 16px 18px}
   .stats-row .stat-tile .val{font-size:22px}
@@ -265,6 +268,7 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
   .ach-next .ui-pic{min-height:180px}
   .ach-next-body{padding:22px 20px}
   :root:root body .mrw-card{grid-template-columns:112px minmax(0,1fr)}
+  .mrw-card > .ui-pic img{width:150px}
   :root:root body .mrw-card.ready{background:linear-gradient(90deg,transparent 112px,var(--ui-gold-wash) 112px,transparent 82%),var(--lg-sheen),var(--lg-fill)}
   .mrw-body{padding:16px}
   .ach-list{grid-template-columns:1fr}
@@ -327,7 +331,7 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .res-stat .l{font:600 10.5px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim)}
 .res-stat .v{font-size:22px; margin-top:7px}
 /* Objectives: wskazniki obok siebie zamiast wierszy na cala szerokosc */
-.obj-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2); overflow:hidden}
+.obj-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2); overflow:hidden}
 .obj{padding:18px 20px 20px; display:flex; flex-direction:column; min-width:0; box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair)}
 .obj-v{font:700 24px/1.1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:12px}
 .obj-s{font-size:12.5px; color:var(--muted); margin:6px 0 14px; font-variant-numeric:tabular-nums}
