@@ -35,7 +35,7 @@ from fastapi import (BackgroundTasks, Body, Depends, FastAPI, File, Header, HTTP
                      Request, Response, UploadFile)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
@@ -464,6 +464,19 @@ app.mount("/static", _CachedStatic(directory=str(STATIC)), name="static")
 @app.get("/robots.txt", include_in_schema=False)
 def robots():
     return FileResponse(str(STATIC / "robots.txt"), media_type="text/plain")
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt(request: Request):
+    """RFC 9116: gdzie zgłosić lukę. Adres z ustawień, ważność rok do przodu."""
+    from datetime import datetime, timedelta, timezone
+    kontakt = settings.support_email or ""
+    wazne = (datetime.now(timezone.utc) + timedelta(days=365)).strftime("%Y-%m-%dT00:00:00Z")
+    baza = str(request.base_url).rstrip("/").replace("http://", "https://", 1)
+    linie = ([f"Contact: mailto:{kontakt}"] if kontakt else []) + [
+        f"Expires: {wazne}", "Preferred-Languages: en, pl",
+        f"Canonical: {baza}/.well-known/security.txt"]
+    return PlainTextResponse("\n".join(linie) + "\n")
 
 
 @app.get("/sitemap.xml", include_in_schema=False)

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>/* iOS przybliża ekran przy fokusie pola <16px; maximum-scale=1 to wyłącza, a w Safari nie blokuje szczypania. Android ten limit respektuje, więc tam go nie ma: zoom działa (WCAG 1.4.4). */(function(){var n=navigator;if(/iPad|iPhone|iPod/.test(n.userAgent)||(n.platform==='MacIntel'&&n.maxTouchPoints>1)){var m=document.querySelector('meta[name=viewport]');if(m)m.content+=', maximum-scale=1'}})()</script>
   <title>Admin — {{ site_name }}</title>
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#f6f7fb">
