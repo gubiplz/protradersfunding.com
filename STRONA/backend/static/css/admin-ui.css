@@ -88,8 +88,9 @@ html[data-theme=dark]{--ui-pic:#091428}
   table.tbl td{padding-top:10px; padding-bottom:10px; height:44px; font-variant-numeric:tabular-nums; transition:background-color .12s}
   table.tbl tbody tr:first-child td{border-top:0}
   table.tbl tbody tr:hover td{background:var(--ui-tint)}
-  /* liczby i daty w jednej linii */
-  table.tbl td.num{white-space:nowrap}
+  /* liczby w jednej linii; komorka z dopiskiem (kod kuponu, "incl. fee credit") zawija sie jak dotad,
+     inaczej kwota z dlugim kodem rozpychala kolumne na 250+ px */
+  table.tbl td.num:not(:has(*)){white-space:nowrap}
   /* status w tabeli: kropka + tekst w kolorze stanu, bez tla pigulki.
      Kolor zostaje z klasy stanu, wiec kazdy stan (takze nowy) czyta sie tak samo jak dotad.
      .status-tap to przycisk i zostaje pigulka. */
@@ -101,7 +102,13 @@ html[data-theme=dark]{--ui-pic:#091428}
 
   /* Payouts i Orders: kolumna z akcja ("Mark as paid", "Approve", "Mark paid") stoi przy prawej
      krawedzi takze wtedy, gdy tabela przewija sie w bok. W Payouts powod odrzucenia ma gdzie sie zmiescic. */
-  table[data-tkey="admin.payouts"] td:nth-child(7){min-width:210px}
+  table[data-tkey="admin.payouts"] td:nth-child(7){min-width:160px}
+  /* dlugi e-mail zawija sie w kolumnie zamiast rozpychac tabele (na zywych danych kolumna miala 300 px
+     i przyklejona kolumna akcji nachodzila na Status) */
+  :is(table[data-tkey="admin.payouts"],table[data-tkey="admin.orders"]) td:nth-child(3){min-width:180px; max-width:224px; overflow-wrap:anywhere}
+  /* przyciski certyfikatu w dwoch rzedach (inline maja nowrap) */
+  table[data-tkey="admin.payouts"] td:nth-child(8){white-space:normal!important; min-width:200px}
+  table[data-tkey="admin.payouts"] td:nth-child(8) > *{margin-top:2px; margin-bottom:2px}
   /* przyklejona kolumna nie moze byc szersza niz dwa przyciski, inaczej zaslania status:
      dopisek ("Waiting for the payment details") lamie sie nad przyciskiem (inline ma nowrap) */
   table[data-tkey="admin.payouts"] td:last-child:not([colspan]){white-space:normal!important; max-width:216px}
