@@ -1,0 +1,434 @@
+/* portal-ui.css — warstwa wygladu panelu tradera (2026-12).
+   Laduje sie OSTATNIA w portal.html (po ptf-fx.css) i tylko tam: portal.css jest
+   porownywany tekstem w testach, theme-*-portal.css generuje skrypt, a
+   portal-glass/apple/notifications laduje tez admin. Tu wolno uzywac wylacznie
+   tokenow (var(--acc), var(--brand) ...), bez surowych kolorow palety.
+
+   Zasady: zloto = nagroda i status, turkus = akcja, zielen/czerwien = tylko P&L.
+   Jedna rodzina powierzchni (szklo jak .stat-tile), promienie 20 / 14 / 10.
+   Duze liczby w --display z tabular-nums; --mono zostaje w tabelach i etykietach.
+   Szklo w portal-glass.css ma prefiks `:root:root body` (0,3,1), wiec reguly,
+   ktore maja je przebic, niosa ten sam prefiks. */
+
+:root{
+  --ui-r:20px; --ui-r2:14px; --ui-r3:10px;
+  --ui-ease:cubic-bezier(.22,1,.36,1);
+  --ui-pic:#EAF0F5;
+  --ui-gold:var(--brand); --ui-gold2:var(--brand2);
+  --ui-gold-line:color-mix(in srgb,var(--brand) 46%,transparent);
+  --ui-gold-wash:color-mix(in srgb,var(--brand) 10%,transparent);
+  --ui-hair:var(--line);
+  --ui-loss:var(--red);
+}
+html[data-theme=dark]{--ui-pic:#091428}
+
+/* ---------- wspolne klocki ---------- */
+:root:root body :is(.pod-card,.empty,.ui-card,.chal-list){
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); border-radius:var(--ui-r)}
+:root:root body .panel{border-radius:var(--ui-r)}
+
+.ui-eyebrow{display:block; font:600 11px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+.ui-eyebrow.gold{color:var(--ui-gold); font-weight:700; letter-spacing:.2em}
+.ui-num{font-family:var(--display); font-weight:700; letter-spacing:-.03em; line-height:1.04; font-variant-numeric:tabular-nums}
+
+/* render w kaflu: tlo kafla = tlo renderu, krawedzie obrazka wygaszone maska,
+   zeby nie bylo widac szwu (arkusze z Figmy nie maja idealnie rownego tla) */
+.ui-pic{background:var(--ui-pic); overflow:hidden; display:grid; place-items:center}
+.ui-pic img{display:block; max-width:100%; height:100%; width:auto;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(transparent,#000 10%,#000 90%,transparent);
+  mask-composite:intersect}
+.ui-pic .p-dark{display:none}
+html[data-theme=dark] .ui-pic .p-dark{display:block}
+html[data-theme=dark] .ui-pic .p-light{display:none}
+.ui-pic.ui-pic-ic{color:var(--acc)} .ui-pic.ui-pic-ic svg{width:34%; height:auto}
+/* stan "zablokowane": obrazek oddaje kaflowi tylko jasnosc (luminosity), barwe
+   bierze z tla kafla — jest odbarwiony, a kafel zostaje w kolorze sasiadow i nie
+   widac na nim prostokata obrazka */
+.ui-pic{isolation:isolate}
+.locked > .ui-pic img{mix-blend-mode:luminosity; opacity:.55}
+
+/* duze liczby poza kaflami: ten sam kroj co .stat-tile .val */
+.rc-pnl,.res-stat .v,.detail-head h2,.pod-ret,.cert-head h3{font-family:var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+
+/* ---------- tabele ---------- */
+:root:root body .tbl-wrap{border-color:var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop)}
+table.tbl th{background:transparent; border-bottom:1px solid var(--ui-hair); font-weight:600; letter-spacing:.1em; padding:15px 18px 13px}
+table.tbl td{padding:12px 18px; height:46px; font-variant-numeric:tabular-nums; transition:background-color .15s}
+table.tbl tbody tr:first-child td{border-top:0}
+table.tbl tbody tr:hover td{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+/* status w tabeli: kropka w kolorze stanu + spokojny tekst; pigulka zostaje poza tabelami */
+table.tbl .status{background:none; padding:0; border-radius:0; font-weight:500; color:var(--txt); --sc:var(--dim)}
+table.tbl .status .dot{background:var(--sc); width:7px; height:7px; box-shadow:0 0 0 3px color-mix(in srgb,var(--sc) 18%,transparent)}
+table.tbl .status:is(.funded,.paid){--sc:var(--green)}
+table.tbl .status.active{--sc:var(--blue)}
+table.tbl .status.failed{--sc:var(--red)}
+table.tbl .status:is(.passed,.pending){--sc:var(--gold)}
+table.tbl .status.provisioning{--sc:var(--purple)}
+/* pasek proporcji pod wartoscia (ranking): --w = 0..1 ustawia widok */
+table.tbl td.ui-bar{background-image:linear-gradient(color-mix(in srgb,var(--green) 55%,transparent),color-mix(in srgb,var(--green) 55%,transparent));
+  background-repeat:no-repeat; background-position:right 18px bottom 9px; background-size:calc((100% - 36px)*var(--w,0)) 2px}
+table.tbl td.ui-bar.down{background-image:linear-gradient(color-mix(in srgb,var(--red) 55%,transparent),color-mix(in srgb,var(--red) 55%,transparent))}
+table.tbl tbody tr:hover td.ui-bar{background-color:color-mix(in srgb,var(--acc) 6%,transparent)}
+
+/* ---------- pusty stan ---------- */
+:root:root body .empty{border-style:solid; padding:36px 24px 40px}
+.empty .ui-pic{width:216px; height:162px; margin:0 auto 18px; border-radius:var(--ui-r2)}
+.empty h3{font-size:19px; letter-spacing:-.01em}
+.empty p{max-width:46ch; margin-left:auto; margin-right:auto}
+:root:root body .empty:has(.ui-pic) > svg{display:none}
+
+/* ---------- kafle liczb: pasek ksiegi ---------- */
+:root:root body .stats-row{display:grid; grid-template-columns:repeat(var(--cols,4),minmax(0,1fr)); gap:0;
+  background:var(--lg-sheen),var(--lg-fill); border:1px solid var(--lg-rim); border-radius:var(--ui-r);
+  box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); overflow:hidden}
+:root:root body .stats-row:has(.stat-tile:nth-child(3):last-child){--cols:3}
+:root:root body .stats-row:has(.stat-tile:nth-child(2):last-child){--cols:2}
+:root:root body .stats-row .stat-tile{display:block; background:none; border:0; border-radius:0; box-shadow:none;
+  padding:20px 24px 22px; transform:none; position:relative}
+/* linie miedzy komorkami: cien w lewo i w gore, przyciety przez overflow kontenera */
+:root:root body .stats-row .stat-tile{box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair)}
+.stats-row .tile-ic{display:none}
+/* prefiks, bo apple.css ustawia etykiete selektorem (0,3,1) z margin:0 */
+:root:root body .stats-row .stat-tile .lbl{font:600 11px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 12px}
+.stats-row .stat-tile .val{font:700 30px/1.04 var(--display); letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+.stats-row .stat-tile .val small{font:500 12.5px/1 var(--body); letter-spacing:0; color:var(--muted); margin-left:8px}
+.stats-row .stat-tile .sub{font-size:12px; color:var(--muted); margin-top:8px}
+@media(max-width:720px){
+  /* ten sam selektor :has co wyzej, inaczej regula "3 kafle = 3 kolumny" wygrywa specyficznoscia */
+  :root:root body .stats-row,
+  :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child){--cols:2}
+  :root:root body .stats-row:has(.stat-tile:nth-child(3):last-child) .stat-tile:last-child{grid-column:1/-1}
+  :root:root body .stats-row .stat-tile{padding:16px 16px 18px}
+  .stats-row .stat-tile .val{font-size:22px}
+}
+
+/* ---------- lista kont (Challenges) ---------- */
+.chal-list::before{height:2px; background:linear-gradient(90deg,var(--ui-gold2),var(--acc) 55%,var(--acc2))}
+.chal-row{padding-top:18px; padding-bottom:18px}
+.chal-row:hover{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.chal-row .acct-ava{width:44px; height:44px; border-radius:var(--ui-r2); background:var(--ui-pic); border-color:var(--ui-hair)}
+.cr-txt .login{font:600 17px/1.2 var(--display); letter-spacing:-.01em; font-variant-numeric:tabular-nums; gap:10px}
+.cr-txt .sub{font-size:12.5px; margin-top:4px}
+.cr-num .l{font:600 10.5px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim)}
+.cr-num .v{font:700 17px/1.15 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:6px}
+.cr-num .v small{font:600 12px/1 var(--body); letter-spacing:0; margin-left:6px}
+.cr-prog{gap:10px}
+.cr-prog .prog-top{font-size:11.5px; margin-bottom:5px; align-items:baseline; gap:12px; white-space:nowrap}
+@media(min-width:1260px) and (max-width:1759px){
+  /* Laptop: wiersz konta w dwoch poziomach. W jednej linii (uklad z portal.css)
+     kwoty w wiekszym kroju nie mieszcza sie obok paskow i nachodzily na siebie.
+     Tory dalej definiuje LISTA (subgrid), wiec Balance / Equity stoja w pionie
+     rowno miedzy kontami; nadmiar szerokosci bierze kolumna paskow (1fr). */
+  .chal-list{grid-template-columns:22px minmax(0,1fr) auto auto auto 22px}
+  .chal-row{grid-template-rows:auto auto; row-gap:16px; column-gap:36px}
+  .cr-id{grid-column:2/4; grid-row:1}
+  .cr-go{grid-column:4/6; grid-row:1}
+  .cr-prog{grid-column:2; grid-row:2; flex-direction:row; gap:28px; align-items:flex-end}
+  .cr-prog > div{flex:1; min-width:0}
+  .cr-nums{grid-column:3/6; grid-row:2; gap:0 36px}
+}
+@media(min-width:1760px){
+  /* szersza kolumna paskow ryzyka niz w portal.css: etykieta i wartosc w jednej linii */
+  .chal-list{grid-template-columns:20px minmax(240px,1.25fr) minmax(230px,1fr) auto auto auto auto 20px}
+}
+.cr-prog .prog-top b{font:600 11.5px/1.2 var(--body); font-variant-numeric:tabular-nums}
+.cr-prog .prog-bar{height:4px; background:color-mix(in srgb,var(--txt) 9%,transparent)}
+.cr-go .btn-o{border-radius:var(--ui-r3)}
+
+/* ---------- "Scale your progress": jedna drabinka zamiast siatki pudelek ---------- */
+.upsell .up-eyebrow{color:var(--ui-gold); letter-spacing:.2em; font-weight:700}
+.upsell .upsell-head h3{font-size:19px; letter-spacing:-.01em; margin:8px 0 6px}
+.upsell .up-based{font-size:13px}
+/* justify-items:stretch, bo portal.css centruje kafle w torach (komorka kurczylaby sie do tresci) */
+:root:root body .upsell .upsell-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; padding:0; overflow:hidden; justify-items:stretch;
+  max-width:none; border:1px solid var(--ui-hair); border-radius:var(--ui-r2); margin-top:18px}
+:root:root body .upsell .upsell-card{flex:none; width:auto; max-width:none; min-width:0; background:none; border:0; border-radius:0;
+  padding:18px 18px 16px; gap:3px; box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair); transform:none;
+  transition:background-color .15s}
+:root:root body .upsell .upsell-card:hover{background:color-mix(in srgb,var(--acc) 7%,transparent); transform:none}
+:root:root body .upsell .upsell-card.pop{background:linear-gradient(180deg,var(--ui-gold-wash),transparent 85%)}
+/* "Best value" staje w miejscu etykiety "If you had" tej jednej komorki */
+.upsell .uc-ribbon{top:18px; left:18px; transform:none; background:none; box-shadow:none; padding:0; border-radius:0;
+  color:var(--ui-gold); font:700 9.5px/1.3 var(--body); letter-spacing:.12em; text-transform:uppercase}
+.upsell .upsell-card.pop .uc-if{visibility:hidden}
+.upsell .uc-if{font-weight:600; letter-spacing:.12em}
+.upsell .uc-size{font:700 21px/1.15 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:6px}
+/* "you could have earned" mowi juz naglowek panelu; w siedmiu komorkach to szum */
+.upsell .uc-sub{display:none}
+.upsell .uc-earn{font:700 16px/1.2 var(--display); letter-spacing:-.01em; font-variant-numeric:tabular-nums; color:var(--green)}
+.upsell .uc-go{padding-top:10px; font-size:12px; opacity:.75; transition:opacity .15s}
+.upsell .upsell-card:hover .uc-go{opacity:1}
+.upsell .uc-fine{margin-top:14px}
+
+/* ---------- podium: mistrz + poscig, trofeum jako render ---------- */
+/* Wszystko pod `.pod-card`: zakladka Discipline uzywa tego samego `.podium`, `.pod-rank`,
+   `.pod-name` i `.pod-mini` na kartach `.disc-card`, ktore maja stac rowno, bez podium. */
+.podium:has(> .pod-card){gap:16px}
+:root:root body .pod-card{padding:0 0 18px; overflow:hidden}
+.pod-card .pod-medal{width:auto; height:150px; margin:0 0 16px; border-radius:0; position:relative; background:var(--pod-pic); --pod-pic:#EDF1F4}
+html[data-theme=dark] .pod-card .pod-medal{--pod-pic:#091729}
+/* obrazek w pseudo-elemencie z maska na krawedziach: tlo renderu wtapia sie w kafel */
+.pod-card .pod-medal::before{content:""; position:absolute; top:3%; left:50%; height:94%; aspect-ratio:4/5; translate:-50% 0;
+  background:var(--pod-img) center/contain no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 7%,#000 93%,transparent);
+  mask-composite:intersect}
+.pod-card .pod-medal svg{display:none}
+.pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-light.webp) 1x,url(/static/img/podium/gold-light@2x.webp) 2x)}
+.pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-light.webp) 1x,url(/static/img/podium/silver-light@2x.webp) 2x)}
+.pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-light.webp) 1x,url(/static/img/podium/bronze-light@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.gold{--pod-img:image-set(url(/static/img/podium/gold-dark.webp) 1x,url(/static/img/podium/gold-dark@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.silver{--pod-img:image-set(url(/static/img/podium/silver-dark.webp) 1x,url(/static/img/podium/silver-dark@2x.webp) 2x)}
+html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podium/bronze-dark.webp) 1x,url(/static/img/podium/bronze-dark@2x.webp) 2x)}
+/* "Rank #1" -> obrysowana cyfra jak numery krokow na LP */
+.pod-card .pod-rank{top:12px; left:16px; font-size:0; z-index:1}
+.pod-card .pod-rank::after{font:800 28px/1 var(--mono); color:transparent; -webkit-text-stroke:1px color-mix(in srgb,var(--txt) 38%,transparent)}
+.pod-card:nth-child(1) .pod-rank::after{content:"01"; -webkit-text-stroke-color:var(--ui-gold)}
+.pod-card:nth-child(2) .pod-rank::after{content:"02"}
+.pod-card:nth-child(3) .pod-rank::after{content:"03"}
+.pod-card .pod-name{font:600 16px/1.3 var(--display); padding:0 18px}
+.pod-card .pod-ret{font-size:30px; font-weight:700; line-height:1.05; margin:8px 0 0; padding:0 18px}
+.pod-card > div:has(> .status){display:none}   /* etap jest juz w .pod-mini */
+.pod-card .pod-mini{margin:16px 20px 0; padding-top:13px; border-top-color:var(--ui-hair)}
+.pod-card .pod-mini .l{letter-spacing:.1em}
+:root:root body .pod-card.first{border-color:var(--ui-gold-line);
+  background:linear-gradient(180deg,var(--ui-gold-wash),transparent 62%),var(--lg-sheen),var(--lg-fill)}
+@media(min-width:761px){
+  .podium:has(> .pod-card){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-rows:1fr 1fr}
+  :root:root body .pod-card{display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:1fr auto auto auto 1fr; text-align:left; padding:0}
+  .pod-card .pod-medal{grid-column:1; grid-row:1/6; width:132px; height:100%; min-height:132px; margin:0 8px 0 0}
+  .pod-card .pod-name{grid-column:2; grid-row:2}
+  .pod-card .pod-ret{grid-column:2; grid-row:3}
+  .pod-card .pod-mini{grid-column:2; grid-row:4}
+  .pod-card:nth-child(1){grid-row:1/3}
+  .pod-card:nth-child(1) .pod-medal{width:clamp(200px,24vw,300px); min-height:290px}
+  .pod-card:nth-child(1) .pod-name{font-size:22px}
+  .pod-card:nth-child(1) .pod-ret{font-size:56px; margin-top:10px}
+  .pod-card .pod-rank{left:auto; right:16px}
+  .pod-card:not(:first-child) .pod-ret{font-size:28px; margin-top:4px}
+  .pod-card .pod-mini{margin:20px 20px 0 18px; max-width:320px}
+  .pod-card .pod-mini div{text-align:left}
+  /* poscig: rozmiar konta i etap w jednej linii, bez etykiet */
+  .pod-card:not(:first-child) .pod-mini{border:0; padding:0; margin:8px 18px 0; gap:0; display:flex; color:var(--muted)}
+  .pod-card:not(:first-child) .pod-mini > div{flex:none}
+  .pod-card:not(:first-child) .pod-mini .l{display:none}
+  .pod-card:not(:first-child) .pod-mini .v{font-weight:500; margin:0; color:var(--muted)}
+  .pod-card:not(:first-child) .pod-mini > div + div::before{content:"·"; margin:0 8px; color:var(--dim)}
+  .pod-card:not(:first-child) .pod-mini > div + div{display:flex}
+  /* jedno albo dwa konta w rankingu: bez pustych torow siatki */
+  .podium:has(.pod-card:only-child){grid-template-columns:1fr; grid-template-rows:auto}
+  .podium:has(.pod-card:nth-child(2):last-child){grid-template-rows:auto}
+  .podium:has(.pod-card:nth-child(2):last-child) .pod-card:nth-child(1){grid-row:auto}
+}
+@media(min-width:761px) and (max-width:1199px){
+  /* waskie okno z paskiem bocznym: mniejsze trofea i liczby, zeby wynik i dopisek miescily sie w kartach */
+  .pod-card:nth-child(1) .pod-medal{width:clamp(150px,17vw,200px); min-height:230px}
+  .pod-card:nth-child(1) .pod-ret{font-size:clamp(34px,4.2vw,48px)}
+  .pod-card:nth-child(1) .pod-name{font-size:19px}
+  .pod-card:not(:first-child) .pod-medal{width:104px; min-height:112px}
+  .pod-card:not(:first-child) .pod-ret{font-size:23px}
+  .pod-card:not(:first-child) .pod-mini{flex-wrap:wrap; margin-right:10px}
+  .pod-card:not(:first-child) .pod-rank::after{font-size:20px}
+  .pod-card .pod-name{padding-right:44px}
+}
+@media(max-width:760px){.pod-card .pod-medal{height:128px}}
+/* Discipline: te same powierzchnie i kroj liczb, uklad trzech rownych kart bez zmian
+   (kolorowa lewa krawedz z portal.css zostaje, wiec bez nadpisywania obramowania) */
+:root:root body .disc-card{background:var(--lg-sheen),var(--lg-fill); box-shadow:var(--lg-spec),var(--lg-hair),var(--lg-drop); border-radius:var(--ui-r)}
+.disc-score{font-family:var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.disc-card .pod-name{font-family:var(--display)}
+
+/* ---------- osiagniecia: "co dalej" + nagrody + lista ---------- */
+.ach-next{display:grid; grid-template-columns:minmax(220px,340px) minmax(0,1fr); overflow:hidden; margin-bottom:16px}
+:root:root body .ach-next{border-color:var(--ui-gold-line)}
+.ach-next .ui-pic{min-height:240px}
+.ach-next .ui-pic img{height:82%}
+.ach-next-body{padding:28px 30px; display:flex; flex-direction:column; gap:10px; justify-content:center; align-items:flex-start}
+.ach-next-body h3{font:700 28px/1.1 var(--display); letter-spacing:-.02em}
+.ach-next-body p{font-size:14.5px; color:var(--muted); max-width:48ch}
+.ach-next-body .btn-p{margin-top:8px}
+.ach-meter{width:100%; max-width:420px; margin-top:14px}
+.ach-meter-top{display:flex; justify-content:space-between; gap:12px; font-size:12.5px; color:var(--muted); margin-bottom:8px}
+.ach-meter-top b{color:var(--ui-gold); font-weight:600}
+.ach-meter .phase-bar{height:6px}
+.ach-meter .phase-bar i{background:linear-gradient(90deg,var(--acc2),var(--acc) 70%,var(--ui-gold2))}
+
+.ach-rewards{padding:22px 24px 24px; margin-bottom:16px}
+.ach-rewards-head{display:flex; align-items:baseline; justify-content:space-between; gap:8px 20px; flex-wrap:wrap; margin-bottom:16px;
+  font-size:12.5px; color:var(--muted)}
+.ach-rewards .mrw-grid{grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px}
+/* karta nagrody: grafika wypelnia cala lewa czesc na pelna wysokosc, tresc stoi
+   w pionowym srodku z wlasnym marginesem (wczesniej wiersze siatki sciskaly ja
+   do wysokosci tekstu i kafel nie siegal krawedzi karty) */
+:root:root body .mrw-card{display:grid; grid-template-columns:128px minmax(0,1fr); align-items:stretch; gap:0; padding:0; overflow:hidden;
+  min-height:136px; background:var(--lg-sheen),var(--lg-fill-in,var(--lg-fill)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2); opacity:1}
+.mrw-card > .ui-pic{align-self:stretch; height:auto; min-height:100%}
+/* render biletu ma szerokie marginesy w swoim kadrze 2:1, wiec obrazek jest szerszy od kafla i przyciety */
+.mrw-card > .ui-pic img{width:178px; max-width:none; height:auto}
+.mrw-body{padding:20px 20px; display:flex; flex-direction:column; gap:10px; justify-content:center; align-items:flex-start; min-width:0}
+.mrw-card .mrw-code b{white-space:nowrap; font-size:12.5px}
+.mrw-card .mrw-top{font:600 10.5px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+.mrw-card .mrw-label{font:600 16px/1.3 var(--display)}
+.mrw-card :is(.mrw-need,.mrw-go,.mrw-code){margin-top:4px}
+.mrw-card .mrw-go{width:auto}
+.mrw-card .mrw-code{background:transparent; align-self:stretch; padding:9px 10px 9px 14px}
+:root:root body .mrw-card.ready{border-color:var(--ui-gold-line);
+  background:linear-gradient(90deg,transparent 128px,var(--ui-gold-wash) 128px,transparent 82%),var(--lg-sheen),var(--lg-fill)}
+.mrw-card.locked .mrw-label{color:var(--muted)}
+
+.ach-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:10px}
+:root:root body .ach-row{display:grid; grid-template-columns:76px minmax(0,1fr) auto; align-items:center; gap:14px; padding:10px 16px 10px 10px;
+  border-radius:var(--ui-r2)}
+.ach-row .ui-pic{width:76px; height:60px; border-radius:var(--ui-r3)}
+.ach-row .ui-pic img{height:92%}
+.ach-row h4{font:600 14.5px/1.25 var(--display); margin:0 0 2px}
+.ach-row p{font-size:12.5px; color:var(--muted)}
+.ach-row.locked h4{color:var(--muted)}
+.ach-state{display:inline-flex; align-items:center; gap:6px; padding:5px 10px 5px 8px; border-radius:999px;
+  font:700 10.5px/1 var(--body); letter-spacing:.08em; text-transform:uppercase}
+.ach-state svg{width:12px; height:12px}
+.ach-state b{font-weight:inherit}
+.ach-state.on{color:#2a1d06; background:linear-gradient(135deg,#f0d9a6,var(--ui-gold2) 55%,var(--ui-gold))}
+.ach-state.off{color:var(--muted); background:color-mix(in srgb,var(--bg) 72%,transparent); box-shadow:inset 0 0 0 1px var(--ui-hair)}
+@media(max-width:760px){
+  .ach-next{grid-template-columns:1fr}
+  .ach-next .ui-pic{min-height:180px}
+  .ach-next-body{padding:22px 20px}
+  :root:root body .mrw-card{grid-template-columns:112px minmax(0,1fr)}
+  .mrw-card > .ui-pic img{width:150px}
+  :root:root body .mrw-card.ready{background:linear-gradient(90deg,transparent 112px,var(--ui-gold-wash) 112px,transparent 82%),var(--lg-sheen),var(--lg-fill)}
+  .mrw-body{padding:16px}
+  .ach-list{grid-template-columns:1fr}
+}
+
+/* ---------- analityka: cztery grupy ---------- */
+.an-groups{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:14px; margin-bottom:20px}
+.an-g{padding:22px 24px; display:flex; flex-direction:column; gap:16px; grid-column:span 4}
+.an-g.result{grid-column:span 5} .an-g.edge{grid-column:span 4} .an-g.ext{grid-column:span 3} .an-g.cons{grid-column:1/-1}
+.an-groups:not(:has(.edge)) .an-g.result{grid-column:span 8}
+.an-groups:not(:has(.edge)) .an-g.ext{grid-column:span 4}
+.an-g small{display:block; font-size:12.5px; color:var(--muted); margin-top:8px}
+.an-hero{display:flex; align-items:center; justify-content:space-between; gap:18px}
+.an-hero .ui-num{font-size:clamp(34px,3.4vw,46px); margin-top:10px}
+.an-g.edge .ui-num{font-size:32px}
+.an-ring{position:relative; width:92px; height:92px; flex:none}
+.an-ring svg{width:100%; height:100%; transform:rotate(-90deg)}
+.an-ring circle{fill:none; stroke-width:7; stroke-linecap:round}
+.an-ring .t{stroke:var(--bg3)}
+.an-ring .f{stroke:var(--acc); stroke-dasharray:var(--c); stroke-dashoffset:calc(var(--c)*(1 - var(--p)));
+  transition:stroke-dashoffset .9s var(--ui-ease)}
+@starting-style{.an-ring .f{stroke-dashoffset:var(--c)}}
+.an-ring b{position:absolute; inset:0; display:grid; place-items:center; align-content:center; font:700 17px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.an-ring b small{font:600 8.5px/1 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin-top:4px}
+.an-kv{display:flex; align-items:baseline; justify-content:space-between; gap:14px; padding-top:14px; border-top:1px solid var(--ui-hair)}
+.an-kv .l{font-size:13px; color:var(--muted)}
+.an-kv .v{font:700 19px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.an-split{display:flex; height:6px; border-radius:6px; overflow:hidden; gap:2px; margin-top:-6px}
+.an-split i{background:var(--green); border-radius:6px} .an-split i + i{background:var(--ui-loss)}
+.an-split-l{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:-8px; font-variant-numeric:tabular-nums}
+.an-duo{display:grid; gap:10px}
+.an-duo div{display:grid; grid-template-columns:74px minmax(0,1fr) auto; align-items:center; gap:12px; font-size:13px; color:var(--muted)}
+.an-duo i{height:6px; border-radius:6px; background:var(--green); width:calc(100%*var(--w)); justify-self:start}
+.an-duo .loss i{background:var(--ui-loss)}
+.an-duo b{font:700 15px/1 var(--display); color:var(--txt); font-variant-numeric:tabular-nums}
+.an-pairs{display:grid; gap:0}
+.an-pair{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; padding:11px 0; border-top:1px solid var(--ui-hair)}
+.an-pair:first-child{border-top:0; padding-top:0}
+.an-pair .l{font-size:13px; color:var(--muted)}
+.an-pair .v{font:700 17px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; text-align:right}
+.an-pair .s{grid-column:1/-1; font:500 11.5px/1.2 var(--mono); color:var(--dim)}
+.an-g.cons{flex-direction:row; align-items:center; gap:28px; padding:18px 24px}
+.an-g.cons .grow{flex:1; min-width:0}
+.an-days{display:flex; gap:2px; height:22px; margin-top:10px; overflow:hidden}
+.an-days i{flex:1; min-width:2px; border-radius:2px; background:color-mix(in srgb,var(--green) 72%,transparent)}
+.an-days i.l{background:var(--ui-loss)}
+.an-days i.z{background:color-mix(in srgb,var(--txt) 12%,transparent)}
+.an-cons-n{font:700 26px/1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; white-space:nowrap; margin-top:10px}
+.an-cons-n small{display:inline; font:500 12.5px/1 var(--body); color:var(--muted); letter-spacing:0; margin:0 0 0 8px}
+@media(max-width:1180px){.an-g.result,.an-g.edge{grid-column:span 6} .an-g.ext{grid-column:1/-1}
+  .an-g.ext .an-pairs{grid-template-columns:1fr 1fr; column-gap:28px} .an-g.ext .an-pair:nth-child(2){border-top:0; padding-top:0}
+  .an-groups:not(:has(.edge)) .an-g.result{grid-column:1/-1}}
+@media(max-width:760px){.an-g.result,.an-g.edge{grid-column:1/-1} .an-g.ext .an-pairs{grid-template-columns:1fr}
+  .an-g.ext .an-pair:nth-child(2){border-top:1px solid var(--ui-hair); padding-top:11px} .an-g.cons{flex-direction:column; align-items:stretch; gap:14px}}
+
+/* ---------- karta konta ---------- */
+.detail-head{gap:12px}
+.detail-head h2{font-size:28px; font-weight:700}
+.res-stats{gap:14px 36px}
+.res-stat .l{font:600 10.5px/1.2 var(--body); letter-spacing:.12em; text-transform:uppercase; color:var(--dim)}
+.res-stat .v{font-size:22px; margin-top:7px}
+/* Objectives: wskazniki obok siebie zamiast wierszy na cala szerokosc */
+.obj-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2); overflow:hidden}
+.obj{padding:18px 20px 20px; display:flex; flex-direction:column; min-width:0; box-shadow:-1px 0 0 var(--ui-hair),0 -1px 0 var(--ui-hair)}
+.obj-v{font:700 24px/1.1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:12px}
+.obj-s{font-size:12.5px; color:var(--muted); margin:6px 0 14px; font-variant-numeric:tabular-nums}
+.obj .prog-bar{height:4px; margin-top:auto; background:color-mix(in srgb,var(--txt) 9%,transparent)}
+
+/* ---------- karta z renderem po lewej (KYC zatwierdzone, programy w Rewards) ---------- */
+.ui-hero{display:grid; grid-template-columns:minmax(180px,280px) minmax(0,1fr); overflow:hidden}
+:root:root body .ui-hero{border-color:var(--ui-gold-line)}
+.ui-hero > .ui-pic{min-height:200px}
+.ui-hero > .ui-pic img{height:80%}
+.ui-hero-body{padding:26px 30px; display:flex; flex-direction:column; gap:8px; justify-content:center; align-items:flex-start}
+.ui-hero-body h3{font:700 24px/1.15 var(--display); letter-spacing:-.02em}
+.ui-hero-body p{font-size:14px; color:var(--muted); max-width:52ch}
+.ui-hero-body .btn-o{margin-top:8px}
+
+.prog-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.prog-card{display:grid; grid-template-columns:150px minmax(0,1fr); overflow:hidden}
+.prog-card > .ui-pic{min-height:100%}
+.prog-card > .ui-pic img{width:132px; height:auto; max-width:none}
+.prog-card > .ui-pic img[src*="/rewards/"]{width:200px}
+.prog-body{padding:22px 24px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.prog-body h3{font:700 19px/1.2 var(--display); letter-spacing:-.01em}
+.prog-body p{font-size:13.5px; line-height:1.55; color:var(--muted)}
+.prog-steps{list-style:none; margin:8px 0 0; padding:0; counter-reset:krok; border-top:1px solid var(--ui-hair)}
+.prog-steps li{counter-increment:krok; display:flex; gap:12px; align-items:baseline; padding:9px 0; font-size:13px; border-bottom:1px solid var(--ui-hair)}
+.prog-steps li:last-child{border-bottom:0; padding-bottom:0}
+.prog-steps li::before{content:counter(krok,decimal-leading-zero); font:600 10.5px/1 var(--mono); color:var(--dim)}
+
+.aff-stats{display:flex; gap:28px; flex-wrap:wrap}
+.aff-stats b{display:block; font:700 20px/1.1 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:8px}
+.aff-stats b.up{color:var(--green)}
+
+/* ---------- pusty stan wewnatrz karty (np. brak certyfikatow wyplat) ---------- */
+.ui-blank{display:grid; grid-template-columns:132px minmax(0,1fr) auto; gap:20px; align-items:center}
+.ui-blank .ui-pic{width:132px; height:99px; border-radius:var(--ui-r2)}
+.ui-blank b{display:block; font:600 15.5px/1.3 var(--display)}
+.ui-blank p{font-size:13px; color:var(--muted); margin-top:4px; max-width:60ch}
+
+/* ---------- certyfikaty ---------- */
+.cert-head h3{font-size:20px; font-weight:700}
+/* kropka stanu stoi absolutnie przy pierwszej linii: na telefonie wiersz uklada sie w kolumne
+   i kropka jako element flex zajmowalaby osobna linie */
+.cert-row{border-radius:var(--ui-r2); position:relative; padding-left:40px}
+.cert-row::before{content:""; position:absolute; left:17px; top:20px; width:8px; height:8px; border-radius:50%; background:var(--ui-gold2);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--ui-gold) 16%,transparent)}
+.cert-row.done::before{background:var(--green); box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 16%,transparent)}
+.cert-row.lock::before{background:var(--dim); box-shadow:none}
+.cert-row b{font-family:var(--display); font-size:15px}
+
+@media(max-width:900px){.prog-grid{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .ui-hero{grid-template-columns:1fr} .ui-hero > .ui-pic{min-height:160px} .ui-hero-body{padding:22px 20px}
+  .prog-card{grid-template-columns:104px minmax(0,1fr)} .prog-card > .ui-pic img{width:96px} .prog-card > .ui-pic img[src*="/rewards/"]{width:150px}
+  .prog-body{padding:18px 16px}
+  .ui-blank{grid-template-columns:88px minmax(0,1fr)} .ui-blank .ui-pic{width:88px; height:66px} .ui-blank .btn-o{grid-column:1/-1}
+  .detail-head h2{font-size:23px}
+}
+
+/* wykresy: naglowek karty jak etykieta, wysokosc pod slupki */
+.card-cols .sec-card > h3{font-size:16px}
+.chart-box{height:240px}
+
+/* ---------- wejscie elementow, ktorych nie obejmuje ui-motion.js ---------- */
+@media(prefers-reduced-motion:no-preference){
+  :is(.pod-card,.ach-row,.mrw-card,.ui-card,.empty){transition:opacity .5s var(--ui-ease), translate .6s var(--ui-ease), transform .22s var(--ui-ease);
+    transition-delay:calc(var(--i,0)*40ms),calc(var(--i,0)*40ms),0s}
+  @starting-style{:is(.pod-card,.ach-row,.mrw-card,.ui-card,.empty){opacity:0; translate:0 10px}}
+}
