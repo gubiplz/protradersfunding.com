@@ -195,7 +195,29 @@ def test_podszywka_pod_wlasna_domene_bez_html(resend):
 
 def test_podszywka_regula():
     mapa = {"ptf": {"ptf.com"}, "fx": {"fx.com"}}
-    assert inbox.podszywka("x@ptf.com", None, mapa)
-    assert inbox.podszywka("Desk <a@FX.com>", {"authentication-results": "dmarc=fail"}, mapa)
-    assert not inbox.podszywka("x@ptf.com", {"authentication-results": "spf=pass; dkim=pass header.d=ptf.com; dmarc=pass header.from=ptf.com"}, mapa)
-    assert not inbox.podszywka("jan@gmail.com", None, mapa)
+    ok = {"spf": "pass", "dkim": "pass", "dmarc": "pass"}
+    # A: zwykła podszywka, bez wyniku i z dmarc=fail
+    assert inbox.podszywka({"from": "x@ptf.com"}, mapa)
+    assert inbox.podszywka({"from": "Desk <a@FX.com>", "authentication": {"dmarc": "fail"}}, mapa)
+    assert inbox.podszywka({"from": "x@ptf.com", "authentication": {"dmarc": "gray"}}, mapa)
+    # B: oszust dopisuje własny nagłówek „dmarc=pass” — nie wierzymy treści
+    assert inbox.podszywka({"from": "x@ptf.com", "authentication": {"dmarc": "fail"},
+                            "headers": {"authentication-results": "mx; dmarc=pass header.from=ptf.com"}}, mapa)
+    assert inbox.podszywka({"from": "x@ptf.com",
+                            "headers": {"authentication-results": "mx; dmarc=pass header.from=ptf.com"}}, mapa)
+    # C: subdomena naszej domeny też jest „nasza”, ale nie sąsiednia nazwa
+    assert inbox.podszywka({"from": "no-reply@mail.ptf.com"}, mapa)
+    assert not inbox.podszywka({"from": "x@notptf.com"}, mapa)
+    # Prawdziwy list od nas (DMARC przeszedł u serwera odbierającego) i obcy nadawca
+    assert not inbox.podszywka({"from": "x@ptf.com", "authentication": ok}, mapa)
+    assert not inbox.podszywka({"from": "jan@gmail.com"}, mapa)
+    assert not inbox.podszywka(None, mapa)
+
+
+def test_lista_znaczy_nadawce_z_naszej_domeny(resend):
+    odp, _ = resend
+    odp["/emails/receiving?limit=100"] = {"data": [
+        {"id": "o1", "from": f"no-reply@mail.{PTF_DOM}", "to": [f"support@{PTF_DOM}"]},
+        {"id": "o2", "from": "jan@gmail.com", "to": [f"support@{PTF_DOM}"]}]}
+    items = {i["id"]: i for i in inbox.lista("all")["items"]}
+    assert items["o1"]["own_domain"] is True and items["o2"]["own_domain"] is False

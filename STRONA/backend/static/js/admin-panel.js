@@ -1369,7 +1369,7 @@ function renderMailInbox(){
       <tbody>${cap.rows.map(m=>`<tr class="clickable" onclick="openMailItem('in','${jsq(m.id)}',${m.k||0})">
         <td class="muted" data-l="Date" data-sort="${esc(m.ts)}">${m.ts?dstr(m.ts):'—'}</td>
         <td class="rt-main" data-l="From">${esc(m.trader_name||m.lead_name||m.from||'—')} ${mailKto(m)}
-          <div class="muted" style="font-size:var(--fs-cap)">${esc(m.from_email||'')}</div></td>
+          <div class="muted" style="font-size:var(--fs-cap)">${esc(m.from_email||'')}${m.own_domain?` <span style="color:var(--red,#e5484d);font-weight:600" title="Our own domain in incoming mail is usually phishing. Open it to see whether it was authenticated.">⚠ our domain, check before trusting</span>`:''}</div></td>
         <td data-l="Subject">${esc(m.subject||'(no subject)')}${m.attachments?` <span class="muted" title="Attachments">· ${m.attachments} file${m.attachments>1?'s':''}</span>`:''}</td>
         <td class="muted" data-l="To">${esc((m.to||[]).join(', '))}</td>
         <td class="muted" data-l="Brand">${esc(BRAND_LABEL[m.brand]||'other')}</td></tr>`).join('')}
