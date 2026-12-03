@@ -32,7 +32,8 @@
      dalekich. Do tego poświata pod stopniem wypalona w obrazie (slab-*-g.webp, zero pracy na klatkę)
      i wstęga jako taśma o zmiennej szerokości zamiast kreski. */
   const V = (new URLSearchParams(location.search).get('st') || '').toLowerCase();
-  const D3 = V === 'c' ? { F: 430, dz: 46, near: 1.22, fog: .75 } : V === 'b' ? { F: 600, dz: 26, near: 1.12, fog: .5 } : null;
+  /* user 2026-12-03: wariant c, z większym odstępem stopni (gap) i cienką nicią zamiast szerokiej taśmy */
+  const D3 = V === 'a' ? null : V === 'b' ? { F: 600, dz: 26, near: 1.12, fog: .5, gap: 1 } : { F: 430, dz: 46, near: 1.22, fog: .75, gap: 1.32 };
   if (D3) stage.classList.add('lps-3d');
   const dark = () => document.documentElement.dataset.theme === 'dark';
   /* ten sam ?v= co skrypt: obraz pod wersjonowanym adresem wisi w cache rok (bez ?v= tylko dobę) */
@@ -140,8 +141,8 @@
     const slabOp = Math.max(op, (dark() ? .26 : .3) * edgeK);
     const ribOp = Math.min(.45, op * .6), ribOn = !calm || ribOp >= .06;
     if (rib._on !== ribOn) { rib._on = ribOn; rib.parentNode.style.display = ribOn ? '' : 'none'; }
-    if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : Math.min(.35, op * .5).toFixed(3); }
-    const R = mob ? W * .34 : Math.min(330, W * .2), dy = mob ? 46 : 62, F = D3 ? D3.F : 900;
+    if (ribOn) { rib.style.opacity = ribOp.toFixed(3); ribHi.style.opacity = calm ? 0 : (D3 ? ribOp * .18 : Math.min(.35, op * .5)).toFixed(3); }
+    const R = mob ? W * .34 : Math.min(330, W * .2), dy = (mob ? 46 : 62) * (D3 ? D3.gap : 1), F = D3 ? D3.F : 900;
     const zNear = D3 ? F * (1 - 1 / D3.near) : 0, wid = [];
     /* start tam, gdzie kończą się schody z hero (niżej, bardziej w lewo), potem na swoje miejsce;
        przy final CTA lekko w prawo, żeby nie wchodzić pod akapit */
@@ -205,8 +206,8 @@
       el.style.zIndex = D3 ? Math.round(50 + r * 5) : Math.round(front * 100);   // 3D: bliższy (niższy) stopień na wierzchu
       /* głębia bez filter:blur — blur na ruchomych elementach co klatkę zjadał budżet klatki na telefonach */
       pts.push([px, py + 10 * k]);
-      /* taśma: szerokość maleje z odległością i „skręca się” co parę stopni (zwężenie do 30%) */
-      if (D3) wid.push((mob ? 15 : 26) * k * (.3 + .7 * Math.abs(Math.cos(th * 1.7 + i * .55))));
+      /* nić: grubość maleje z odległością (ok. 5 px przy widzu, 1–2 px w głębi) */
+      if (D3) wid.push(Math.max(1.2, (mob ? 3 : 4.5) * k));
     }
     if (ribOn && pts.length > 2) {
       let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
@@ -215,7 +216,7 @@
         d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
       }
       rib.setAttribute('d', D3 ? band(pts, wid) : d); ribHi.setAttribute('d', d);
-      if (!calm) ribHi.style.strokeDashoffset = (-tt * 140 % 1400).toFixed(0);   // błysk biegnący po wstędze
+      if (!calm && !D3) ribHi.style.strokeDashoffset = (-tt * 140 % 1400).toFixed(0);   // błysk biegnący po wstędze
     }
   }
   requestAnimationFrame(frame);
