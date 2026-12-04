@@ -4434,7 +4434,7 @@ async function buy(key){
   const bc=window._buyCode||{};
   const coupon=bc.coupon||null, promo=bc.promo||null;
   if(!buyConsentsOk()){
-    buyErr('Please accept the required declarations before purchasing.');
+    buyErr('Please accept the declaration before purchasing.');
     syncBuyConsent();
     return;
   }

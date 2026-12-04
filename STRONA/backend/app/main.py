@@ -1817,7 +1817,7 @@ def checkout(payload: CheckoutIn, request: Request,
     try:
         if not payload.consent_terms:
             raise HTTPException(
-                400, "Please accept the required purchase declarations before continuing")
+                400, "Please accept the purchase declaration before continuing")
         if legal.is_restricted(_kraj_z_ip(request)) or legal.is_restricted(payload.phone_country):
             raise HTTPException(403, legal.RESTRICTED_MESSAGE)
         # Te trzy pola ida prosto do formularza rejestracji konta demo u brokera,
@@ -15300,7 +15300,7 @@ def pay_start(request: Request, token: str, payload: PayStartIn | None = None,
         zgody = bool(payload and payload.consent_terms)
         if not zgody and not od_partnera:
             raise HTTPException(
-                400, "Please accept the required purchase declarations before continuing")
+                400, "Please accept the purchase declaration before continuing")
         if legal.is_restricted(_kraj_z_ip(request)):
             raise HTTPException(403, legal.RESTRICTED_MESSAGE)
         if zgody:
