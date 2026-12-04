@@ -120,7 +120,8 @@ def _zapisz(session, klucz: str, wartosc) -> None:
 
 
 def _pusty_cfg() -> dict:
-    return {"bots": [], "channels": [], "mirrors": [], "leads_backup": "", "dm_bot": ""}
+    return {"bots": [], "channels": [], "mirrors": [], "leads_backup": "", "dm_bot": "",
+            "off_bots": [], "off_channels": []}
 
 
 def cfg(session) -> dict:
@@ -130,7 +131,7 @@ def cfg(session) -> dict:
     return wynik
 
 
-_CACHE: dict = {"t": 0.0, "cfg": None}
+_CACHE: dict = {"t": 0.0, "cfg": None, "blokady": None}
 
 
 def _cfg_z_pamieci() -> dict:
@@ -140,15 +141,71 @@ def _cfg_z_pamieci() -> dict:
     from .db import SessionLocal
     session = SessionLocal()
     try:
-        _CACHE["cfg"] = cfg(session)
+        dane = cfg(session)
+        sprawdzenie = _wczytaj(session, KLUCZ_SPRAWDZENIE, None) or {}
     finally:
         session.close()
+    _CACHE["blokady"] = _policz_blokady(dane, sprawdzenie)
+    _CACHE["cfg"] = dane
     _CACHE["t"] = time.monotonic()
-    return _CACHE["cfg"]
+    return dane
 
 
 def _uniewaznij_cache() -> None:
     _CACHE["cfg"] = None
+    _CACHE["blokady"] = None
+
+
+# --------------------------------------------------------------------------- #
+#  Wyłączniki: bot i kanał                                                    #
+# --------------------------------------------------------------------------- #
+# Metody, które niczego nie publikują — działają także dla wyłączonego bota
+# i kanału, bo bez nich panel nie umiałby nawet pokazać, co jest wyłączone.
+_DIAGNOSTYKA = {"getMe", "getWebhookInfo", "setWebhook", "deleteWebhook", "getChat",
+                "getChatMember", "getChatAdministrators", "getChatMemberCount", "getFile",
+                "getUpdates"}
+
+
+def _policz_blokady(dane: dict, sprawdzenie: dict) -> tuple[set, set]:
+    """`(tokeny wyłączonych botów, adresy wyłączonych kanałów)` — małe litery."""
+    off_b = set(dane.get("off_bots") or [])
+    off_k = set(dane.get("off_channels") or [])
+    tokeny = {b["token"] for b in boty(dane) if b["key"] in off_b and b["token"]}
+    czaty = set()
+    for k in kanaly(dane):
+        if k["key"] not in off_k:
+            continue
+        czaty.add(str(k["chat"]).lower())
+        if k.get("username"):
+            czaty.add("@" + str(k["username"]).lower())
+        info = (sprawdzenie.get("channels") or {}).get(k["key"]) or {}
+        if info.get("id"):
+            czaty.add(str(info["id"]).lower())
+        if info.get("username"):
+            czaty.add("@" + str(info["username"]).lower())
+    return tokeny, czaty
+
+
+def blokada(metoda: str, chat_id, token: str) -> str:
+    """Powód odmowy, gdy bot albo kanał jest wyłączony w panelu; pusty = wolno.
+
+    Wołane z `telegram._strzal_json`, czyli z KAŻDEJ wysyłki: wyłącznik
+    w panelu ma działać naprawdę, a nie tylko chować pozycję z listy.
+    Wyłączony bot leadów to automatycznie przejście na bota zapasowego,
+    bo dla wywołującego wygląda jak zwykła odmowa Telegrama."""
+    if metoda in _DIAGNOSTYKA:
+        return ""
+    try:
+        _cfg_z_pamieci()
+        tokeny, czaty = _CACHE["blokady"] or (set(), set())
+    except Exception as e:  # pragma: no cover - baza; lepiej wysłać niż zgubić
+        print(f"[tgpanel] wyłączniki nieczytelne: {e}")
+        return ""
+    if token and token in tokeny:
+        return "bot is switched off in the admin panel"
+    if chat_id is not None and str(chat_id).lower() in czaty:
+        return "channel is switched off in the admin panel"
+    return ""
 
 
 # --------------------------------------------------------------------------- #
@@ -426,7 +483,8 @@ def sprawdz(session, adres_webhooka: str) -> dict:
 #  Zmiany do zatwierdzenia                                                    #
 # --------------------------------------------------------------------------- #
 AKCJE = ("add_bot", "remove_bot", "add_channel", "remove_channel",
-         "set_mirror", "remove_mirror", "set_leads_backup", "set_dm_bot")
+         "set_mirror", "remove_mirror", "set_leads_backup", "set_dm_bot",
+         "set_bot_on", "set_channel_on")
 
 
 class ZlaZmiana(ValueError):
@@ -504,10 +562,10 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
         if zrodlo == cel:
             raise ZlaZmiana("Source and target must be different channels.")
         klucze_botow = {b["key"] for b in boty(dane)}
+        # Pusta lista = automat (patrz `_kolejnosc_botow`): który bot da radę,
+        # ten kopiuje. Ręczna kolejność zostaje dla „Advanced".
         lista = [str(x) for x in (d.get("bots") or []) if str(x) in klucze_botow]
         lista = list(dict.fromkeys(lista))
-        if not lista:
-            raise ZlaZmiana("Pick at least one bot.")
         mid = str(d.get("id") or "") or secrets.token_hex(4)
         istnieje = any(m["id"] == mid for m in dane["mirrors"])
         if not istnieje and any(m["source"] == zrodlo and m["target"] == cel for m in dane["mirrors"]):
@@ -519,6 +577,20 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
              "backlog_from": _int(d.get("backlog_from", 1), 1, 10_000_000, "First post"),
              "backlog_to": _int(d.get("backlog_to", 0), 0, 10_000_000, "Last post"),
              "live": bool(d.get("live", True)), "active": bool(d.get("active", True))}
+        # Historia: `history` w uproszczonym formularzu. Koniec zakresu bierzemy
+        # sami z publicznego archiwum kanału — admin nie musi znać numerów.
+        if "history" in d:
+            if not d.get("history"):
+                p["backlog_to"] = 0
+            elif not p["backlog_to"]:
+                spr = (_wczytaj(session, KLUCZ_SPRAWDZENIE, None) or {}).get("channels") or {}
+                kan = klucze_kan[zrodlo]
+                uchwyt = (str(kan["chat"]) if str(kan["chat"]).startswith("@")
+                          else "@" + (kan.get("username") or (spr.get(zrodlo) or {}).get("username") or ""))
+                p["backlog_to"] = ostatni_post(uchwyt) if len(uchwyt) > 1 else 0
+                if not p["backlog_to"]:
+                    raise ZlaZmiana("Could not read the old channel's last post number — "
+                                    "type it under Advanced, or untick the history.")
         if p["backlog_to"] and p["backlog_to"] < p["backlog_from"]:
             raise ZlaZmiana("Last post must not be before the first one.")
         opis = (f'{"Edit" if istnieje else "Add"} mirror {klucze_kan[zrodlo]["title"]} → '
@@ -541,6 +613,20 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
             raise ZlaZmiana("Unknown bot.")
         nazwa = next((b["label"] for b in boty(dane) if b["key"] == klucz), "main bot")
         return {"bot": klucz}, f"Admin DMs bot: {nazwa}"
+    if akcja == "set_bot_on":
+        klucz = str(d.get("key") or "")
+        b = next((x for x in boty(dane) if x["key"] == klucz), None)
+        if not b:
+            raise ZlaZmiana("Unknown bot.")
+        wl = bool(d.get("on"))
+        return {"key": klucz, "on": wl}, f'{"Switch ON" if wl else "Switch OFF"} bot {b.get("username") and "@" + b["username"] or b["label"]}'
+    if akcja == "set_channel_on":
+        klucz = str(d.get("key") or "")
+        k = next((x for x in kanaly(dane) if x["key"] == klucz), None)
+        if not k:
+            raise ZlaZmiana("Unknown channel.")
+        wl = bool(d.get("on"))
+        return {"key": klucz, "on": wl}, f'{"Switch ON" if wl else "Switch OFF"} channel {k["title"]}'
     raise ZlaZmiana("Unknown action.")
 
 
@@ -591,10 +677,10 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
             ok, powod = telegram._strzal("deleteWebhook", {}, None, None, b["token"])
             notatka = "webhook removed" if ok else f"webhook not removed: {powod}"
         dane["bots"] = [x for x in dane["bots"] if x["key"] != p["key"]]
+        dane["off_bots"] = [k for k in dane.get("off_bots") or [] if k != p["key"]]
         for m in dane["mirrors"]:
-            m["bots"] = [k for k in m["bots"] if k != p["key"]]
-            if not m["bots"]:
-                m["active"] = False
+            if m["bots"]:
+                m["bots"] = [k for k in m["bots"] if k != p["key"]]
         if dane["leads_backup"] == p["key"]:
             dane["leads_backup"] = ""
         if dane["dm_bot"] == p["key"]:
@@ -607,6 +693,7 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
         if any(p["key"] in (m.get("source"), m.get("target")) for m in dane["mirrors"]):
             raise ZlaZmiana("A mirror uses this channel — remove the mirror first.")
         dane["channels"] = [k for k in dane["channels"] if k["key"] != p["key"]]
+        dane["off_channels"] = [k for k in dane.get("off_channels") or [] if k != p["key"]]
     elif akcja == "set_mirror":
         stare = next((m for m in dane["mirrors"] if m["id"] == p["id"]), None)
         dane["mirrors"] = [m for m in dane["mirrors"] if m["id"] != p["id"]] + [p]
@@ -628,6 +715,15 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
         dane["leads_backup"] = p["bot"]
     elif akcja == "set_dm_bot":
         dane["dm_bot"] = p["bot"]
+    elif akcja in ("set_bot_on", "set_channel_on"):
+        pole = "off_bots" if akcja == "set_bot_on" else "off_channels"
+        off = [k for k in dane.get(pole) or [] if k != p["key"]]
+        dane[pole] = off if p["on"] else off + [p["key"]]
+        # Nowy zestaw botów lustra trzeba sprawdzić od nowa, nie za pół godziny.
+        stan = _wczytaj(session, KLUCZ_STAN, {})
+        for st in stan.values():
+            st.pop("access_at", None)
+        _zapisz(session, KLUCZ_STAN, stan)
     _zapisz(session, KLUCZ_CFG, dane)
     return notatka
 
@@ -682,7 +778,23 @@ def z_kanalu(session, post: dict) -> int:
         session.add(TgCopy(mirror=m["id"], kind="live", source_msg=mid))
         n += 1
     session.commit()
+    if n:
+        _od_razu(session)
     return n
+
+
+def _od_razu(session) -> None:
+    """Kopia w tym samym żądaniu, w którym post wyszedł na stary kanał.
+
+    Lustro ma działać jak wysyłka na oba kanały naraz, a tick z ruchu albo
+    z crona potrafi przyjść za kilka godzin. Rytm i blokada zostają —
+    gdy trwa odbudowa historii albo inna instancja trzyma blokadę, wiersz
+    czeka na zwykły przebieg."""
+    try:
+        tick(session, skok=1)
+    except Exception as e:  # pragma: no cover - wiersz i tak czeka w kolejce
+        session.rollback()
+        print(f"[tgpanel] kopia od razu nieudana: {e}")
 
 
 def po_publikacji(session, chat: dict, message_id) -> int:
@@ -716,6 +828,8 @@ def edycja_po_publikacji(session, chat: dict, message_id, html_tresc: str,
                                                   ensure_ascii=False)))
             n += 1
         session.commit()
+        if n:
+            _od_razu(session)
         return n
     except Exception as e:  # pragma: no cover
         session.rollback()
@@ -752,6 +866,8 @@ def edycja_z_kanalu(session, post: dict, token_odbiorcy: str) -> int:
                            payload=json.dumps(_tresc_edycji(post, via), ensure_ascii=False)))
         n += 1
     session.commit()
+    if n:
+        _od_razu(session)
     return n
 
 
@@ -798,6 +914,15 @@ def _odstep_s(m: dict) -> float:
     return godzin * 3600 / max(1, int(m.get("per_day") or 1))
 
 
+def _kolejnosc_botow(dane: dict, m: dict) -> list[str]:
+    """Boty lustra w kolejności prób. Pusta lista w lustrze = automat: najpierw
+    boty dodane w panelu (nasze), potem z env. Wyłączone odpadają zawsze."""
+    off = set(dane.get("off_bots") or [])
+    lista = m.get("bots") or ([b["key"] for b in boty(dane) if b["source"] == "panel"]
+                              + [b["key"] for b in boty(dane) if b["source"] == "env"])
+    return [k for k in lista if k not in off]
+
+
 def _boty_z_dostepem(dane: dict, m: dict, s: dict) -> list[str]:
     """Boty lustra, które są adminem źródła i mogą pisać w celu (z cache)."""
     if s.get("access_at") and time.time() - s["access_at"] < DOSTEP_TTL_S:
@@ -805,7 +930,7 @@ def _boty_z_dostepem(dane: dict, m: dict, s: dict) -> list[str]:
     zrodlo, cel = czat_kanalu(dane, m["source"]), czat_kanalu(dane, m["target"])
     wszystkie = {b["key"]: b for b in boty(dane)}
     dobre, powody = [], []
-    for klucz in m["bots"]:
+    for klucz in _kolejnosc_botow(dane, m):
         b = wszystkie.get(klucz)
         if not b or not b["token"]:
             powody.append(f"{klucz}: no token")
@@ -1030,6 +1155,8 @@ def widok(session) -> dict:
             "mirrors": lustra,
             "leads_backup": dane["leads_backup"],
             "dm_bot": dane["dm_bot"],
+            "off_bots": dane.get("off_bots") or [],
+            "off_channels": dane.get("off_channels") or [],
             "changes": [_publiczna_zmiana(z) for z in zmiany[:60]],
             "check": _wczytaj(session, KLUCZ_SPRAWDZENIE, None),
             "copies": [{"id": c.id, "mirror": c.mirror, "kind": c.kind, "source_msg": c.source_msg,

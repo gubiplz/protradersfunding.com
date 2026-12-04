@@ -347,7 +347,9 @@ def test_edycja_na_starym_kanale_przechodzi_na_kopie(tg, monkeypatch):
                     "message_id": 1, "chat": {"id": int(STARY), "type": "channel"},
                     "text": "poprawione", "entities": [{"type": "bold", "offset": 0, "length": 3}]}},
                 headers={"X-Telegram-Bot-Api-Secret-Token": SEKRET_GLOWNY})
-    assert _tick()["edited"] == 1
+    # Edycja idzie na kopię od razu, w tym samym żądaniu — bez czekania na tick.
+    assert tg.ile("editMessageText") == 1
+    assert _tick()["edited"] == 0
     edycja = next(p for t, m, p in tg.wywolania if m == "editMessageText")
     assert edycja["text"] == "poprawione"
     assert edycja["chat_id"] == NOWY

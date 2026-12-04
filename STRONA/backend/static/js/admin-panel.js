@@ -671,20 +671,21 @@ const VIEWS={
   _postyKolejki=Object.fromEntries(posty.map(p=>[p.id,p]));
   _tytulyKanalow=Object.fromEntries((kan||[]).map(k=>[k.key,k.title]));
   const wKolejce=posty.filter(p=>p.status!=='published').length;
+  /* Trzy podzakładki zamiast jednej ściany: przegląd (payouty, track record,
+     zasięg), boty i kanały, kolejka postów. Wybór zostaje w localStorage,
+     żeby powrót do zakładki nie wyrzucał na początek. */
+  const sub=typeof tgbZakladka==='function'?tgbZakladka():'overview';
+  const czeka=tgp?(tgp.changes||[]).filter(z=>z.status==='pending').length:0;
+  const podzakladki=[['overview','Overview',''],
+    ['bots','Bots &amp; channels',czeka?` <span class="count-pill">${czeka}</span>`:''],
+    ['queue','Posting queue',wKolejce?` <span class="count-pill">${wKolejce}</span>`:'']];
   $('view').innerHTML=`
     ${alarm}
-    ${typeof tgbPanelHtml==='function'?tgbPanelHtml(tgp):''}
-    <div class="tg-cols">
-      <div class="tg-col">
-        ${payoutCardHtml(pb)}
-        ${trackRecordCardHtml(tr)}
-      </div>
-      <div class="tg-col">
-        ${reachCardHtml(rc)}
-      </div>
-    </div>
-
-    <div class="sec-card" style="margin-top:16px">
+    <div class="seg" role="tablist" style="margin:0 0 16px;display:inline-flex">${podzakladki.map(([k,l,n])=>
+      `<button role="tab" data-all="1" aria-selected="${sub===k}" class="${sub===k?'on':''}" onclick="tgbUstawZakladke('${k}')">${l}${n}</button>`).join('')}</div>
+    ${sub==='bots'?(typeof tgbPanelHtml==='function'?tgbPanelHtml(tgp):'')
+    :sub==='queue'?`
+    <div class="sec-card">
       <h3>Posting queue <span class="count-pill">${wKolejce} waiting</span></h3>
       <div class="muted" style="font-size:12.5px;margin-bottom:10px">
         The tick releases <b>one overdue post per run</b>, so content comes back at a rhythm
@@ -711,7 +712,16 @@ const VIEWS={
         <thead><tr><th>Channel</th><th>Body</th><th>Proof</th><th>Status</th><th>Scheduled</th><th class="no-sort"></th></tr></thead>
         <tbody>${posty.map(wiersz).join('')}</tbody></table></div>`
         :`<div class="muted">The queue is empty.</div>`}
-    </div>`;
+    </div>`
+    :`<div class="tg-cols">
+      <div class="tg-col">
+        ${payoutCardHtml(pb)}
+        ${trackRecordCardHtml(tr)}
+      </div>
+      <div class="tg-col">
+        ${reachCardHtml(rc)}
+      </div>
+    </div>`}`;
  },
  async overview(){
   const [s,pay,kyc,tick,orders]=await Promise.all([

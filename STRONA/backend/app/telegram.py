@@ -176,6 +176,16 @@ def _strzal_json(metoda: str, pola: dict[str, str],
     token = token or settings.telegram_bot_token
     if not token:
         return False, "no bot token or channel", {}
+    # Wyłączniki z panelu Telegram (bot albo kanał OFF). Import leniwy:
+    # `tgpanel` sam korzysta z tego modułu.
+    try:
+        from . import tgpanel
+        stop = tgpanel.blokada(metoda, (pola or {}).get("chat_id"), token)
+    except Exception as e:  # pragma: no cover - lepiej wysłać niż zgubić
+        print(f"[telegram] wyłączniki niedostępne: {e}")
+        stop = ""
+    if stop:
+        return False, stop, {}
     # Metoda bez pól (getMe) nie ma z czego zbudować multiparta, a części bez
     # ANI JEDNEJ granicy Telegram odbija jako HTTP 400 — pusty JSON przechodzi.
     if pola or plik:

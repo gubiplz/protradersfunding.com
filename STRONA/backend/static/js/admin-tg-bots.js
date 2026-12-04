@@ -12,6 +12,13 @@
 
 let _tgb=null;
 
+/* Podzakładka widoku Telegram: overview | bots | queue (patrz VIEWS.telegram). */
+function tgbZakladka(){
+  const z=localStorage.getItem('admin.tg.sub');
+  return ['overview','bots','queue'].includes(z)?z:'overview';
+}
+function tgbUstawZakladke(z){localStorage.setItem('admin.tg.sub',z);go('telegram')}
+
 const TGB_ROLE={
   'env:main':'Payouts, Account Management, Track Record channels · admin DMs by default',
   'env:leads':'Leads chat',
@@ -19,6 +26,12 @@ const TGB_ROLE={
 
 function tgbBot(k){return (_tgb&&_tgb.bots.find(b=>b.key===k))||{key:k,label:k}}
 function tgbKanal(k){return (_tgb&&_tgb.channels.find(c=>c.key===k))||{key:k,title:k}}
+function tgbPrzelacznik(rodzaj,klucz,wl){
+  /* ON/OFF jako zmiana do zatwierdzenia — jak cała reszta konfiguracji. */
+  return `<button class="btn-o sm" style="min-width:58px;${wl?'':'color:var(--red);border-color:var(--red)'}"
+    onclick="tgbWlacz('${jsq(rodzaj)}','${jsq(klucz)}',${wl?'false':'true'})"
+    title="${wl?'On — click to propose switching it off':'Off — nothing is sent. Click to propose switching it on'}">${wl?'ON':'OFF'}</button>`;
+}
 function tgbNazwaBota(b){
   const u=b.username||(_tgb&&_tgb.check&&_tgb.check.bots[b.key]&&_tgb.check.bots[b.key].username);
   return u?'@'+u:b.label;
@@ -73,7 +86,8 @@ function tgbPanelHtml(d){
       const role=[TGB_ROLE[b.key]||'',d.leads_backup===b.key?'backup for leads':'',
                   d.dm_bot===b.key?'admin DMs':''].filter(Boolean).join(' · ')||'<span class="muted">mirrors only</span>';
       const sb=spr.bots[b.key]||{};
-      return `<tr><td><b>${esc(tgbNazwaBota(b))}</b>${sb.error?`<div style="color:var(--red);font-size:12px">${esc(sb.error)}</div>`:''}
+      const wl=!(d.off_bots||[]).includes(b.key);
+      return `<tr style="${wl?'':'opacity:.55'}"><td>${tgbPrzelacznik('bot',b.key,wl)} <b>${esc(tgbNazwaBota(b))}</b>${sb.error?`<div style="color:var(--red);font-size:12px">${esc(sb.error)}</div>`:''}
           ${b.token_ok?'':'<div style="color:var(--red);font-size:12px">token unreadable — add the bot again</div>'}</td>
         <td>${b.source==='env'?`<span class="mono">${esc(b.env)}</span><div class="muted" style="font-size:11px">change in Vercel</div>`
             :`panel<div class="muted" style="font-size:11px">${esc(b.added_by||'')} ${b.added_at?dstr(b.added_at):''}</div>`}</td>
@@ -93,7 +107,8 @@ function tgbPanelHtml(d){
       ${d.bots.map(b=>`<th>${esc(tgbNazwaBota(b))}</th>`).join('')}<th></th></tr></thead><tbody>
     ${d.channels.map(c=>{
       const info=spr.channels[c.key]||{};
-      return `<tr><td><b>${esc(c.title)}</b><div class="muted mono" style="font-size:11px">${esc(c.chat)}${info.title&&info.title!==c.title?' · '+esc(info.title):''}</div>
+      const wl=!(d.off_channels||[]).includes(c.key);
+      return `<tr style="${wl?'':'opacity:.55'}"><td>${tgbPrzelacznik('channel',c.key,wl)} <b>${esc(c.title)}</b><div class="muted mono" style="font-size:11px">${esc(c.chat)}${info.title&&info.title!==c.title?' · '+esc(info.title):''}</div>
           ${c.source==='env'?`<div class="muted" style="font-size:11px">${esc(c.env)}</div>`:''}</td>
         ${d.bots.map(b=>`<td>${tgbKomorka(spr.matrix[b.key+'|'+c.key])}</td>`).join('')}
         <td style="text-align:right">${c.source==='panel'?`<button class="btn-o sm" onclick="tgbUsunKanal('${jsq(c.key)}')">Remove</button>`:''}</td></tr>`}).join('')}
@@ -114,49 +129,60 @@ function tgbPanelHtml(d){
     </div>
     <div style="margin-top:10px"><button class="btn-o sm" onclick="tgbRole()">Propose roles</button></div>`;
 
-  const lustra=`${d.mirrors.length?`<table class="tbl"><thead><tr><th>From → to</th><th>Rhythm</th><th>History</th><th>Live</th><th>Bots</th><th></th></tr></thead><tbody>
+  /* Lustro = te same posty na starym i nowym kanale. Formularz pyta tylko
+     o to, co admin wie: który kanał na który i czy odbudować historię.
+     Bota dobiera panel (ten, który ma dostęp do obu kanałów), koniec
+     historii czyta z publicznego archiwum; reszta siedzi w „Advanced". */
+  const lustra=`${d.mirrors.length?`<table class="tbl"><thead><tr><th>Old → new channel</th><th>New posts</th><th>Old posts (history)</th><th>Copies with</th><th></th></tr></thead><tbody>
     ${d.mirrors.map(m=>{
       const koniec=m.backlog_to||0;
-      const hist=!koniec?'<span class="muted">none</span>'
-        :m.backlog_done?`<span style="color:var(--green)">done</span> · ${m.copied} copied`
-        :`post <b>${m.next_id}</b> of ${koniec} · ${m.copied} copied${m.last_at?`<div class="muted" style="font-size:11px">last ${dstr(m.last_at)}</div>`:''}`;
+      const hist=!koniec?'<span class="muted">not copied</span>'
+        :m.backlog_done?`<span style="color:var(--green)">✓ done</span>`
+        :`${Math.max(0,m.next_id-1)} of ${koniec} · ${m.per_day}/day${m.last_at?`<div class="muted" style="font-size:11px">last ${dstr(m.last_at)}</div>`:''}`;
       const blad=m.error||(m.access&&!m.access.length?m.access_error:'');
+      const zywe=!m.live?'<span class="muted">off</span>'
+        :koniec&&!m.backlog_done?'<span class="muted">after the history</span>'
+        :`<span style="color:var(--green)">✓ same time</span>${m.queued?` · ${m.queued} waiting`:''}`;
       return `<tr><td><b>${esc(tgbKanal(m.source).title)}</b> → <b>${esc(tgbKanal(m.target).title)}</b>
-          ${m.active?'':'<span class="chip">paused</span>'}
+          ${m.active?'':' <span class="chip">paused</span>'}
           ${blad?`<div style="color:var(--red);font-size:12px;margin-top:3px">${esc(blad)}</div>`:''}</td>
-        <td>${m.per_day}/day · ${String(m.hour_from).padStart(2,'0')}–${String(m.hour_to).padStart(2,'0')} UTC<div class="muted" style="font-size:11px">every ~${m.gap_min} min</div></td>
+        <td>${zywe}</td>
         <td>${hist}</td>
-        <td>${m.live?`on${m.queued?` · ${m.queued} waiting`:''}`:'<span class="muted">off</span>'}</td>
-        <td style="font-size:12px">${m.bots.map((k,i)=>`${i?'then ':''}${esc(tgbNazwaBota(tgbBot(k)))}`).join('<br>')}
-          ${m.access&&m.access.length?`<div class="muted" style="font-size:11px">can copy: ${m.access.map(k=>esc(tgbNazwaBota(tgbBot(k)))).join(', ')}</div>`:''}</td>
+        <td style="font-size:12px">${m.access&&m.access.length?esc(tgbNazwaBota(tgbBot(m.access[0])))
+            :m.bots.length?m.bots.map(k=>esc(tgbNazwaBota(tgbBot(k)))).join(' → '):'<span class="muted">automatic</span>'}</td>
         <td style="white-space:nowrap;text-align:right">
-          <button class="btn-o sm" onclick="tgbEdytujLustro('${jsq(m.id)}')">Edit</button>
           <button class="btn-o sm" onclick="tgbPrzelaczLustro('${jsq(m.id)}')">${m.active?'Pause':'Resume'}</button>
-          ${!m.backlog_done&&koniec?`<button class="btn-o sm" onclick="tgbKursor('${jsq(m.id)}',${m.next_id})" title="Jump the history to another post number">Jump</button>`:''}
+          <button class="btn-o sm" onclick="tgbEdytujLustro('${jsq(m.id)}')">Edit</button>
           <button class="btn-o sm" onclick="tgbUsunLustro('${jsq(m.id)}')">Remove</button></td></tr>`}).join('')}
     </tbody></table>`:'<div class="muted">No mirrors yet.</div>'}
     <div id="tgb-lustro" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
       <input type="hidden" id="tgb-m-id">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-        <label>Old channel (source)<select id="tgb-m-src" class="inp">${opcjeKanalow('')}</select></label>
-        <label>New channel (target)<select id="tgb-m-dst" class="inp">${opcjeKanalow('')}</select></label>
-        <label>Copies with<select id="tgb-m-b1" class="inp">${opcjeBotow('','—')}</select></label>
-        <label>Then, if it cannot<select id="tgb-m-b2" class="inp">${opcjeBotow('','No second bot')}</select></label>
-        <label>Posts per day<input id="tgb-m-pd" class="inp" type="number" min="1" max="96" value="4"></label>
-        <label>Window (UTC hours)<span style="display:flex;gap:6px"><input id="tgb-m-hf" class="inp" type="number" min="0" max="23" value="8">
-          <input id="tgb-m-ht" class="inp" type="number" min="1" max="24" value="22"></span></label>
-        <label>History from post #<input id="tgb-m-od" class="inp" type="number" min="1" value="1"></label>
-        <label>…to post # <a href="#" onclick="tgbOstatni();return false" style="font-size:12px">find last</a>
-          <input id="tgb-m-do" class="inp" type="number" min="0" value="0"></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label style="flex:1;min-width:220px">Old channel<select id="tgb-m-src" class="inp">${opcjeKanalow('')}</select></label>
+        <span style="padding-bottom:10px">→</span>
+        <label style="flex:1;min-width:220px">New channel<select id="tgb-m-dst" class="inp">${opcjeKanalow('')}</select></label>
       </div>
-      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="tgb-m-live" type="checkbox" checked>
-        Copy new posts and edits as they happen (after the history is done)</label>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input id="tgb-m-hist" type="checkbox" checked>
+        Also copy the old posts, <input id="tgb-m-pd" class="inp" type="number" min="1" max="96" value="4" style="width:64px"> a day</label>
+      <details style="margin-top:8px"><summary class="muted" style="font-size:12.5px">Advanced</summary>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:8px">
+          <label>Old posts only between (UTC)<span style="display:flex;gap:6px"><input id="tgb-m-hf" class="inp" type="number" min="0" max="23" value="8">
+            <input id="tgb-m-ht" class="inp" type="number" min="1" max="24" value="22"></span></label>
+          <label>From post #<input id="tgb-m-od" class="inp" type="number" min="1" value="1"></label>
+          <label>To post # <span class="muted" style="font-size:11px">(0 = latest)</span><input id="tgb-m-do" class="inp" type="number" min="0" value="0"></label>
+          <label>Copy with<select id="tgb-m-b1" class="inp">${opcjeBotow('','Automatic')}</select></label>
+          <label>Then<select id="tgb-m-b2" class="inp">${opcjeBotow('','—')}</select></label>
+        </div>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="tgb-m-live" type="checkbox" checked>
+          Send new posts and edits to the new channel at the same time</label>
+      </details>
       <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn-p sm" onclick="tgbZapiszLustro()">Propose mirror</button>
+        <button class="btn-p sm" onclick="tgbZapiszLustro()">Propose</button>
         <button class="btn-o sm" onclick="tgbWyczyscLustro()">Clear</button>
       </div>
-      <div class="muted" style="font-size:12px;margin-top:6px">The bot that copies must be an <b>admin of both</b> channels —
-        Telegram refuses anyone else. On a channel the post is signed by the channel, so nobody sees which bot posted it.</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Every post that goes out on the old channel goes out on the new one
+        at the same time — payouts, Account Management posts, Track Record posters and their edits. The copying bot
+        must be an <b>admin of both</b> channels; the panel picks one that is.</div>
     </div>`;
 
   const kopie=d.copies.length?`<details style="margin-top:14px"><summary>Recent copies (${d.copies.length})</summary>
@@ -185,7 +211,7 @@ function tgbPanelHtml(d){
     <h4 style="margin:6px 0 8px">Bots</h4>${boty}
     <h4 style="margin:18px 0 8px">Channels — who can do what</h4>${macierz}
     <h4 style="margin:18px 0 8px">Roles</h4>${role}
-    <h4 style="margin:18px 0 8px">Mirrors — old channel → new channel
+    <h4 style="margin:18px 0 8px">Same posts on the new channel
       <button class="btn-o sm" style="float:right" onclick="tgbTeraz()" title="One run now — the rhythm still applies">Run now</button></h4>${lustra}
     ${kopie}${hist}
   </div>`;
@@ -232,6 +258,10 @@ function tgbDodajKanal(){
   if(!c){toast('Paste the channel first.','err');return}
   tgbZaproponuj('add_channel',{chat:c,title:($('tgb-kanal-t').value||'').trim()});
 }
+function tgbWlacz(rodzaj,klucz,wl){
+  tgbZaproponuj(rodzaj==='bot'?'set_bot_on':'set_channel_on',{key:klucz,on:wl},
+    wl?'Switching on proposed — approve it at the top.':'Switching off proposed — approve it at the top. Until then it keeps sending.');
+}
 function tgbUsunKanal(k){tgbZaproponuj('remove_channel',{key:k})}
 function tgbRole(){
   const zapas=$('tgb-zapas').value,dm=$('tgb-dm').value;
@@ -240,16 +270,20 @@ function tgbRole(){
   if(zapas===(_tgb.leads_backup||'')&&dm===(_tgb.dm_bot||''))toast('Nothing changed.');
 }
 function tgbDaneLustra(){
+  const bots=[$('tgb-m-b1').value,$('tgb-m-b2').value].filter(Boolean);
   return {id:$('tgb-m-id').value||'',source:$('tgb-m-src').value,target:$('tgb-m-dst').value,
-    bots:[$('tgb-m-b1').value,$('tgb-m-b2').value].filter(Boolean),
+    bots,history:$('tgb-m-hist').checked,
     per_day:+$('tgb-m-pd').value,hour_from:+$('tgb-m-hf').value,hour_to:+$('tgb-m-ht').value,
     backlog_from:+$('tgb-m-od').value,backlog_to:+$('tgb-m-do').value,
     live:$('tgb-m-live').checked,active:true};
 }
-function tgbZapiszLustro(){tgbZaproponuj('set_mirror',tgbDaneLustra())}
+function tgbZapiszLustro(){
+  if($('tgb-m-src').value===$('tgb-m-dst').value){toast('Pick two different channels.','err');return}
+  tgbZaproponuj('set_mirror',tgbDaneLustra());
+}
 function tgbWyczyscLustro(){
   $('tgb-m-id').value='';$('tgb-m-od').value=1;$('tgb-m-do').value=0;
-  $('tgb-m-b1').value='';$('tgb-m-b2').value='';
+  $('tgb-m-b1').value='';$('tgb-m-b2').value='';$('tgb-m-hist').checked=true;$('tgb-m-live').checked=true;
 }
 function tgbEdytujLustro(id){
   const m=_tgb.mirrors.find(x=>x.id===id);if(!m)return;
@@ -257,6 +291,7 @@ function tgbEdytujLustro(id){
   $('tgb-m-b1').value=m.bots[0]||'';$('tgb-m-b2').value=m.bots[1]||'';
   $('tgb-m-pd').value=m.per_day;$('tgb-m-hf').value=m.hour_from;$('tgb-m-ht').value=m.hour_to;
   $('tgb-m-od').value=m.backlog_from;$('tgb-m-do').value=m.backlog_to;$('tgb-m-live').checked=!!m.live;
+  $('tgb-m-hist').checked=!!m.backlog_to;
   $('tgb-lustro').scrollIntoView({behavior:'smooth',block:'center'});
 }
 function tgbPrzelaczLustro(id){
@@ -266,20 +301,6 @@ function tgbPrzelaczLustro(id){
 async function tgbUsunLustro(id){
   if(!await askConfirm({title:'Remove this mirror?',body:'Copies already on the new channel stay. Waiting copies are dropped.',ok:'Propose',danger:true}))return;
   tgbZaproponuj('remove_mirror',{id});
-}
-async function tgbKursor(id,teraz){
-  const n=prompt('Continue the history from post number:',teraz);
-  if(!n)return;
-  try{await api(`/api/admin/tg-panel/mirrors/${encodeURIComponent(id)}/cursor`,{method:'POST',body:JSON.stringify({next_id:+n})});go('telegram')}
-  catch(e){toast(e.message,'err')}
-}
-async function tgbOstatni(){
-  const k=tgbKanal($('tgb-m-src').value);
-  const czat=k.username?'@'+k.username:k.chat;
-  if(!String(czat).startsWith('@')){toast('Only a public channel (@name) shows its last post number.','err');return}
-  try{const r=await api('/api/admin/tg-panel/last-post?chat='+encodeURIComponent(czat));
-    if(r.last){$('tgb-m-do').value=r.last;toast('Last post: #'+r.last)}else toast('Could not read it — type it in.','err')}
-  catch(e){toast(e.message,'err')}
 }
 async function tgbPomin(id){
   try{await api(`/api/admin/tg-panel/copies/${id}/skip`,{method:'POST'});go('telegram')}
