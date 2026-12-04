@@ -9874,6 +9874,59 @@ def admin_tgpanel_decide(zid: str, decyzja: Literal["approve", "reject"],
         session.close()
 
 
+@app.post("/api/admin/tg-panel/channels/{klucz}/make-me-admin",
+          dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_make_me_admin(klucz: str, authorization: str | None = Header(default=None)):
+    """Prawa admina kanału dla zalogowanego admina — przez bota, który je ma.
+    Konto Telegram bierzemy z parowania (Settings → Notifications), nie z formularza."""
+    aid = _admin_id(authorization)
+    session = SessionLocal()
+    try:
+        tr = session.get(Trader, aid) if aid else None
+        if not (tr and tr.telegram_user_id):
+            raise HTTPException(400, "Link your Telegram account first (Settings → Notifications → Telegram identity)")
+        return tgpanel.zrob_adminem(session, klucz, tr.telegram_user_id)
+    except tgpanel.ZlaZmiana as e:
+        raise HTTPException(400, str(e))
+    finally:
+        session.close()
+
+
+class TgAwansIn(BaseModel):
+    user: str = Field(min_length=1, max_length=64)
+
+
+@app.post("/api/admin/tg-panel/channels/{klucz}/promote",
+          dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_promote(klucz: str, payload: TgAwansIn):
+    """Admin kanału dla wskazanej osoby: numeryczne ID Telegrama albo @nick.
+
+    Bot API nie zamienia cudzego @nicka na ID, więc nick musi należeć do konta
+    sparowanego z panelem (Settings → Notifications). Kogo nie ma w kanale,
+    ten dostaje jednorazowy link — awans po jego dołączeniu, drugim kliknięciem."""
+    kto = payload.user.strip().replace("https://t.me/", "").replace("t.me/", "")
+    session = SessionLocal()
+    try:
+        if kto.lstrip("-").isdigit():
+            uid = kto
+        else:
+            nick = "@" + kto.lstrip("@")
+            tr = (session.query(Trader)
+                  .filter(func.lower(Trader.telegram_username) == nick.lower(),
+                          Trader.telegram_user_id.isnot(None)).first())
+            if not tr:
+                raise HTTPException(400, (
+                    f"{nick} is not linked to any panel account, and Telegram does not let bots "
+                    "look up a user by @username. Ask them for their numeric ID "
+                    "(e.g. from @userinfobot) and paste the number instead."))
+            uid = tr.telegram_user_id
+        return {**tgpanel.zrob_adminem(session, klucz, uid), "user_id": uid}
+    except tgpanel.ZlaZmiana as e:
+        raise HTTPException(400, str(e))
+    finally:
+        session.close()
+
+
 @app.post("/api/admin/tg-panel/bots/{klucz}/webhook", dependencies=[Depends(auth.require_admin)])
 def admin_tgpanel_webhook(klucz: str):
     """Kieruje webhook bota do nas — z jego sekretem i pełną listą update'ów."""

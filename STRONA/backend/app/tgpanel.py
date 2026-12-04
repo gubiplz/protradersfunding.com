@@ -491,6 +491,51 @@ class ZlaZmiana(ValueError):
     """Zmiana, której nie da się nawet zaproponować — z opisem dla admina."""
 
 
+def zrob_adminem(session, klucz_kanalu: str, uid: str) -> dict:
+    """Admin panelu dostaje prawa admina na kanale — nadaje je bot, który sam je ma.
+
+    Tokeny botów siedzą tylko na serwerze, a właściciel bywa poza kanałem, który
+    prowadzi bot. Telegram pozwala botowi AWANSOWAĆ członka, ale nie dodać kogoś
+    do kanału: kto jeszcze nie jest członkiem, dostaje jednorazowy link
+    i klika przycisk drugi raz. Bot daje dokładnie te prawa, które sam ma."""
+    dane = cfg(session)
+    chat = czat_kanalu(dane, klucz_kanalu)
+    if not chat:
+        raise ZlaZmiana("Unknown channel")
+    wybrany = None
+    for b in boty(dane):
+        if not b["token"]:
+            continue
+        ja = get_me(b["token"])
+        if not ja.get("id"):
+            continue
+        ok, _, d = _api("getChatMember", {"chat_id": chat, "user_id": ja["id"]}, b["token"])
+        if ok and d.get("status") == "administrator" and d.get("can_promote_members"):
+            wybrany = (b["token"], ja.get("username") or "", d)
+            break
+    if not wybrany:
+        raise ZlaZmiana("No bot on this channel has the “Add new admins” right")
+    token, bot, prawa_bota = wybrany
+    ok, _, czlonek = _api("getChatMember", {"chat_id": chat, "user_id": uid}, token)
+    status = czlonek.get("status") if ok else "none"
+    if status in ("creator", "administrator"):
+        return {"status": "already", "bot": bot}
+    if status not in ("member", "restricted"):
+        ok, powod, link = _api("createChatInviteLink",
+                               {"chat_id": chat, "member_limit": 1, "name": f"admin {uid}"[:32]},
+                               token)
+        if not ok:
+            raise ZlaZmiana(f"Telegram refused the invite link: {powod}")
+        return {"status": "join_first", "bot": bot, "invite_link": link.get("invite_link", "")}
+    # `can_be_edited` opisuje bota, a nie jest prawem do nadania.
+    prawa = {k: "true" for k, v in prawa_bota.items()
+             if k.startswith("can_") and k != "can_be_edited" and v is True}
+    ok, powod, _ = _api("promoteChatMember", {"chat_id": chat, "user_id": uid, **prawa}, token)
+    if not ok:
+        raise ZlaZmiana(f"Telegram refused: {powod}")
+    return {"status": "promoted", "bot": bot, "rights": sorted(prawa)}
+
+
 def _int(v, od: int, do: int, nazwa: str) -> int:
     try:
         n = int(v)
