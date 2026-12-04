@@ -92,7 +92,7 @@ l.href='/static/img/hero/stairs-'+(document.documentElement.dataset.theme==='dar
       <div class="hx-total">
         <div class="hx-fee-box"><small class="hx-lbl">One-time fee</small>
           <div class="hx-fee"><number-flow id="cfg-fee"{% if cfg %} data-v="{{ cfg.fee_raw }}"{% endif %}>{% if cfg %}${{ cfg.fee }}{% else %}—{% endif %}</number-flow></div>
-          <em class="hx-credit{% if cfg and cfg.instant %} is-off{% endif %}" id="cfg-fee-note">Credited with 1st payout</em></div>
+          <em class="hx-credit" id="cfg-fee-note"{% if cfg and cfg.instant %} hidden{% endif %}>Credited with 1st payout</em></div>
         <a class="btn btn-lg hx-cta" id="cfg-cta" href="{% if cfg %}/portal?buy={{ cfg.cta_key }}{% else %}/portal{% endif %}">{% if cfg %}{{ cfg.cta_label }}{% else %}Start this challenge{% endif %} <span class="arr" aria-hidden="true">→</span></a>
       </div>
       <div class="hx-under"><span class="cfg-fine" id="cfg-fine">{% if cfg %}{% if cfg.instant %}*One-time fee. Rewards depend on your trading.{% else %}*One-time fee, credited with your first payout. Rewards depend on your trading.{% endif %}{% else %}*Rewards depend on your trading.{% endif %}</span>
