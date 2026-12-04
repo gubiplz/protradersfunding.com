@@ -16,7 +16,7 @@
 }
 html[data-theme=dark]{
   --np-grouped:#0d1016;--np-cell:#161a23;--np-cell-hi:#1b202b;
-  --np-material:rgba(17,20,28,.82);--np-bar:rgba(17,20,28,.74);
+  --np-material:rgba(17,20,28,.82);--np-bar:rgba(13,16,22,.74);
   --np-hair:rgba(255,255,255,.1);--np-sep:rgba(255,255,255,.07);
   --np-fill:rgba(118,118,128,.24);--np-fill2:rgba(118,118,128,.36);
   --np-pill:#2c3140;--np-on:#30c48d;--np-tint:18%;
@@ -28,7 +28,7 @@ html[data-theme=dark] .np-scrim{background:rgba(0,0,0,.36)}
 .np-scrim.open{opacity:1;pointer-events:auto}
 @media(max-width:640px){.np-scrim{background:rgba(0,0,0,.42)}}
 
-.np{position:fixed;z-index:71;display:flex;flex-direction:column;overflow:hidden;color:var(--txt);font-family:var(--body);background:var(--np-material);-webkit-backdrop-filter:blur(44px) saturate(185%);backdrop-filter:blur(44px) saturate(185%);box-shadow:var(--np-shadow);visibility:hidden;transition:transform .6s var(--np-spring),opacity .28s var(--np-ease),visibility 0s linear .6s}
+.np{position:fixed;z-index:71;display:flex;flex-direction:column;overflow:hidden;color:var(--txt);font-family:var(--body);background:var(--np-grouped);box-shadow:var(--np-shadow);visibility:hidden;transition:transform .6s var(--np-spring),opacity .28s var(--np-ease),visibility 0s linear .6s}
 .np.open{visibility:visible;transition:transform .6s var(--np-spring),opacity .22s var(--np-ease),visibility 0s}
 .np button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .np svg{display:block;flex:none}
@@ -37,7 +37,7 @@ html[data-theme=dark] .np-scrim{background:rgba(0,0,0,.36)}
   .np.open{opacity:1;transform:none}
 }
 @media(max-width:640px){
-  .np{left:0;right:0;bottom:0;top:calc(var(--np-top) + 10px);border-radius:14px 14px 0 0;background:var(--np-grouped);transform:translateY(104%)}
+  .np{left:0;right:0;bottom:0;top:calc(var(--np-top) + 10px);border-radius:14px 14px 0 0;transform:translateY(104%)}
   .np.open{transform:none}
 }
 .np.dragging{transition:none}
@@ -53,7 +53,11 @@ html[data-theme=dark] .np-scrim{background:rgba(0,0,0,.36)}
 
 
 .np-grab{display:none}
-@media(max-width:640px){.np-segw,.np-day-h{background:color-mix(in srgb,var(--np-grouped) 88%,transparent)}}
+/* Panel jest nieprzezroczysty (--np-grouped) na kazdej szerokosci. Przyklejone paski
+   (zakladki .np-segw, naglowki dni .np-day-h) maja --np-bar, czyli ten sam odcien
+   polprzezroczysty: na pelnym tle panelu wychodzi identyczny kolor, wiec nie widac pasa.
+   Wczesniej na desktopie panel byl szklem (--np-material z rozmyciem strony) i paski
+   kladly na nim druga warstwe: w jasnym motywie wychodzily jasniejsze pasy (04.12). */
 @media(max-width:640px){.np-grab{display:block;flex:none;width:38px;height:5px;margin:6px auto -4px;border-radius:3px;background:var(--np-fill2)}}
 .np-bar{position:relative;z-index:6;flex:none;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:8px;height:54px;padding:0 10px}
 .np-bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.5px;background:var(--np-hair);opacity:0;transition:opacity .2s}

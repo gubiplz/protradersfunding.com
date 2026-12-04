@@ -35,7 +35,10 @@ html[data-theme=dark]{--ui-pic:#091428}
 /* render bez kafla: pliki maja kanal alfa (scripts/render_alpha.py), wiec obiekt
    lezy wprost na karcie w kazdym motywie. Kafel w kolorze renderu odcinal sie od
    szkla karty (trzy tony: karta, kafel, obrazek) */
-.ui-pic{background:none; display:grid; place-items:center}
+.ui-pic{background:none; display:grid; place-items:center; overflow:hidden}
+/* overflow:hidden zostaje celowo: w siatce karty (.mrw-card, .prog-card) komorka bez niego
+   rozpycha sie do szerokosci obrazka (np. bilet 178 px w kolumnie 128 px) i render wjezdza
+   na tekst. Marginesy renderow sa przezroczyste, wiec przyciecie niczego nie widac. */
 .ui-pic img{display:block; max-width:100%; height:100%; width:auto}
 .ui-pic .p-dark{display:none}
 html[data-theme=dark] .ui-pic .p-dark{display:block}
@@ -262,8 +265,11 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 :root:root body .mrw-card{display:grid; grid-template-columns:128px minmax(0,1fr); align-items:stretch; gap:0; padding:0; overflow:hidden;
   min-height:136px; background:var(--lg-sheen),var(--lg-fill-in,var(--lg-fill)); border:1px solid var(--ui-hair); border-radius:var(--ui-r2); opacity:1}
 .mrw-card > .ui-pic{align-self:stretch; height:auto; min-height:100%}
+/* obrazek szerszy od kolumny: sciezka siatki = szerokosc kolumny, obrazek na jej srodku
+   (bez tego siatka .ui-pic ma sciezke 178 px przyklejona do lewej i bilet ucina sie z prawej) */
+:is(.mrw-card,.prog-card) > .ui-pic{grid-template-columns:minmax(0,1fr)}
 /* render biletu ma szerokie marginesy w swoim kadrze 2:1, wiec obrazek jest szerszy od kafla i przyciety */
-.mrw-card > .ui-pic img{width:178px; max-width:none; height:auto}
+.mrw-card > .ui-pic img{width:178px; max-width:none; height:auto; justify-self:unsafe center}
 .mrw-body{padding:20px 20px; display:flex; flex-direction:column; gap:10px; justify-content:center; align-items:flex-start; min-width:0}
 .mrw-card .mrw-code b{white-space:nowrap; font-size:12.5px}
 .mrw-card .mrw-top{font:600 10.5px/1.2 var(--body); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
@@ -272,7 +278,7 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .mrw-card .mrw-go{width:auto}
 .mrw-card .mrw-code{background:transparent; align-self:stretch; padding:9px 10px 9px 14px}
 :root:root body .mrw-card.ready{border-color:var(--ui-gold-line);
-  background:linear-gradient(90deg,transparent 128px,var(--ui-gold-wash) 128px,transparent 82%),var(--lg-sheen),var(--lg-fill)}
+  background:linear-gradient(90deg,var(--ui-gold-wash),transparent 82%),var(--lg-sheen),var(--lg-fill)}
 .mrw-card.locked .mrw-label{color:var(--muted)}
 
 .ach-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:10px}
@@ -295,7 +301,7 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
   .ach-next-body{padding:22px 20px}
   :root:root body .mrw-card{grid-template-columns:112px minmax(0,1fr)}
   .mrw-card > .ui-pic img{width:150px}
-  :root:root body .mrw-card.ready{background:linear-gradient(90deg,transparent 112px,var(--ui-gold-wash) 112px,transparent 82%),var(--lg-sheen),var(--lg-fill)}
+  :root:root body .mrw-card.ready{background:linear-gradient(90deg,var(--ui-gold-wash),transparent 82%),var(--lg-sheen),var(--lg-fill)}
   .mrw-body{padding:16px}
   .ach-list{grid-template-columns:1fr}
 }
@@ -384,7 +390,7 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .prog-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
 .prog-card{display:grid; grid-template-columns:150px minmax(0,1fr); overflow:hidden}
 .prog-card > .ui-pic{min-height:100%}
-.prog-card > .ui-pic img{width:132px; height:auto; max-width:none}
+.prog-card > .ui-pic img{width:132px; height:auto; max-width:none; justify-self:unsafe center}
 .prog-card > .ui-pic img[src*="/rewards/"]{width:200px}
 .prog-body{padding:22px 24px; display:flex; flex-direction:column; gap:8px; min-width:0}
 .prog-body h3{font:700 19px/1.2 var(--display); letter-spacing:-.01em}
