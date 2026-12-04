@@ -20,18 +20,16 @@ settings = get_settings()
 
 #: Version of the published legal documents. Stored with every acceptance, so
 #: bump it whenever the wording of Terms / Refund / Risk / Privacy changes.
-DOCS_VERSION = "2026-11-27"
-DOCS_DATE = "27 November 2026"
+DOCS_VERSION = "2026-12-04"
+DOCS_DATE = "4 December 2026"
 
-#: Text of the three purchase declarations. The portal checkout, the /pay page
-#: and the confirmation e-mail all print these exact sentences.
+#: Text of the purchase declaration (one checkbox). The portal checkout, the
+#: /pay page and the confirmation e-mail all print this exact sentence.
 DECLARATIONS = (
-    ("terms", "I agree to the Terms of Service and the Refund Policy."),
-    ("risk", "I understand that evaluations are simulated, that rewards are not "
-             "guaranteed, and I have read the Risk Disclosure."),
-    ("immediate", "I request immediate commencement and, where applicable, lose the right "
-                  "of withdrawal once the service is fully performed, which is when my MT5 "
-                  "credentials are delivered."),
+    ("terms", "I agree to the Terms of Service and the Refund Policy, including that the fee "
+              "is non-refundable once my MT5 credentials are delivered. I understand that "
+              "evaluations are simulated and rewards are not guaranteed, and I have read "
+              "the Risk Disclosure."),
 )
 
 RESTRICTED_MESSAGE = ("We are unable to offer our services in your country. "

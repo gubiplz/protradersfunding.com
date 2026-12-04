@@ -139,14 +139,10 @@ footer svg{width:12px;height:12px}
   <div class="pay-consent" id="payConsent">
     <h2 class="pay-consent-h">Before you purchase</h2>
     <label class="pay-consent-item"><input type="checkbox" id="pay-c-terms" class="pay-c">
-      <span>I agree to the <a href="/terms">Terms</a> and <a href="/refund-policy">Refund Policy</a>.</span></label>
-    <label class="pay-consent-item"><input type="checkbox" id="pay-c-risk" class="pay-c">
-      <span>I understand that evaluations are simulated, that rewards are not guaranteed, and I have
-      read the <a href="/risk-disclosure">Risk Disclosure</a>.</span></label>
-    <label class="pay-consent-item"><input type="checkbox" id="pay-c-imm" class="pay-c">
-      <span>I request immediate commencement and, where applicable, lose the
-      <a href="/withdrawal">right of withdrawal</a> once the service is fully performed, which is
-      when my MT5 credentials are delivered.</span></label>
+      <span>I agree to the <a href="/terms">Terms</a> and <a href="/refund-policy">Refund Policy</a>,
+      including that the fee is non-refundable once my MT5 credentials are delivered. I understand
+      that evaluations are simulated and rewards are not guaranteed, and I have read the
+      <a href="/risk-disclosure">Risk Disclosure</a>.</span></label>
     <p class="note">Data processed per our <a href="/privacy">Privacy Policy</a>.</p>
   </div>
   <button class="btn" id="payBtn" type="button" disabled>Pay ${{ amount }} by card</button>
@@ -162,7 +158,7 @@ footer svg{width:12px;height:12px}
     <div class="addr"><code id="cryptoAddr">{{ crypto_address }}</code>
       <button class="copy" type="button" id="copyBtn">Copy</button></div>
     <p class="note">Crypto payments are confirmed manually — your account is activated as soon
-      as the transfer lands. Tick the three declarations above before you send crypto: they apply
+      as the transfer lands. Tick the declaration above before you send crypto: it applies
       to this payment too.</p>
   </div>
   {% endif %}
@@ -215,7 +211,7 @@ footer svg{width:12px;height:12px}
    that is what keeps this link from expiring after 24 h. */
 const payBtn=document.getElementById('payBtn');
 function payConsentsOk(){
-  return ['pay-c-terms','pay-c-risk','pay-c-imm'].every(id=>{
+  return ['pay-c-terms'].every(id=>{
     const el=document.getElementById(id); return el&&el.checked;
   });
 }
@@ -223,14 +219,14 @@ function syncPayConsent(){ if(payBtn) payBtn.disabled=!payConsentsOk(); }
 document.querySelectorAll('.pay-c').forEach(el=>el.addEventListener('change',syncPayConsent));
 syncPayConsent();
 payBtn.addEventListener('click', async function(){
-  if(!payConsentsOk()){alert('Please accept the required declarations before paying.'); return;}
+  if(!payConsentsOk()){alert('Please accept the declaration before paying.'); return;}
   const b=this; b.disabled=true; const t=b.textContent; b.textContent='Opening checkout…';
   try{
     /* The declarations go to the server, which refuses to open the checkout
        without them and stores the proof with the order. */
     const r=await fetch('/api/pay/{{ pay_token }}/start',{method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({consent_terms:true,consent_risk:true,consent_immediate:true})});
+      body:JSON.stringify({consent_terms:true})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.checkout_url)throw new Error(d.detail||'Could not open the payment page.');
     location.href=d.checkout_url;

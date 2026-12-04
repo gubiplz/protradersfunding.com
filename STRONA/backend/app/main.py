@@ -1651,7 +1651,9 @@ class CheckoutIn(BaseModel):
     last_name: str | None = None
     phone: str | None = None
     phone_country: str | None = None   # ISO2 z listy krajów; dlugosc numeru zalezy od kraju
-    # Trzy obowiązkowe deklaracje z panelu „Before you purchase" (bez osobnej tabeli).
+    # Obowiązkowa deklaracja z panelu „Before you purchase" (jeden checkbox).
+    # consent_risk / consent_immediate: stare pola, przyjmowane i ignorowane
+    # (strony partnerów i JS z cache wciąż je wysyłają).
     consent_terms: bool = False
     consent_risk: bool = False
     consent_immediate: bool = False
@@ -1813,7 +1815,7 @@ def checkout(payload: CheckoutIn, request: Request,
              trader: Trader = Depends(auth.current_trader)):
     session = SessionLocal()
     try:
-        if not (payload.consent_terms and payload.consent_risk and payload.consent_immediate):
+        if not payload.consent_terms:
             raise HTTPException(
                 400, "Please accept the required purchase declarations before continuing")
         if legal.is_restricted(_kraj_z_ip(request)) or legal.is_restricted(payload.phone_country):
@@ -1838,12 +1840,12 @@ def checkout(payload: CheckoutIn, request: Request,
                                         ondemand_payout=payload.ondemand_payout,
                                         copytrading=payload.copytrading,
                                         use_credits=payload.use_credits)
-        # The proof of the three declarations sits next to the ORDER it belongs
+        # The proof of the purchase declaration sits next to the ORDER it belongs
         # to (version of the documents, time, IP) — telemetry above is analytics
         # only and is deleted with the customer's events.
         legal.record_consent(session, kind="checkout", request=request, trader_id=trader.id,
                              order_id=wynik.get("order_id"),
-                             detail="terms+refund; risk; immediate start / withdrawal")
+                             detail="terms+refund+risk")
         session.commit()
         return wynik
     finally:
@@ -15253,7 +15255,8 @@ def pay_order_public(request: Request, token: str,
 
 
 class PayStartIn(BaseModel):
-    # The same three declarations as the portal checkout (legal.DECLARATIONS).
+    # The same declaration as the portal checkout (legal.DECLARATIONS);
+    # consent_risk / consent_immediate are legacy fields, accepted and ignored.
     consent_terms: bool = False
     consent_risk: bool = False
     consent_immediate: bool = False
@@ -15291,11 +15294,10 @@ def pay_start(request: Request, token: str, payload: PayStartIn | None = None,
                            and secrets.compare_digest(x_partner_token, sekret))
         powrot = (f"{settings.partner_pay_base_url}/pay/{o.pay_token}"
                   if od_partnera and settings.partner_pay_base_url else None)
-        # Our own payment page must send the three declarations: before this the
+        # Our own payment page must send the declaration: before this the
         # checkboxes lived only in the browser and nothing proved they were ticked.
         # A partner's page collects them on its side and may pass them through.
-        zgody = bool(payload and payload.consent_terms and payload.consent_risk
-                     and payload.consent_immediate)
+        zgody = bool(payload and payload.consent_terms)
         if not zgody and not od_partnera:
             raise HTTPException(
                 400, "Please accept the required purchase declarations before continuing")
@@ -15304,7 +15306,7 @@ def pay_start(request: Request, token: str, payload: PayStartIn | None = None,
         if zgody:
             legal.record_consent(session, kind="pay_link", request=request,
                                  trader_id=o.trader_id, order_id=o.id,
-                                 detail="terms+refund; risk; immediate start / withdrawal"
+                                 detail="terms+refund+risk"
                                         + ("; partner page" if od_partnera else ""))
             session.commit()
         if not settings.stripe_enabled:
