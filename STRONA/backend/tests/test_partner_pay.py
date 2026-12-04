@@ -286,7 +286,8 @@ def test_klient_partnera_wraca_na_domene_partnera(kasa):
     """
     oid = _zamowienie()
     tok = _token(oid)
-    r = client.post(f"/api/pay/{tok}/start", headers={"X-Partner-Token": SEKRET})
+    r = client.post(f"/api/pay/{tok}/start", headers={"X-Partner-Token": SEKRET},
+                    json={"consent_terms": True})
     assert r.status_code == 200, r.text
     assert kasa.ostatnie["success_url"] == f"{BAZA_PARTNERA}/pay/{tok}?paid=1"
     assert kasa.ostatnie["cancel_url"] == f"{BAZA_PARTNERA}/pay/{tok}?canceled=1"
@@ -315,9 +316,31 @@ def test_adres_powrotu_bierze_sie_z_konfiguracji(kasa, monkeypatch):
     adres czytamy z własnego env, a nie z czegokolwiek w żądaniu."""
     monkeypatch.setattr(get_settings(), "partner_pay_base_url", "", raising=False)
     r = client.post(f"/api/pay/{_token(_zamowienie())}/start",
-                    headers={"X-Partner-Token": SEKRET})
+                    headers={"X-Partner-Token": SEKRET}, json={"consent_terms": True})
     assert r.status_code == 200, r.text
     assert kasa.ostatnie["success_url"].endswith("/portal?paid=1")
+
+
+def test_partner_bez_deklaracji_nie_otwiera_kasy(kasa):
+    """Token partnera nie zwalnia z deklaracji: bez niej nie ma dowodu przy
+    zamówieniu, więc kasa się nie otwiera. Z nią — dowód z dopiskiem partnera."""
+    from app import legal
+    from app.models import ConsentRecord
+    oid = _zamowienie()
+    tok = _token(oid)
+    bez = client.post(f"/api/pay/{tok}/start", headers={"X-Partner-Token": SEKRET})
+    assert bez.status_code == 400
+    r = client.post(f"/api/pay/{tok}/start", headers={"X-Partner-Token": SEKRET},
+                    json={"consent_terms": True})
+    assert r.status_code == 200, r.text
+    s = SessionLocal()
+    try:
+        wiersze = s.query(ConsentRecord).filter(ConsentRecord.order_id == oid,
+                                                ConsentRecord.kind == "pay_link").all()
+    finally:
+        s.close()
+    assert len(wiersze) == 1 and "partner page" in (wiersze[0].detail or "")
+    assert wiersze[0].doc_version == legal.DOCS_VERSION
 
 
 # --------------------------------------------------------------------------- #
