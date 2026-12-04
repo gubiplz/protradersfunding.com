@@ -15960,21 +15960,20 @@ def pay_start(request: Request, token: str, payload: PayStartIn | None = None,
                            and secrets.compare_digest(x_partner_token, sekret))
         powrot = (f"{settings.partner_pay_base_url}/pay/{o.pay_token}"
                   if od_partnera and settings.partner_pay_base_url else None)
-        # Our own payment page must send the declaration: before this the
-        # checkboxes lived only in the browser and nothing proved they were ticked.
-        # A partner's page collects them on its side and may pass them through.
-        zgody = bool(payload and payload.consent_terms)
-        if not zgody and not od_partnera:
+        # Every page that opens this checkout must send the declaration: our own
+        # /pay and a partner's page alike (Forex Passing forwards its checkbox
+        # since 2026-12-04). Without it there is no proof with the order, so the
+        # checkout does not open — the partner token does not waive it.
+        if not (payload and payload.consent_terms):
             raise HTTPException(
                 400, "Please accept the purchase declaration before continuing")
         if legal.is_restricted(_kraj_z_ip(request)):
             raise HTTPException(403, legal.RESTRICTED_MESSAGE)
-        if zgody:
-            legal.record_consent(session, kind="pay_link", request=request,
-                                 trader_id=o.trader_id, order_id=o.id,
-                                 detail="terms+refund+risk"
-                                        + ("; partner page" if od_partnera else ""))
-            session.commit()
+        legal.record_consent(session, kind="pay_link", request=request,
+                             trader_id=o.trader_id, order_id=o.id,
+                             detail="terms+refund+risk"
+                                    + ("; partner page" if od_partnera else ""))
+        session.commit()
         if not settings.stripe_enabled:
             # Dev/mock: domknięcie robi portal (wymaga zalogowania), tak samo
             # jak przy zwykłym checkoucie bez kluczy Stripe'a.
