@@ -314,5 +314,5 @@ def test_jedna_deklaracja_wystarcza_a_bez_niej_nie_ma_zakupu():
 def test_deklaracja_zakupu_bez_zrzeczenia_sie_odstapienia():
     assert len(legal.DECLARATIONS) == 1
     tekst = legal.DECLARATIONS[0][1]
-    assert "non-refundable once my MT5 credentials are delivered" in tekst
+    assert "Refund Policy" in tekst
     assert "Risk Disclosure" in tekst and "withdrawal" not in tekst
