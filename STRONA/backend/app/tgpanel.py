@@ -520,16 +520,27 @@ def zrob_adminem(session, klucz_kanalu: str, uid: str) -> dict:
     status = czlonek.get("status") if ok else "none"
     if status in ("creator", "administrator"):
         return {"status": "already", "bot": bot}
+    # `can_be_edited` opisuje bota, a nie jest prawem do nadania.
+    prawa = {k: "true" for k, v in prawa_bota.items()
+             if k.startswith("can_") and k != "can_be_edited" and v is True}
     if status not in ("member", "restricted"):
+        # Boty wchodzą do kanału WYŁĄCZNIE jako admini — link zaproszenia ich
+        # nie wpuści. Najpierw więc awans wprost; dla człowieka spoza kanału
+        # Telegram go odrzuci i wtedy zostaje jednorazowy link.
+        ok, powod, _ = _api("promoteChatMember", {"chat_id": chat, "user_id": uid, **prawa}, token)
+        if ok:
+            return {"status": "promoted", "bot": bot, "rights": sorted(prawa)}
+        if (czlonek.get("user") or {}).get("is_bot"):
+            raise ZlaZmiana(
+                f"Telegram did not let @{bot} add this bot ({powod}). A bot cannot join through "
+                "an invite link — add it in the Telegram app: channel → Administrators → "
+                "Add Admin → search the bot's @username.")
         ok, powod, link = _api("createChatInviteLink",
                                {"chat_id": chat, "member_limit": 1, "name": f"admin {uid}"[:32]},
                                token)
         if not ok:
             raise ZlaZmiana(f"Telegram refused the invite link: {powod}")
         return {"status": "join_first", "bot": bot, "invite_link": link.get("invite_link", "")}
-    # `can_be_edited` opisuje bota, a nie jest prawem do nadania.
-    prawa = {k: "true" for k, v in prawa_bota.items()
-             if k.startswith("can_") and k != "can_be_edited" and v is True}
     ok, powod, _ = _api("promoteChatMember", {"chat_id": chat, "user_id": uid, **prawa}, token)
     if not ok:
         raise ZlaZmiana(f"Telegram refused: {powod}")
