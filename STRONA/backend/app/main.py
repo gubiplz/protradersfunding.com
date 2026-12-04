@@ -5734,7 +5734,7 @@ def telegram_link_code(trader: Trader = Depends(auth.current_trader)):
         # Nazwa bota robi z instrukcji klikalny link t.me/<bot> — bez niej
         # „napisz do bota działu" wymaga wiedzy, który to bot.
         return {"code": kod, "linked": bool(tr.telegram_user_id),
-                "bot": telegram.bot_username()}
+                "bot": telegram.bot_username(token=tgpanel.token_dm() or None)}
     finally:
         session.close()
 
@@ -5751,14 +5751,14 @@ def telegram_link_test(trader: Trader = Depends(auth.current_trader)):
     ok, powod = telegram.send_dm(
         trader.telegram_user_id,
         f"Test from the panel — this connection works. "
-        f"Your clicks on the LEADS channel sign as {trader.email}.")
+        f"On the LEADS channel you show as {trader.telegram_username or trader.email}.")
     if not ok:
         # „chat not found" nie znaczy, że parowanie jest zepsute — znaczy, że to
         # konto Telegram nigdy nie odezwało się do BIEŻĄCEGO bota (np. token
         # panelu zmieniono po sparowaniu). Surowy komunikat Telegrama nie mówi,
         # co z tym zrobić, więc zamieniamy go na instrukcję.
         if "chat not found" in (powod or "").lower():
-            bot = telegram.bot_username()
+            bot = telegram.bot_username(token=tgpanel.token_dm() or None)
             raise HTTPException(502, (
                 f"Open {('@' + bot) if bot else 'the panel bot'} in Telegram and press "
                 "Start, then send the test again — this account has never written to "
@@ -10168,8 +10168,23 @@ def admin_reach_boost(payload: ReachBoostIn):
         session.close()
 
 
+class TrackRefreshIn(BaseModel):
+    # Stary kanał przez pipeline strony (deploy → workflow → plakaty).
+    site: bool = True
+    # Lustra kanału Track Record, których kopie też odświeżyć (panel Telegram).
+    copies: list[str] = Field(default_factory=list, max_length=20)
+    # Którym botem odświeżyć kopie; pusty = ten, który je wysłał.
+    bot: str = Field(default="", max_length=80)
+
+
+# Ile czekać z kopiami, gdy jednocześnie rusza pipeline strony: deploy plus
+# workflow z trzema przebiegami przeglądarki to kilka minut, a odświeżenie
+# kopii przed nim przepisałoby je na STARE plakaty.
+TRACK_KOPIE_PO_MIN = 12
+
+
 @app.post("/api/admin/trackrecord/refresh", dependencies=[Depends(auth.require_admin)])
-def admin_trackrecord_refresh():
+def admin_trackrecord_refresh(payload: TrackRefreshIn | None = Body(default=None)):
     """Reczne odswiezenie track recordu: liczby na stronie -> plakaty -> kanal.
 
     Nie robi tego ta aplikacja i robic nie moze: plakaty powstaja ze ZRZUTU
@@ -10183,6 +10198,26 @@ def admin_trackrecord_refresh():
     minut i panel nie ma jak na niego poczekac.
     """
     import urllib.request
+
+    payload = payload or TrackRefreshIn()
+    kopie = {}
+    if payload.copies:
+        session = SessionLocal()
+        try:
+            znane = {m["id"] for m in tgpanel.cfg(session)["mirrors"]}
+            for mid in payload.copies:
+                if mid not in znane:
+                    raise HTTPException(400, "Unknown mirror")
+                if payload.site:
+                    tgpanel.zaplanuj_odswiezenie(session, mid, TRACK_KOPIE_PO_MIN, payload.bot)
+                    kopie[mid] = {"scheduled_in_min": TRACK_KOPIE_PO_MIN}
+                else:
+                    kopie[mid] = tgpanel.odswiez_kopie(session, mid, payload.bot)
+        finally:
+            session.close()
+    if not payload.site:
+        return {"queued": False, "copies": kopie,
+                "detail": "Copies refreshed from the current posts on the old channel."}
 
     adres = settings.trackrecord_deploy_hook
     if not adres:
@@ -10203,9 +10238,12 @@ def admin_trackrecord_refresh():
         raise HTTPException(502, f"The deploy hook answered HTTP {kod}")
     return JSONResponse(status_code=202, content={
         "queued": True,
+        "copies": kopie,
         "detail": ("Deploy started. The site recalculates the series, then the refresh "
                    "workflow redraws the four posters, swaps them into the existing "
-                   "posts and rewrites the channel description. It takes a few minutes."),
+                   "posts and rewrites the channel description. It takes a few minutes."
+                   + (f" The copies on the new channel follow in {TRACK_KOPIE_PO_MIN} minutes."
+                      if kopie else "")),
         "response": tresc})
 
 
@@ -12379,7 +12417,7 @@ def _tekst_alertu(lead: Lead, dane: dict) -> str:
     # formularza, tylko dopiski działu, i mają się od nich odcinać.
     stan = []
     if lead.owner:
-        stan.append(f"👤 Zajmuje się: <b>{e(lead.owner)}</b>")
+        stan.append(f"👤 Zajmuje się: <b>{e(_podpis_tg(lead.owner))}</b>")
     if lead.status != "new":
         powod = _ETYKIETY_POWODU.get(lead.lost_reason or "")
         # Powód dopisuje się do statusu, a nie do własnej linijki: „odpada"
@@ -14492,10 +14530,12 @@ def _telegram_start(wiadomosc: dict, token_bota: str | None = None) -> dict:
         tr.telegram_link_code = None
         session.commit()
         email = tr.email
+        nick = tr.telegram_username or email
     finally:
         session.close()
-    telegram.send_dm(czat, f"Linked as {email}. Your clicks on the LEADS channels "
-                           "now sign with this account.", token=token_bota)
+    _PODPISY_TG["t"] = 0.0      # nowy nick widoczny na kartach od razu
+    telegram.send_dm(czat, f"Linked to the panel account {email}. On the LEADS channels "
+                           f"your clicks show as {nick}.", token=token_bota)
     return {"ok": True}
 
 
@@ -14521,13 +14561,13 @@ def _wykonaj_akcje(session, lead: Lead, akcja: str, kto: str) -> tuple[str, bool
         _zdarzenie(session, lead.id, "claim",
                    f"taken by {kto}" + (f" from {poprzedni}" if poprzedni else ""),
                    actor=f"telegram:{kto}")
-        return (f"Przejęte od {poprzedni}" if poprzedni else "Twój — pisz"), True
+        return (f"Przejęte od {_podpis_tg(poprzedni)}" if poprzedni else "Twój — pisz"), True
 
     if akcja == "release":
         if not lead.owner:
             return "Nikt tego nie ma", False
         if lead.owner != kto:
-            return f"To lead, którego wziął {lead.owner}", False
+            return f"To lead, którego wziął {_podpis_tg(lead.owner)}", False
         lead.owner, lead.owner_at, lead.updated_at = None, None, teraz
         _zdarzenie(session, lead.id, "claim", f"released by {kto}", actor=f"telegram:{kto}")
         return "Oddane — wraca do puli", True
@@ -14604,13 +14644,46 @@ def _czat_callbacku(cb: dict) -> str:
     return str(((cb.get("message") or {}).get("chat") or {}).get("id") or "")
 
 
+_PODPISY_TG: dict = {"t": 0.0, "mapa": {}}
+
+
+def _podpis_tg(kto: str | None) -> str:
+    """Jak pokazać człowieka NA KANALE: nick Telegrama admina zamiast maila konta.
+
+    `lead.owner` zostaje mailem konta, bo po nim panel rozpoznaje „moje" leady
+    i przejęcia. Na karcie w Telegramie dział zna się jednak po nickach —
+    sparowany admin (`telegram_username`) wychodzi tam jako swój @nick, a cała
+    reszta (niesparowani, stare wpisy) tak, jak jest zapisana. Mapa z bazy
+    trzymana minutę: karta przepisuje się przy każdym kliknięciu."""
+    kto = kto or ""
+    if "@" not in kto or kto.startswith("@"):
+        return kto
+    if time.monotonic() - _PODPISY_TG["t"] > 60:
+        session = SessionLocal()
+        try:
+            _PODPISY_TG["mapa"] = {
+                (email or "").lower(): nick for email, nick in
+                session.query(Trader.email, Trader.telegram_username)
+                .filter(Trader.is_admin.is_(True), Trader.telegram_username.isnot(None)).all()
+                if nick}
+        except Exception as e:  # pragma: no cover - baza
+            print(f"[telegram] podpisy adminów nieczytelne: {e}")
+        finally:
+            session.close()
+        _PODPISY_TG["t"] = time.monotonic()
+    return _PODPISY_TG["mapa"].get(kto.lower()) or kto
+
+
 def _telegram_przycisk(cb: dict) -> dict:
     czesci = str(cb.get("data") or "").split(":")
     if len(czesci) != 3 or czesci[0] != "lead":
         return {"ok": True}
     _, surowe_id, akcja = czesci
     dane_od = cb.get("from") or {}
-    kto = (dane_od.get("first_name") or "?")[:60]
+    # Niesparowany klikający podpisuje się @nickiem z Telegrama, a dopiero bez
+    # nicka imieniem — imię bywa niejednoznaczne (dwóch Bartków).
+    kto = (("@" + dane_od["username"]) if dane_od.get("username")
+           else (dane_od.get("first_name") or "?"))[:60]
 
     session = SessionLocal()
     try:
@@ -14945,7 +15018,7 @@ def _tekst_zaplanowanego(lead: Lead, r: LeadReminder, ostatni: bool = False) -> 
     if lead.telegram:
         linie.append(f"💬 {_link_telegram(lead.telegram)}")
     if lead.owner:
-        linie.append(f"👤 {e(lead.owner)}")
+        linie.append(f"👤 {e(_podpis_tg(lead.owner))}")
     linie.append(f"➡️ {e(r.text)}")
     if ostatni:
         linie.append("⏹ Ostatnie z serii — dalej już nie przypomnę. "

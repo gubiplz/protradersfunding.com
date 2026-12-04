@@ -1571,7 +1571,10 @@ def _admin_z_tokenem(prefix="desk"):
     return email, tid, {"Authorization": f"Bearer {tok}"}
 
 
-def test_sparowany_admin_podpisuje_sie_mailem(_srodowisko):
+def test_sparowany_admin_na_kanale_widnieje_nickiem(_srodowisko):
+    """Na kanale LEADS dział zna się po nickach z Telegrama, więc karta pokazuje
+    @nick admina. W panelu tożsamością zostaje konto (mail): po nim działa
+    filtr „moje" i przejęcia."""
     email, tid, naglowki = _admin_z_tokenem()
     # Przed sparowaniem status mówi wprost: nie połączono.
     assert client.get("/api/me/telegram-link", headers=naglowki).json() == {
@@ -1585,7 +1588,8 @@ def test_sparowany_admin_podpisuje_sie_mailem(_srodowisko):
                                                  "first_name": "Hubert"},
                                         "text": f"/start {kod.lower()}"}})
     assert odp.status_code == 200
-    assert any("Linked as" in t for _c, t in _srodowisko["dm"])
+    assert any("Linked to the panel account" in t and "@gubi_desk" in t
+               for _c, t in _srodowisko["dm"])
     s = SessionLocal()
     try:
         tr = s.get(Trader, tid)
@@ -1602,13 +1606,31 @@ def test_sparowany_admin_podpisuje_sie_mailem(_srodowisko):
     lead = _lead(lead_id)
     assert lead.owner == email
     assert [z.actor for z in _zdarzenia(lead_id, "claim")] == [f"telegram:{email}"]
+    # Karta na kanale: nick, nie mail.
+    from app import main as app_main
+    tekst, _ = app_main._stan_wiadomosci(lead)
+    assert "@gubi_desk" in tekst and email not in tekst
 
     # Testowy DM = dowód, że połączenie bot→admin działa.
     _srodowisko["dm"].clear()
     assert client.post("/api/me/telegram-link/test",
                        headers=naglowki).json() == {"ok": True}
     assert _srodowisko["dm"] and _srodowisko["dm"][0][0] == "424242"
-    assert email in _srodowisko["dm"][0][1]
+    assert "@gubi_desk" in _srodowisko["dm"][0][1]
+
+
+def test_niesparowany_klik_podpisuje_sie_nickiem_z_telegrama(_srodowisko):
+    """Bez parowania podpisem jest @nick z Telegrama; imię tylko, gdy nicka nie ma."""
+    lead_id = _wyslij(_zgloszenie()).json()["id"]
+    client.post("/api/telegram/webhook", headers={"X-Telegram-Bot-Api-Secret-Token": SEKRET_WEBHOOKA},
+                json={"callback_query": {
+                    "id": "cb2", "data": f"lead:{lead_id}:claim",
+                    "from": {"id": 919191, "first_name": "Bartek", "username": "bartek_desk"},
+                    "message": {"message_id": 56, "chat": {"id": -100123}}}})
+    assert _lead(lead_id).owner == "@bartek_desk"
+    lead_id = _wyslij(_zgloszenie()).json()["id"]
+    _callback(lead_id, "claim", kto="Ania", uid=919192)
+    assert _lead(lead_id).owner == "Ania"
 
 
 def test_test_dm_bez_sparowania_to_400():

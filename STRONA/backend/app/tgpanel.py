@@ -120,7 +120,8 @@ def _zapisz(session, klucz: str, wartosc) -> None:
 
 
 def _pusty_cfg() -> dict:
-    return {"bots": [], "channels": [], "mirrors": [], "leads_backup": "", "dm_bot": ""}
+    return {"bots": [], "channels": [], "mirrors": [], "leads_backup": "", "dm_bot": "",
+            "off_bots": [], "off_channels": []}
 
 
 def cfg(session) -> dict:
@@ -130,7 +131,7 @@ def cfg(session) -> dict:
     return wynik
 
 
-_CACHE: dict = {"t": 0.0, "cfg": None}
+_CACHE: dict = {"t": 0.0, "cfg": None, "blokady": None}
 
 
 def _cfg_z_pamieci() -> dict:
@@ -140,15 +141,71 @@ def _cfg_z_pamieci() -> dict:
     from .db import SessionLocal
     session = SessionLocal()
     try:
-        _CACHE["cfg"] = cfg(session)
+        dane = cfg(session)
+        sprawdzenie = _wczytaj(session, KLUCZ_SPRAWDZENIE, None) or {}
     finally:
         session.close()
+    _CACHE["blokady"] = _policz_blokady(dane, sprawdzenie)
+    _CACHE["cfg"] = dane
     _CACHE["t"] = time.monotonic()
-    return _CACHE["cfg"]
+    return dane
 
 
 def _uniewaznij_cache() -> None:
     _CACHE["cfg"] = None
+    _CACHE["blokady"] = None
+
+
+# --------------------------------------------------------------------------- #
+#  Wyłączniki: bot i kanał                                                    #
+# --------------------------------------------------------------------------- #
+# Metody, które niczego nie publikują — działają także dla wyłączonego bota
+# i kanału, bo bez nich panel nie umiałby nawet pokazać, co jest wyłączone.
+_DIAGNOSTYKA = {"getMe", "getWebhookInfo", "setWebhook", "deleteWebhook", "getChat",
+                "getChatMember", "getChatAdministrators", "getChatMemberCount", "getFile",
+                "getUpdates"}
+
+
+def _policz_blokady(dane: dict, sprawdzenie: dict) -> tuple[set, set]:
+    """`(tokeny wyłączonych botów, adresy wyłączonych kanałów)` — małe litery."""
+    off_b = set(dane.get("off_bots") or [])
+    off_k = set(dane.get("off_channels") or [])
+    tokeny = {b["token"] for b in boty(dane) if b["key"] in off_b and b["token"]}
+    czaty = set()
+    for k in kanaly(dane):
+        if k["key"] not in off_k:
+            continue
+        czaty.add(str(k["chat"]).lower())
+        if k.get("username"):
+            czaty.add("@" + str(k["username"]).lower())
+        info = (sprawdzenie.get("channels") or {}).get(k["key"]) or {}
+        if info.get("id"):
+            czaty.add(str(info["id"]).lower())
+        if info.get("username"):
+            czaty.add("@" + str(info["username"]).lower())
+    return tokeny, czaty
+
+
+def blokada(metoda: str, chat_id, token: str) -> str:
+    """Powód odmowy, gdy bot albo kanał jest wyłączony w panelu; pusty = wolno.
+
+    Wołane z `telegram._strzal_json`, czyli z KAŻDEJ wysyłki: wyłącznik
+    w panelu ma działać naprawdę, a nie tylko chować pozycję z listy.
+    Wyłączony bot leadów to automatycznie przejście na bota zapasowego,
+    bo dla wywołującego wygląda jak zwykła odmowa Telegrama."""
+    if metoda in _DIAGNOSTYKA:
+        return ""
+    try:
+        _cfg_z_pamieci()
+        tokeny, czaty = _CACHE["blokady"] or (set(), set())
+    except Exception as e:  # pragma: no cover - baza; lepiej wysłać niż zgubić
+        print(f"[tgpanel] wyłączniki nieczytelne: {e}")
+        return ""
+    if token and token in tokeny:
+        return "bot is switched off in the admin panel"
+    if chat_id is not None and str(chat_id).lower() in czaty:
+        return "channel is switched off in the admin panel"
+    return ""
 
 
 # --------------------------------------------------------------------------- #
@@ -426,7 +483,8 @@ def sprawdz(session, adres_webhooka: str) -> dict:
 #  Zmiany do zatwierdzenia                                                    #
 # --------------------------------------------------------------------------- #
 AKCJE = ("add_bot", "remove_bot", "add_channel", "remove_channel",
-         "set_mirror", "remove_mirror", "set_leads_backup", "set_dm_bot")
+         "set_mirror", "remove_mirror", "set_leads_backup", "set_dm_bot",
+         "set_bot_on", "set_channel_on")
 
 
 class ZlaZmiana(ValueError):
@@ -504,10 +562,10 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
         if zrodlo == cel:
             raise ZlaZmiana("Source and target must be different channels.")
         klucze_botow = {b["key"] for b in boty(dane)}
+        # Pusta lista = automat (patrz `_kolejnosc_botow`): który bot da radę,
+        # ten kopiuje. Ręczna kolejność zostaje dla „Advanced".
         lista = [str(x) for x in (d.get("bots") or []) if str(x) in klucze_botow]
         lista = list(dict.fromkeys(lista))
-        if not lista:
-            raise ZlaZmiana("Pick at least one bot.")
         mid = str(d.get("id") or "") or secrets.token_hex(4)
         istnieje = any(m["id"] == mid for m in dane["mirrors"])
         if not istnieje and any(m["source"] == zrodlo and m["target"] == cel for m in dane["mirrors"]):
@@ -519,6 +577,20 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
              "backlog_from": _int(d.get("backlog_from", 1), 1, 10_000_000, "First post"),
              "backlog_to": _int(d.get("backlog_to", 0), 0, 10_000_000, "Last post"),
              "live": bool(d.get("live", True)), "active": bool(d.get("active", True))}
+        # Historia: `history` w uproszczonym formularzu. Koniec zakresu bierzemy
+        # sami z publicznego archiwum kanału — admin nie musi znać numerów.
+        if "history" in d:
+            if not d.get("history"):
+                p["backlog_to"] = 0
+            elif not p["backlog_to"]:
+                spr = (_wczytaj(session, KLUCZ_SPRAWDZENIE, None) or {}).get("channels") or {}
+                kan = klucze_kan[zrodlo]
+                uchwyt = (str(kan["chat"]) if str(kan["chat"]).startswith("@")
+                          else "@" + (kan.get("username") or (spr.get(zrodlo) or {}).get("username") or ""))
+                p["backlog_to"] = ostatni_post(uchwyt) if len(uchwyt) > 1 else 0
+                if not p["backlog_to"]:
+                    raise ZlaZmiana("Could not read the old channel's last post number — "
+                                    "type it under Advanced, or untick the history.")
         if p["backlog_to"] and p["backlog_to"] < p["backlog_from"]:
             raise ZlaZmiana("Last post must not be before the first one.")
         opis = (f'{"Edit" if istnieje else "Add"} mirror {klucze_kan[zrodlo]["title"]} → '
@@ -541,6 +613,20 @@ def _przygotuj(session, akcja: str, d: dict) -> tuple[dict, str]:
             raise ZlaZmiana("Unknown bot.")
         nazwa = next((b["label"] for b in boty(dane) if b["key"] == klucz), "main bot")
         return {"bot": klucz}, f"Admin DMs bot: {nazwa}"
+    if akcja == "set_bot_on":
+        klucz = str(d.get("key") or "")
+        b = next((x for x in boty(dane) if x["key"] == klucz), None)
+        if not b:
+            raise ZlaZmiana("Unknown bot.")
+        wl = bool(d.get("on"))
+        return {"key": klucz, "on": wl}, f'{"Switch ON" if wl else "Switch OFF"} bot {b.get("username") and "@" + b["username"] or b["label"]}'
+    if akcja == "set_channel_on":
+        klucz = str(d.get("key") or "")
+        k = next((x for x in kanaly(dane) if x["key"] == klucz), None)
+        if not k:
+            raise ZlaZmiana("Unknown channel.")
+        wl = bool(d.get("on"))
+        return {"key": klucz, "on": wl}, f'{"Switch ON" if wl else "Switch OFF"} channel {k["title"]}'
     raise ZlaZmiana("Unknown action.")
 
 
@@ -591,10 +677,10 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
             ok, powod = telegram._strzal("deleteWebhook", {}, None, None, b["token"])
             notatka = "webhook removed" if ok else f"webhook not removed: {powod}"
         dane["bots"] = [x for x in dane["bots"] if x["key"] != p["key"]]
+        dane["off_bots"] = [k for k in dane.get("off_bots") or [] if k != p["key"]]
         for m in dane["mirrors"]:
-            m["bots"] = [k for k in m["bots"] if k != p["key"]]
-            if not m["bots"]:
-                m["active"] = False
+            if m["bots"]:
+                m["bots"] = [k for k in m["bots"] if k != p["key"]]
         if dane["leads_backup"] == p["key"]:
             dane["leads_backup"] = ""
         if dane["dm_bot"] == p["key"]:
@@ -607,6 +693,7 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
         if any(p["key"] in (m.get("source"), m.get("target")) for m in dane["mirrors"]):
             raise ZlaZmiana("A mirror uses this channel — remove the mirror first.")
         dane["channels"] = [k for k in dane["channels"] if k["key"] != p["key"]]
+        dane["off_channels"] = [k for k in dane.get("off_channels") or [] if k != p["key"]]
     elif akcja == "set_mirror":
         stare = next((m for m in dane["mirrors"] if m["id"] == p["id"]), None)
         dane["mirrors"] = [m for m in dane["mirrors"] if m["id"] != p["id"]] + [p]
@@ -628,6 +715,15 @@ def _zastosuj(session, z: dict, adres_webhooka: str) -> str:
         dane["leads_backup"] = p["bot"]
     elif akcja == "set_dm_bot":
         dane["dm_bot"] = p["bot"]
+    elif akcja in ("set_bot_on", "set_channel_on"):
+        pole = "off_bots" if akcja == "set_bot_on" else "off_channels"
+        off = [k for k in dane.get(pole) or [] if k != p["key"]]
+        dane[pole] = off if p["on"] else off + [p["key"]]
+        # Nowy zestaw botów lustra trzeba sprawdzić od nowa, nie za pół godziny.
+        stan = _wczytaj(session, KLUCZ_STAN, {})
+        for st in stan.values():
+            st.pop("access_at", None)
+        _zapisz(session, KLUCZ_STAN, stan)
     _zapisz(session, KLUCZ_CFG, dane)
     return notatka
 
@@ -682,7 +778,23 @@ def z_kanalu(session, post: dict) -> int:
         session.add(TgCopy(mirror=m["id"], kind="live", source_msg=mid))
         n += 1
     session.commit()
+    if n:
+        _od_razu(session)
     return n
+
+
+def _od_razu(session) -> None:
+    """Kopia w tym samym żądaniu, w którym post wyszedł na stary kanał.
+
+    Lustro ma działać jak wysyłka na oba kanały naraz, a tick z ruchu albo
+    z crona potrafi przyjść za kilka godzin. Rytm i blokada zostają —
+    gdy trwa odbudowa historii albo inna instancja trzyma blokadę, wiersz
+    czeka na zwykły przebieg."""
+    try:
+        tick(session, skok=1)
+    except Exception as e:  # pragma: no cover - wiersz i tak czeka w kolejce
+        session.rollback()
+        print(f"[tgpanel] kopia od razu nieudana: {e}")
 
 
 def po_publikacji(session, chat: dict, message_id) -> int:
@@ -716,6 +828,8 @@ def edycja_po_publikacji(session, chat: dict, message_id, html_tresc: str,
                                                   ensure_ascii=False)))
             n += 1
         session.commit()
+        if n:
+            _od_razu(session)
         return n
     except Exception as e:  # pragma: no cover
         session.rollback()
@@ -752,6 +866,8 @@ def edycja_z_kanalu(session, post: dict, token_odbiorcy: str) -> int:
                            payload=json.dumps(_tresc_edycji(post, via), ensure_ascii=False)))
         n += 1
     session.commit()
+    if n:
+        _od_razu(session)
     return n
 
 
@@ -798,6 +914,15 @@ def _odstep_s(m: dict) -> float:
     return godzin * 3600 / max(1, int(m.get("per_day") or 1))
 
 
+def _kolejnosc_botow(dane: dict, m: dict) -> list[str]:
+    """Boty lustra w kolejności prób. Pusta lista w lustrze = automat: najpierw
+    boty dodane w panelu (nasze), potem z env. Wyłączone odpadają zawsze."""
+    off = set(dane.get("off_bots") or [])
+    lista = m.get("bots") or ([b["key"] for b in boty(dane) if b["source"] == "panel"]
+                              + [b["key"] for b in boty(dane) if b["source"] == "env"])
+    return [k for k in lista if k not in off]
+
+
 def _boty_z_dostepem(dane: dict, m: dict, s: dict) -> list[str]:
     """Boty lustra, które są adminem źródła i mogą pisać w celu (z cache)."""
     if s.get("access_at") and time.time() - s["access_at"] < DOSTEP_TTL_S:
@@ -805,7 +930,7 @@ def _boty_z_dostepem(dane: dict, m: dict, s: dict) -> list[str]:
     zrodlo, cel = czat_kanalu(dane, m["source"]), czat_kanalu(dane, m["target"])
     wszystkie = {b["key"]: b for b in boty(dane)}
     dobre, powody = [], []
-    for klucz in m["bots"]:
+    for klucz in _kolejnosc_botow(dane, m):
         b = wszystkie.get(klucz)
         if not b or not b["token"]:
             powody.append(f"{klucz}: no token")
@@ -895,6 +1020,130 @@ def _pobierz_plik(token: str, file_id: str) -> bytes | None:
     except Exception as e:  # pragma: no cover - sieć
         print(f"[tgpanel] pobranie pliku nieudane: {e}")
         return None
+
+
+# --------------------------------------------------------------------------- #
+#  Odświeżenie kopii w miejscu (plakaty Track Record)                         #
+# --------------------------------------------------------------------------- #
+# Plakaty Track Record są EDYTOWANE na starym kanale przez workflow w repo
+# strony. Gdy edytuje bot, który jest tu botem głównym, Telegram nie przysyła
+# nam `edited_channel_post` (bot nie dostaje update'ów o własnych zmianach),
+# więc kopie zostałyby na starych liczbach. Odświeżamy je sami: forward
+# świeżego posta do kanału docelowego daje `file_id` ważny dla TEGO bota,
+# nim podmieniamy media i podpis w istniejącej kopii (zostaje przy swoich
+# wyświetleniach), a forward od razu znika.
+ODSWIEZ_CO_S = 24 * 3600
+
+
+def _tresc_z_wiadomosci(msg: dict) -> dict:
+    if "text" in msg:
+        return {"text": msg["text"], "entities": msg.get("entities") or []}
+    tresc = {"caption": msg.get("caption") or "",
+             "caption_entities": msg.get("caption_entities") or []}
+    for typ in ("photo", "video", "animation", "document", "audio"):
+        if typ in msg:
+            obiekt = msg[typ][-1] if typ == "photo" else msg[typ]
+            tresc["media"] = {"type": typ, "file_id": obiekt.get("file_id")}
+            break
+    return tresc
+
+
+def odswiez_kopie(session, mid: str, bot_klucz: str = "") -> dict:
+    """Przepisuje każdą kopię lustra na aktualną wersję posta ze starego kanału.
+
+    Edytować kopię może tylko bot, który ją wysłał — to on robi forward.
+    `bot_klucz` (z panelu) wchodzi, gdy tamtego bota już nie ma, jest
+    wyłączony albo admin wybrał innego: wtedy kopia powstaje na nowo wybranym
+    botem, a stara znika."""
+    dane = cfg(session)
+    m = next((x for x in dane["mirrors"] if x["id"] == mid), None)
+    if not m:
+        raise ZlaZmiana("Unknown mirror.")
+    zrodlo, cel = czat_kanalu(dane, m["source"]), czat_kanalu(dane, m["target"])
+    off = set(dane.get("off_bots") or [])
+    wybrany = bot_klucz if bot_klucz and bot_klucz not in off else ""
+    raport = {"refreshed": 0, "recopied": 0, "failed": 0, "errors": []}
+    kopie = (session.query(TgCopy)
+             .filter(TgCopy.mirror == mid, TgCopy.status == "sent",
+                     TgCopy.kind.in_(("backlog", "live")))
+             .order_by(TgCopy.source_msg, TgCopy.id.desc()).all())
+    ostatnie = {}
+    for k in kopie:
+        ostatnie.setdefault(k.source_msg, k)
+    for src, kopia in sorted(ostatnie.items()):
+        wlasciciel = kopia.bot if kopia.bot and kopia.bot not in off else ""
+        if wybrany and wlasciciel and wybrany != wlasciciel:
+            wlasciciel = ""
+        token = token_bota(dane, wlasciciel) if wlasciciel else ""
+        if token:
+            ok, powod, msg = _api("forwardMessage", {"chat_id": cel, "from_chat_id": zrodlo,
+                                                     "message_id": src,
+                                                     "disable_notification": "true"}, token)
+            if not ok:
+                raport["failed"] += 1
+                raport["errors"].append(f"#{src}: {powod}")
+                continue
+            try:
+                tresc = _tresc_z_wiadomosci(msg)
+                if "media" in tresc:
+                    media = {"type": tresc["media"]["type"], "media": tresc["media"]["file_id"],
+                             "caption": tresc["caption"],
+                             "caption_entities": tresc["caption_entities"]}
+                    ok, powod, _ = _api("editMessageMedia", {
+                        "chat_id": cel, "message_id": kopia.target_msg,
+                        "media": json.dumps(media)}, token)
+                elif "text" in tresc:
+                    ok, powod, _ = _api("editMessageText", {
+                        "chat_id": cel, "message_id": kopia.target_msg, "text": tresc["text"],
+                        "entities": json.dumps(tresc["entities"])}, token)
+                else:
+                    ok, powod, _ = _api("editMessageCaption", {
+                        "chat_id": cel, "message_id": kopia.target_msg,
+                        "caption": tresc["caption"],
+                        "caption_entities": json.dumps(tresc["caption_entities"])}, token)
+            finally:
+                _api("deleteMessage", {"chat_id": cel, "message_id": msg.get("message_id")}, token)
+            if ok or "not modified" in (powod or "").lower():
+                raport["refreshed"] += 1
+            else:
+                raport["failed"] += 1
+                raport["errors"].append(f"#{src}: {powod}")
+            continue
+        # Właściciela kopii nie ma albo admin wybrał innego bota: nowa kopia
+        # wybranym botem, stara do kosza (admin z prawem kasowania może).
+        m_proba = {**m, "bots": [wybrany]} if wybrany else m
+        wynik = _kopiuj(dane, m_proba, {}, src)
+        if wynik[0] != "sent":
+            raport["failed"] += 1
+            raport["errors"].append(f"#{src}: {wynik[2]}")
+            continue
+        _api("deleteMessage", {"chat_id": cel, "message_id": kopia.target_msg},
+             token_bota(dane, wynik[2]))
+        kopia.status, kopia.error = "skipped", "replaced by a fresh copy"
+        _zapisz_kopie(session, m, "backlog", src, wynik)
+        raport["recopied"] += 1
+    stan = _wczytaj(session, KLUCZ_STAN, {})
+    st = stan.setdefault(mid, {})
+    st["refreshed_at"] = time.time()
+    st.pop("refresh_at", None)
+    st["refresh_result"] = (f'{raport["refreshed"]} refreshed, {raport["recopied"]} recopied, '
+                            f'{raport["failed"]} failed')[:200]
+    _zapisz(session, KLUCZ_STAN, stan)
+    session.commit()
+    return raport
+
+
+def zaplanuj_odswiezenie(session, mid: str, za_min: int, bot_klucz: str = "") -> None:
+    stan = _wczytaj(session, KLUCZ_STAN, {})
+    st = stan.setdefault(mid, {})
+    st["refresh_at"] = time.time() + max(0, za_min) * 60
+    st["refresh_bot"] = bot_klucz
+    _zapisz(session, KLUCZ_STAN, stan)
+    session.commit()
+
+
+def lustra_track_recordu(dane: dict) -> list[dict]:
+    return [m for m in dane["mirrors"] if m["source"] == "env:trackrecord"]
 
 
 def _zapisz_kopie(session, m: dict, kind: str, mid: int, wynik: tuple) -> None:
@@ -997,6 +1246,34 @@ def tick(session, teraz: datetime | None = None, *, skok: int = SKOK_MAX) -> dic
             raport["edited"] += r["edited"]
         _zapisz(session, KLUCZ_STAN, stan)
         session.commit()
+        # Odświeżenia kopii: zaplanowane (po „Refresh track record") i dobowe
+        # dla luster Track Recordu. Dopiero po historii — kopia musi istnieć.
+        for m in aktywne:
+            s = stan.get(m["id"]) or {}
+            koniec = m.get("backlog_to") or 0
+            if koniec and s.get("next_id", 1) <= koniec:
+                continue
+            teraz_s = time.time()
+            zaplanowane = bool(s.get("refresh_at")) and teraz_s >= s["refresh_at"]
+            if m["source"] == "env:trackrecord" and not s.get("refreshed_at"):
+                # Świeże kopie są aktualne — zegar doby rusza od teraz, inaczej
+                # pierwszy przebieg po historii od razu przepisywałby je drugi raz.
+                stan.setdefault(m["id"], {})["refreshed_at"] = teraz_s
+                _zapisz(session, KLUCZ_STAN, stan)
+                session.commit()
+                s = stan[m["id"]]
+            dobowe = (m["source"] == "env:trackrecord"
+                      and teraz_s - (s.get("refreshed_at") or teraz_s) >= ODSWIEZ_CO_S
+                      and session.query(TgCopy).filter(TgCopy.mirror == m["id"],
+                                                       TgCopy.status == "sent").first() is not None)
+            if zaplanowane or dobowe:
+                try:
+                    r = odswiez_kopie(session, m["id"], s.get("refresh_bot") or "")
+                    raport["refreshed"] = raport.get("refreshed", 0) + r["refreshed"] + r["recopied"]
+                except Exception as e:  # pragma: no cover
+                    session.rollback()
+                    print(f"[tgpanel] odświeżenie {m['id']}: {e}")
+                stan = _wczytaj(session, KLUCZ_STAN, {})
     finally:
         _zwolnij(session)
     return raport
@@ -1022,7 +1299,12 @@ def widok(session) -> dict:
                        "access": s.get("access"), "access_error": s.get("access_error", ""),
                        "last_at": datetime.fromtimestamp(s["last_at"], timezone.utc).isoformat()
                        if s.get("last_at") else None,
-                       "gap_min": round(_odstep_s(m) / 60)})
+                       "gap_min": round(_odstep_s(m) / 60),
+                       "refresh_at": datetime.fromtimestamp(s["refresh_at"], timezone.utc).isoformat()
+                       if s.get("refresh_at") else None,
+                       "refreshed_at": datetime.fromtimestamp(s["refreshed_at"], timezone.utc).isoformat()
+                       if s.get("refreshed_at") else None,
+                       "refresh_result": s.get("refresh_result", "")})
     ostatnie = (session.query(TgCopy).order_by(TgCopy.id.desc()).limit(40).all())
     zmiany = _wczytaj(session, KLUCZ_ZMIANY, [])
     return {"bots": [_publiczny_bot(b) for b in boty(dane)],
@@ -1030,6 +1312,8 @@ def widok(session) -> dict:
             "mirrors": lustra,
             "leads_backup": dane["leads_backup"],
             "dm_bot": dane["dm_bot"],
+            "off_bots": dane.get("off_bots") or [],
+            "off_channels": dane.get("off_channels") or [],
             "changes": [_publiczna_zmiana(z) for z in zmiany[:60]],
             "check": _wczytaj(session, KLUCZ_SPRAWDZENIE, None),
             "copies": [{"id": c.id, "mirror": c.mirror, "kind": c.kind, "source_msg": c.source_msg,
