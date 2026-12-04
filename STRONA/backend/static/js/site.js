@@ -752,7 +752,7 @@
        stoi w tej karcie, wiec bez tego wpisanie WELCOME10 nie robilo nic. */
     const oplata = Math.round(p.price_usd * (1 - kodPct / 100) * 100) / 100;
     const feeNote = $('#cfg-fee-note');
-    if (feeNote) feeNote.hidden = instant;   // the fee credit exists on 2-Step plans only
+    if (feeNote) feeNote.classList.toggle('is-off', instant);   // 2-Step only; the slot stays (hero-v2.css)
     renderCfgPath(p);
 
     /* Promo block: the size the account is actually created with. The API sends
@@ -817,12 +817,18 @@
          the choice comes back when the visitor returns to Instant. */
       const chip = (id, on, nm, cena) =>
         `<button type="button" class="hx-add${on ? ' on' : ''}" data-a="${id}" aria-pressed="${on}"><span class="hx-sw" aria-hidden="true"></span>${nm}<em>+$${cena}</em></button>`;
+      /* A chip some plan offers but this one does not keeps an invisible slot, so the
+         card (and the hero copy centred against it) does not jump between tabs. */
+      const ghost = (nm, cena) =>
+        `<button type="button" class="hx-add hx-ghost" disabled tabindex="-1" aria-hidden="true"><span class="hx-sw"></span>${nm}<em>+$${cena}</em></button>`;
+      const ctAny = PRODUCTS.find(oferujeCt), sbAny = PRODUCTS.find(x => x.steps === 0 && oferujeSb(x));
       pasek.innerHTML =
         chip('wt', cfgWt, 'Weekend trading', CENA_WT)
-        + (oferujeCt(p) ? chip('ct', cfgCt, 'EA Allowed', cenaCt(p)) : '')
+        + (oferujeCt(p) ? chip('ct', cfgCt, 'EA Allowed', cenaCt(p)) : ctAny ? ghost('EA Allowed', cenaCt(ctAny)) : '')
         + chip('od', cfgOd, 'On-demand payouts', cenaOd(p))
-        + (p.steps === 0 && oferujeSb(p) ? chip('sb', cfgSb, `Split Boost +${SB_PP}%`, cenaSb(p)) : '');
-      $$('#cfg-addons .hx-add').forEach(b => b.addEventListener('click', e => {
+        + (p.steps === 0 && oferujeSb(p) ? chip('sb', cfgSb, `Split Boost +${SB_PP}%`, cenaSb(p))
+          : sbAny ? ghost(`Split Boost +${SB_PP}%`, cenaSb(sbAny)) : '');
+      $$('#cfg-addons .hx-add:not(.hx-ghost)').forEach(b => b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         if (b.dataset.a === 'wt') cfgWt = !cfgWt;
         else if (b.dataset.a === 'ct') cfgCt = !cfgCt;
