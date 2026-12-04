@@ -9964,8 +9964,7 @@ def admin_telegram_overview():
         ("trackrecord", "Track Record", settings.telegram_trackrecord_chat_id,
          "TELEGRAM_TRACKRECORD_CHAT_ID", "Four posters refreshed in place"),
     ]
-    out = []
-    for klucz, tytul, czat, zmienna, po_co in czaty:
+    def sprawdz_czat(klucz, czat):
         token = telegram.bot_token_czatu(czat) if czat else ""
         # Każdy czat w osobnym `try`: jeden padnięty odczyt nie ma prawa zabrać
         # całej listy.
@@ -9976,6 +9975,17 @@ def admin_telegram_overview():
         except Exception as e:  # pragma: no cover - sieć
             print(f"[telegram] przeglad {klucz}: {e}")
             opis, admin, nazwa_bota = {}, None, ""
+        return token, opis, admin, nazwa_bota
+
+    # Równolegle: pięć czatów po dwa-trzy zapytania do Telegrama szło po kolei
+    # i z Vercela potrafiło trwać ponad 20 s — dłużej, niż panel czeka, więc
+    # karta Track Record znikała z zakładki co któreś wejście.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(czaty)) as pula:
+        stany = list(pula.map(lambda c: sprawdz_czat(c[0], c[2]), czaty))
+
+    out = []
+    for (klucz, tytul, czat, zmienna, po_co), (token, opis, admin, nazwa_bota) in zip(czaty, stany):
         out.append({
             "key": klucz, "title": tytul, "purpose": po_co,
             "env": zmienna, "chat_id": czat,
