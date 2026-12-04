@@ -494,9 +494,10 @@ def delete_lead_card(message_id: int, *, chat_id: str | None = None,
     czat, token, mozna = _lead_sendable(chat_id)
     if not mozna:
         return False, "leads chat not configured"
-    return _strzal("deleteMessage",
-                   {"chat_id": czat, "message_id": str(message_id)}, None, transport,
-                   token)
+    poszlo, powod, _ = _lead_strzal("deleteMessage",
+                                    {"chat_id": czat, "message_id": str(message_id)},
+                                    token, transport)
+    return poszlo, powod
 
 
 def send_dm(chat_id: str | int, text: str, *, token: str | None = None,
@@ -505,9 +506,25 @@ def send_dm(chat_id: str | int, text: str, *, token: str | None = None,
 
     `chat_id` przychodzi z update'u, ale TOKEN musi być tego bota, który ten
     update dostał: prywatna rozmowa istnieje osobno z każdym botem, więc
-    odpowiedź cudzym tokenem trafia do innej rozmowy albo nigdzie."""
-    return _strzal("sendMessage", {"chat_id": str(chat_id), "text": text[:4096]},
-                   None, transport, token)
+    odpowiedź cudzym tokenem trafia do innej rozmowy albo nigdzie.
+
+    Bez `token` (kody logowania, alerty dla adminów) pierwszy jest bot
+    wybrany w panelu Telegram jako „admin DMs". Admin, który go jeszcze nie
+    uruchomił, dostaje wiadomość starym botem — kod logowania nie może
+    zniknąć tylko dlatego, że ktoś nie kliknął Start u nowego."""
+    pola = {"chat_id": str(chat_id), "text": text[:4096]}
+    if token is None:
+        try:
+            from . import tgpanel
+            dm = tgpanel.token_dm()
+        except Exception as e:  # pragma: no cover - baza
+            print(f"[telegram] bot DM-ów niedostępny: {e}")
+            dm = ""
+        if dm and dm != settings.telegram_bot_token:
+            poszlo, powod = _strzal("sendMessage", pola, None, transport, dm)
+            if poszlo:
+                return poszlo, powod
+    return _strzal("sendMessage", pola, None, transport, token)
 
 
 def send_message_json(text: str, *, transport=None) -> tuple[bool, str, dict]:
@@ -631,6 +648,42 @@ def bot_token_czatu(chat_id: str | None = None) -> str:
     return settings.telegram_bot_token
 
 
+def _token_zapasu(token_glowny: str) -> str:
+    """Bot zapasowy czatów leadów z panelu Telegram (pusty = brak zapasu).
+
+    Import leniwy: `tgpanel` sam korzysta z tego modułu."""
+    try:
+        from . import tgpanel
+        zapas = tgpanel.token_zapasu_leadow()
+    except Exception as e:  # pragma: no cover - baza
+        print(f"[telegram] zapas leadów niedostępny: {e}")
+        return ""
+    return zapas if zapas and zapas != token_glowny else ""
+
+
+def _lead_strzal(metoda: str, pola: dict[str, str], token: str,
+                 transport) -> tuple[bool, str, dict]:
+    """Wywołanie na czacie leadów z drugą próbą botem zapasowym.
+
+    Karta wysłana przez zapas jest „jego": edytować i kasować może ją tylko on,
+    a kliknięcie pod nią przychodzi jego webhookiem. Dlatego zapas obejmuje
+    WSZYSTKIE operacje na karcie, nie tylko wysyłkę — bot główny dostaje
+    odmowę i druga próba idzie tym, który kartę faktycznie wysłał.
+
+    „message is not modified" to nie awaria i nie ma czego ponawiać."""
+    poszlo, powod, wynik = _strzal_json(metoda, pola, None, transport, token=token)
+    if poszlo or "not modified" in (powod or "").lower():
+        return poszlo, powod, wynik
+    zapas = _token_zapasu(token)
+    if not zapas:
+        return poszlo, powod, wynik
+    poszlo2, powod2, wynik2 = _strzal_json(metoda, pola, None, transport, token=zapas)
+    if poszlo2:
+        print(f"[telegram] {metoda}: bot główny odmówił ({powod}), przejął zapasowy")
+        return poszlo2, "", wynik2
+    return False, f"{powod}; backup bot: {powod2}", {}
+
+
 def _lead_sendable(chat_id: str | None) -> tuple[str, str, bool]:
     """Docelowy czat, token do niego i czy da się do niego pisać.
 
@@ -719,12 +772,12 @@ def send_lead_alert(lead_id: int, text: str, *,
     czat, token, mozna = _lead_sendable(chat_id)
     if not mozna:
         return False, "no bot token or leads chat", None
-    poszlo, powod, wynik = _strzal_json(
+    poszlo, powod, wynik = _lead_strzal(
         "sendMessage",
         {"chat_id": czat, "text": przytnij_html(text, 4096),
          "parse_mode": "HTML", "disable_web_page_preview": "true",
          "reply_markup": json.dumps(keyboard or lead_keyboard(lead_id))},
-        None, transport, token=token)
+        token, transport)
     mid = wynik.get("message_id")
     return poszlo, powod, mid if isinstance(mid, int) else None
 
@@ -740,10 +793,11 @@ def send_lead_message(text: str, *, chat_id: str | None = None,
     czat, token, mozna = _lead_sendable(chat_id)
     if not mozna:
         return False, "no bot token or leads chat"
-    return _strzal("sendMessage",
-                   {"chat_id": czat, "text": przytnij_html(text, 4096),
-                    "parse_mode": "HTML", "disable_web_page_preview": "true"},
-                   None, transport, token)
+    poszlo, powod, _ = _lead_strzal("sendMessage",
+                                    {"chat_id": czat, "text": przytnij_html(text, 4096),
+                                     "parse_mode": "HTML", "disable_web_page_preview": "true"},
+                                    token, transport)
+    return poszlo, powod
 
 
 def answer_callback(callback_id: str, text: str, *, chat_id: str | None = None,
@@ -754,9 +808,10 @@ def answer_callback(callback_id: str, text: str, *, chat_id: str | None = None,
     Odpowiedzieć musi TEN bot, który dostał kliknięcie — `callback_query_id`
     jest ważny wyłącznie dla niego. Czat pochodzi z update'u, więc `chat_id`
     wystarczy, żeby trafić w tego właściwego."""
-    return _strzal("answerCallbackQuery",
-                   {"callback_query_id": callback_id, "text": text[:200]},
-                   None, transport, bot_token_czatu(chat_id))
+    poszlo, powod, _ = _lead_strzal("answerCallbackQuery",
+                                    {"callback_query_id": callback_id, "text": text[:200]},
+                                    bot_token_czatu(chat_id), transport)
+    return poszlo, powod
 
 
 def edit_lead_message(chat_id: str, message_id: int, text: str,
@@ -775,7 +830,9 @@ def edit_lead_message(chat_id: str, message_id: int, text: str,
         pola["reply_markup"] = json.dumps(keyboard)
     # Kartę przepisuje bot, który ją wysłał — `message_id` jest jego i cudzym
     # tokenem nie da się jej tknąć. Czat wystarcza, żeby go wskazać.
-    return _strzal("editMessageText", pola, None, transport, bot_token_czatu(chat_id))
+    poszlo, powod, _ = _lead_strzal("editMessageText", pola, bot_token_czatu(chat_id),
+                                    transport)
+    return poszlo, powod
 
 
 # --------------------------------------------------------------------------- #
