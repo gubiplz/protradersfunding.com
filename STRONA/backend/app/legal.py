@@ -26,8 +26,7 @@ DOCS_DATE = "4 December 2026"
 #: Text of the purchase declaration (one checkbox). The portal checkout, the
 #: /pay page and the confirmation e-mail all print this exact sentence.
 DECLARATIONS = (
-    ("terms", "I agree to the Terms of Service and the Refund Policy, including that the fee "
-              "is non-refundable once my MT5 credentials are delivered. I understand that "
+    ("terms", "I agree to the Terms of Service and the Refund Policy. I understand that "
               "evaluations are simulated and rewards are not guaranteed, and I have read "
               "the Risk Disclosure."),
 )

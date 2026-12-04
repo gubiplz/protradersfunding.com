@@ -4045,15 +4045,14 @@ function openBuy(key){
           <span><b>Use my store credit</b><small>$${fmt(ME.credits_usd)} available · 1 credit = $1</small></span>
         </label>`:''}
         <div class="buy-consent" id="buy-consent">
-          <h4 class="buy-consent-h">Before you purchase</h4>
           <label class="buy-consent-item">
             <input type="checkbox" id="c-consent-terms" onchange="syncBuyConsent()">
-            <span class="bc-body">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/refund-policy" target="_blank" rel="noopener">Refund Policy</a>, including that the fee is non-refundable once my MT5 credentials are delivered. I understand that evaluations are simulated and rewards are not guaranteed, and I have read the <a href="/risk-disclosure" target="_blank" rel="noopener">Risk Disclosure</a>.</span>
+            <span class="bc-body">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/refund-policy" target="_blank" rel="noopener">Refund Policy</a>. I understand that evaluations are simulated and rewards are not guaranteed, and I have read the <a href="/risk-disclosure" target="_blank" rel="noopener">Risk Disclosure</a>.</span>
           </label>
           <p class="buy-privacy">Data processed per our <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
         </div>
         <p id="buy-err" class="form-err hidden"></p>
-        <button id="buy-go" onclick="buy('${jsq(p.key)}')" class="btn-p lg" style="width:100%" disabled>Buy &amp; create my account</button>
+        <button id="buy-go" onclick="buy('${jsq(p.key)}')" class="btn-p lg" style="width:100%" disabled>${p.steps===0?'Get my funded account':'Start my challenge'} &rarr;</button>
         <p class="hint">${p.steps===0?'One-time payment':'One-time payment · fee credited with your first payout'}</p>
       </div>
     </div>`;
