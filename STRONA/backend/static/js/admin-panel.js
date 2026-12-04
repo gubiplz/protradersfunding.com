@@ -620,7 +620,7 @@ const VIEWS={
     zauważy po tygodniu, że kanał stoi. */
  async telegram(){
   const [kan,pb,rc,posty,tgp]=await Promise.all([
-    api('/api/admin/telegram/overview').catch(()=>[]),
+    api('/api/admin/telegram/overview',{timeoutMs:30000}).catch(()=>[]),
     api('/api/admin/payout-engine').catch(()=>null),
     api('/api/admin/reach').catch(()=>null),
     api('/api/admin/channel-posts').catch(()=>[]),
