@@ -5751,7 +5751,7 @@ def telegram_link_test(trader: Trader = Depends(auth.current_trader)):
     ok, powod = telegram.send_dm(
         trader.telegram_user_id,
         f"Test from the panel — this connection works. "
-        f"Your clicks on the LEADS channel sign as {trader.email}.")
+        f"On the LEADS channel you show as {trader.telegram_username or trader.email}.")
     if not ok:
         # „chat not found" nie znaczy, że parowanie jest zepsute — znaczy, że to
         # konto Telegram nigdy nie odezwało się do BIEŻĄCEGO bota (np. token
@@ -12417,7 +12417,7 @@ def _tekst_alertu(lead: Lead, dane: dict) -> str:
     # formularza, tylko dopiski działu, i mają się od nich odcinać.
     stan = []
     if lead.owner:
-        stan.append(f"👤 Zajmuje się: <b>{e(lead.owner)}</b>")
+        stan.append(f"👤 Zajmuje się: <b>{e(_podpis_tg(lead.owner))}</b>")
     if lead.status != "new":
         powod = _ETYKIETY_POWODU.get(lead.lost_reason or "")
         # Powód dopisuje się do statusu, a nie do własnej linijki: „odpada"
@@ -14530,10 +14530,12 @@ def _telegram_start(wiadomosc: dict, token_bota: str | None = None) -> dict:
         tr.telegram_link_code = None
         session.commit()
         email = tr.email
+        nick = tr.telegram_username or email
     finally:
         session.close()
-    telegram.send_dm(czat, f"Linked as {email}. Your clicks on the LEADS channels "
-                           "now sign with this account.", token=token_bota)
+    _PODPISY_TG["t"] = 0.0      # nowy nick widoczny na kartach od razu
+    telegram.send_dm(czat, f"Linked to the panel account {email}. On the LEADS channels "
+                           f"your clicks show as {nick}.", token=token_bota)
     return {"ok": True}
 
 
@@ -14559,13 +14561,13 @@ def _wykonaj_akcje(session, lead: Lead, akcja: str, kto: str) -> tuple[str, bool
         _zdarzenie(session, lead.id, "claim",
                    f"taken by {kto}" + (f" from {poprzedni}" if poprzedni else ""),
                    actor=f"telegram:{kto}")
-        return (f"Przejęte od {poprzedni}" if poprzedni else "Twój — pisz"), True
+        return (f"Przejęte od {_podpis_tg(poprzedni)}" if poprzedni else "Twój — pisz"), True
 
     if akcja == "release":
         if not lead.owner:
             return "Nikt tego nie ma", False
         if lead.owner != kto:
-            return f"To lead, którego wziął {lead.owner}", False
+            return f"To lead, którego wziął {_podpis_tg(lead.owner)}", False
         lead.owner, lead.owner_at, lead.updated_at = None, None, teraz
         _zdarzenie(session, lead.id, "claim", f"released by {kto}", actor=f"telegram:{kto}")
         return "Oddane — wraca do puli", True
@@ -14642,13 +14644,46 @@ def _czat_callbacku(cb: dict) -> str:
     return str(((cb.get("message") or {}).get("chat") or {}).get("id") or "")
 
 
+_PODPISY_TG: dict = {"t": 0.0, "mapa": {}}
+
+
+def _podpis_tg(kto: str | None) -> str:
+    """Jak pokazać człowieka NA KANALE: nick Telegrama admina zamiast maila konta.
+
+    `lead.owner` zostaje mailem konta, bo po nim panel rozpoznaje „moje" leady
+    i przejęcia. Na karcie w Telegramie dział zna się jednak po nickach —
+    sparowany admin (`telegram_username`) wychodzi tam jako swój @nick, a cała
+    reszta (niesparowani, stare wpisy) tak, jak jest zapisana. Mapa z bazy
+    trzymana minutę: karta przepisuje się przy każdym kliknięciu."""
+    kto = kto or ""
+    if "@" not in kto or kto.startswith("@"):
+        return kto
+    if time.monotonic() - _PODPISY_TG["t"] > 60:
+        session = SessionLocal()
+        try:
+            _PODPISY_TG["mapa"] = {
+                (email or "").lower(): nick for email, nick in
+                session.query(Trader.email, Trader.telegram_username)
+                .filter(Trader.is_admin.is_(True), Trader.telegram_username.isnot(None)).all()
+                if nick}
+        except Exception as e:  # pragma: no cover - baza
+            print(f"[telegram] podpisy adminów nieczytelne: {e}")
+        finally:
+            session.close()
+        _PODPISY_TG["t"] = time.monotonic()
+    return _PODPISY_TG["mapa"].get(kto.lower()) or kto
+
+
 def _telegram_przycisk(cb: dict) -> dict:
     czesci = str(cb.get("data") or "").split(":")
     if len(czesci) != 3 or czesci[0] != "lead":
         return {"ok": True}
     _, surowe_id, akcja = czesci
     dane_od = cb.get("from") or {}
-    kto = (dane_od.get("first_name") or "?")[:60]
+    # Niesparowany klikający podpisuje się @nickiem z Telegrama, a dopiero bez
+    # nicka imieniem — imię bywa niejednoznaczne (dwóch Bartków).
+    kto = (("@" + dane_od["username"]) if dane_od.get("username")
+           else (dane_od.get("first_name") or "?"))[:60]
 
     session = SessionLocal()
     try:
@@ -14983,7 +15018,7 @@ def _tekst_zaplanowanego(lead: Lead, r: LeadReminder, ostatni: bool = False) -> 
     if lead.telegram:
         linie.append(f"💬 {_link_telegram(lead.telegram)}")
     if lead.owner:
-        linie.append(f"👤 {e(lead.owner)}")
+        linie.append(f"👤 {e(_podpis_tg(lead.owner))}")
     linie.append(f"➡️ {e(r.text)}")
     if ostatni:
         linie.append("⏹ Ostatnie z serii — dalej już nie przypomnę. "

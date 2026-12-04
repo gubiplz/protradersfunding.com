@@ -7807,8 +7807,8 @@ function tgIdentityHtml(){
     <div><div class="lbl">Telegram identity</div>
       <div class="muted" style="font-size:11.5px" id="tg-link-state">${linked
         ?`<span style="color:var(--green)">●</span> Connected${ME.telegram_username?' as <b>'+esc(ME.telegram_username)+'</b>':''}
-           — channel clicks sign as <b>${esc(meMail())}</b>`
-        :'Not linked — channel clicks sign with your Telegram first name'}</div></div>
+           — on the LEADS channel you show as <b>${esc(ME.telegram_username||meMail())}</b>`
+        :'Not linked — channel clicks sign with your Telegram @username (or first name)'}</div></div>
     <div class="mod-btns">
       ${linked?`<button class="btn-o" onclick="tgLinkTest(this)">Send test message</button>`:''}
       <button class="btn-o" onclick="tgLinkCode()">${linked?'Re-link':'Link Telegram'}</button>
