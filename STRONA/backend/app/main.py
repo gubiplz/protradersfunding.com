@@ -9575,6 +9575,10 @@ def admin_channel_post_edit(post_id: int, payload: ChannelPostIn):
                                                   photo_url=p.media_url)
                 if not ok:
                     raise HTTPException(502, f"Telegram refused the edit: {powod}")
+                # Kopia na nowym kanale dostaje tę samą poprawkę (panel Telegram → lustra).
+                tgpanel.edycja_po_publikacji(session, {"id": contentbot.chat_id(p.channel)},
+                                             p.message_id, contentbot.dolinkuj(tekst),
+                                             podpis=p.kind != "text")
                 p.body = tekst
                 p.updated_at = datetime.now(timezone.utc)
                 session.commit()
@@ -11455,7 +11459,7 @@ async def _lazy_tick_middleware(request: Request, call_next):
             await run_in_threadpool(_content_sweep_z_ruchu)
             # Lustra kanałów z panelu Telegram: ten sam ruch, ten sam wyłącznik.
             # Rytm (N postów na dobę) i blokadę między instancjami trzyma `tgpanel`.
-            await run_in_threadpool(_tgpanel_tick)
+            await run_in_threadpool(_tgpanel_tick_z_ruchu)
         # Reach BOT: posty wrzucone na kanał ręcznie dochodzą webhookiem, a gdy
         # ten milczy — tym skanem. Throttle raz na 10 min siedzi w `reach`.
         if settings.reach_scan_on_traffic:
@@ -14422,12 +14426,18 @@ def _tgpanel_z_kanalu(post: dict, token_bota: str, *, edycja: bool = False) -> N
         session.close()
 
 
-def _tgpanel_tick() -> dict:
+def _tgpanel_tick(skok: int = tgpanel.SKOK_MAX) -> dict:
     session = SessionLocal()
     try:
-        return tgpanel.tick(session)
+        return tgpanel.tick(session, skok=skok)
     finally:
         session.close()
+
+
+def _tgpanel_tick_z_ruchu() -> dict:
+    """Z ruchu strony mniej prób na przebieg: to dzieje się przed odpowiedzią
+    landingowi, a dziury w numeracji i tak dogoni następny przebieg albo cron."""
+    return _tgpanel_tick(skok=4)
 
 
 def _reach_z_kanalu(post: dict) -> dict:

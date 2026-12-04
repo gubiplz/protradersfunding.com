@@ -288,13 +288,17 @@ def parsuj_czat(tekst: str) -> str:
 
 
 def _ten_sam_czat(a: str, chat: dict) -> bool:
-    """Czy czat z update'u (`{"id", "username"}`) to ten z konfiguracji."""
-    a = str(a or "").strip()
+    """Czy czat (`{"id", "username"}`) to ten z konfiguracji.
+
+    Konfiguracja bywa `@uchwytem` albo numerem, a czat z update'u ma oba;
+    czat z naszej własnej wysyłki bywa samym tym, co stoi w env."""
+    a = str(a or "").strip().lower()
     if not a:
         return False
-    if a.startswith("@"):
-        return a[1:].lower() == str(chat.get("username") or "").lower()
-    return a == str(chat.get("id") or "")
+    znane = {str(chat.get("id") or "").lower()}
+    if chat.get("username"):
+        znane.add("@" + str(chat["username"]).lower())
+    return a in znane
 
 
 def ostatni_post(chat: str) -> int:
@@ -681,6 +685,44 @@ def z_kanalu(session, post: dict) -> int:
     return n
 
 
+def po_publikacji(session, chat: dict, message_id) -> int:
+    """Post, który PTF sam wysłał na kanał źródłowy → kolejka luster.
+
+    Webhook tu nie pomoże: Telegram nie przysyła botowi update'ów o jego
+    WŁASNYCH postach, a payouty i kolejka treści wychodzą właśnie botem,
+    który jest w starym kanale. Ten sam powód, dla którego Reach dostaje
+    posty z `po_publikacji`, a nie z webhooka. Best-effort."""
+    try:
+        if not isinstance(message_id, int):
+            return 0
+        return z_kanalu(session, {"message_id": message_id, "chat": chat or {}})
+    except Exception as e:  # pragma: no cover - publikacja już się odbyła
+        session.rollback()
+        print(f"[tgpanel] po publikacji: {e}")
+        return 0
+
+
+def edycja_po_publikacji(session, chat: dict, message_id, html_tresc: str,
+                         podpis: bool) -> int:
+    """Edycja posta z panelu PTF → ta sama zmiana na kopii. Best-effort."""
+    try:
+        if not isinstance(message_id, int):
+            return 0
+        dane = cfg(session)
+        n = 0
+        for m in _lustra_zrodla(dane, chat or {}):
+            session.add(TgCopy(mirror=m["id"], kind="edit", source_msg=message_id,
+                               payload=json.dumps({"html": html_tresc, "caption": podpis},
+                                                  ensure_ascii=False)))
+            n += 1
+        session.commit()
+        return n
+    except Exception as e:  # pragma: no cover
+        session.rollback()
+        print(f"[tgpanel] edycja po publikacji: {e}")
+        return 0
+
+
 def _tresc_edycji(post: dict, via: str) -> dict:
     tresc = {"via": via}
     if "text" in post:
@@ -807,7 +849,16 @@ def _edytuj(dane: dict, m: dict, kopia: TgCopy, tresc: dict) -> tuple[bool, str]
     token = token_bota(dane, kopia.bot)
     if not token:
         return False, "the bot that made the copy is gone"
-    if "text" in tresc:
+    if "html" in tresc:
+        if tresc.get("caption"):
+            ok, powod, _ = _api("editMessageCaption", {
+                "chat_id": cel, "message_id": kopia.target_msg,
+                "caption": telegram.przytnij_html(tresc["html"], 1024), "parse_mode": "HTML"}, token)
+        else:
+            ok, powod, _ = _api("editMessageText", {
+                "chat_id": cel, "message_id": kopia.target_msg,
+                "text": telegram.przytnij_html(tresc["html"], 4096), "parse_mode": "HTML"}, token)
+    elif "text" in tresc:
         ok, powod, _ = _api("editMessageText", {
             "chat_id": cel, "message_id": kopia.target_msg, "text": tresc["text"],
             "entities": json.dumps(tresc.get("entities") or [])}, token)
@@ -855,7 +906,8 @@ def _zapisz_kopie(session, m: dict, kind: str, mid: int, wynik: tuple) -> None:
                        sent_at=_teraz() if stan == "sent" else None))
 
 
-def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime) -> dict:
+def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime,
+            skok: int = SKOK_MAX) -> dict:
     raport = {"sent": 0, "edited": 0}
     historia_koniec = m.get("backlog_to") or 0
     w_historii = historia_koniec and s.get("next_id", 1) <= historia_koniec
@@ -864,7 +916,7 @@ def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime) -> dict:
     if w_historii:
         ostatni = s.get("last_at") or 0
         if _w_oknie(m, teraz) and time.time() - ostatni >= _odstep_s(m):
-            for _ in range(SKOK_MAX):
+            for _ in range(skok):
                 mid = s["next_id"]
                 if mid > historia_koniec:
                     break
@@ -880,12 +932,20 @@ def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime) -> dict:
                     break
         return raport  # nowe posty czekają, aż historia dojdzie do końca
 
-    # 2) Na żywo i edycje — kolejno, bez rytmu: to są posty z dzisiaj.
+    # 2) Na żywo i edycje. Pojedynczy nowy post idzie od razu; gdy czeka ich
+    # więcej (np. wypłaty z czasu odbudowy historii), obowiązuje ten sam rytm
+    # co dla historii — inaczej kilkadziesiąt postów wyszłoby w kilka minut.
+    # Edycje nie mają rytmu: poprawiają post, który już jest na kanale.
     kolejka = (session.query(TgCopy)
                .filter(TgCopy.mirror == m["id"], TgCopy.status == "queued")
                .order_by(TgCopy.id).limit(5).all())
+    nowych = sum(1 for w in kolejka if w.kind == "live")
+    rytm = nowych > 1
     for w in kolejka:
         if w.kind == "live":
+            if rytm and (not _w_oknie(m, teraz)
+                         or time.time() - (s.get("last_at") or 0) < _odstep_s(m)):
+                break
             wynik = _kopiuj(dane, m, s, w.source_msg)
             if wynik[0] == "error":
                 w.error, s["error"] = wynik[2][:300], wynik[2][:300]
@@ -895,6 +955,10 @@ def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime) -> dict:
             w.error, w.sent_at = ("" if wynik[0] == "sent" else wynik[2][:300]), _teraz()
             raport["sent"] += wynik[0] == "sent"
             s["error"] = ""
+            if wynik[0] == "sent":
+                s["last_at"] = time.time()
+                if rytm:
+                    break
         else:
             kopia = (session.query(TgCopy)
                      .filter(TgCopy.mirror == m["id"], TgCopy.source_msg == w.source_msg,
@@ -909,7 +973,7 @@ def _lustro(session, dane: dict, m: dict, s: dict, teraz: datetime) -> dict:
     return raport
 
 
-def tick(session, teraz: datetime | None = None) -> dict:
+def tick(session, teraz: datetime | None = None, *, skok: int = SKOK_MAX) -> dict:
     """Jeden przebieg wszystkich aktywnych luster. Bezpieczny do wołania często."""
     dane = cfg(session)
     aktywne = [m for m in dane["mirrors"] if m.get("active")]
@@ -924,7 +988,7 @@ def tick(session, teraz: datetime | None = None) -> dict:
         for m in aktywne:
             s = stan.setdefault(m["id"], {"next_id": m.get("backlog_from", 1)})
             try:
-                r = _lustro(session, dane, m, s, teraz)
+                r = _lustro(session, dane, m, s, teraz, skok)
             except Exception as e:  # pragma: no cover - jedno lustro nie zatrzymuje reszty
                 print(f"[tgpanel] lustro {m['id']}: {e}")
                 s["error"] = str(e)[:300]

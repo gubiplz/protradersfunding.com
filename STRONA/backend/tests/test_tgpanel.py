@@ -87,7 +87,8 @@ class FalszywyTelegram:
             if token in self.odmowa:
                 return 403, b'{"ok":false,"description":"Forbidden: bot was kicked"}'
             self.nastepny += 1
-            return self._ok({"message_id": self.nastepny})
+            return self._ok({"message_id": self.nastepny,
+                             "chat": {"id": int(pola["chat_id"]) if str(pola.get("chat_id", "")).lstrip("-").isdigit() else 0}})
         return 400, b'{"ok":false,"description":"unknown method"}'
 
     @staticmethod
@@ -403,3 +404,55 @@ def test_bez_zapasu_odmowa_zostaje_odmowa(tg, monkeypatch):
     ok, powod, _ = telegram.send_lead_alert(1, "lead")
     assert not ok and "kicked" in powod
     assert tg.ile("sendMessage", TOKEN_GLOWNY) == 0
+
+
+# --------------------------------------------------------------------------- #
+#  Posty, które PTF publikuje sam                                             #
+# --------------------------------------------------------------------------- #
+def test_post_z_kolejki_trafia_do_lustra_bez_webhooka(tg, monkeypatch):
+    """Telegram nie przysyła botowi update'ów o jego własnych postach — kolejka
+    treści musi sama zgłosić lustru, że coś wyszło."""
+    from app import contentbot
+    from app.models import ChannelPost
+    monkeypatch.setattr(get_settings(), "telegram_mgmt_chat_id", STARY, raising=False)
+    _zatwierdz(_zaproponuj("add_bot", {"token": TOKEN_NOWY}))
+    _zatwierdz(_zaproponuj("add_channel", {"chat": NOWY, "title": "Nowy"}))
+    k = {c["title"]: c["key"] for c in client.get("/api/admin/tg-panel", headers=ADMIN).json()["channels"]}
+    _zatwierdz(_zaproponuj("set_mirror", {"source": "env:mgmt", "target": k["Nowy"],
+                                          "bots": ["env:main"], "backlog_to": 0}))
+    s = SessionLocal()
+    post = ChannelPost(channel="mgmt", kind="text", body="Welcome to the channel", status="approved")
+    s.add(post)
+    s.commit()
+    wynik = contentbot.opublikuj(s, post, transport_tg=tg)
+    assert wynik.get("posted") is not False, wynik
+    kolejka = s.query(TgCopy).filter(TgCopy.kind == "live").all()
+    assert [w.source_msg for w in kolejka] == [post.message_id]
+    s.close()
+
+
+def test_kilka_nowych_postow_wychodzi_rytmem(tg):
+    tg.czlonkostwo[(TOKEN_NOWY, STARY)] = "administrator"
+    _uklad(tg, per_day=1, backlog_to=0)
+    s = SessionLocal()
+    m = tgpanel.cfg(s)["mirrors"][0]
+    for mid in (3, 4, 9):
+        s.add(TgCopy(mirror=m["id"], kind="live", source_msg=mid))
+    s.commit()
+    s.close()
+    assert _tick()["sent"] == 1
+    assert _tick()["sent"] == 0       # dwa czekają — następny po odstępie
+
+
+def test_pojedynczy_nowy_post_idzie_od_razu(tg):
+    tg.czlonkostwo[(TOKEN_NOWY, STARY)] = "administrator"
+    _uklad(tg, per_day=1, backlog_to=1)
+    s = SessionLocal()
+    m = tgpanel.cfg(s)["mirrors"][0]
+    s.close()
+    assert _tick()["sent"] == 1       # historia: post 1
+    s = SessionLocal()
+    s.add(TgCopy(mirror=m["id"], kind="live", source_msg=9))
+    s.commit()
+    s.close()
+    assert _tick()["sent"] == 1       # jeden nowy — bez czekania na odstęp

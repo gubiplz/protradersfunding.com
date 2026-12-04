@@ -464,6 +464,10 @@ def opublikuj(session, post: ChannelPost, *, transport_shot=None,
     # cofnac publikacji, ktora juz sie odbyla.
     zasieg = {}
     if ok:
+        # Lustro na nowy kanał (panel Telegram). Webhook własnych postów bota
+        # nie przyniesie, więc kolejkę zasilamy stąd. Best-effort.
+        from . import tgpanel
+        tgpanel.po_publikacji(session, dane.get("chat") or {"id": czat}, post.message_id)
         try:
             zasieg = reach.po_publikacji(session, post.post_url,
                                          transport=transport_reach, powod="content")
