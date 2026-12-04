@@ -5734,7 +5734,7 @@ def telegram_link_code(trader: Trader = Depends(auth.current_trader)):
         # Nazwa bota robi z instrukcji klikalny link t.me/<bot> — bez niej
         # „napisz do bota działu" wymaga wiedzy, który to bot.
         return {"code": kod, "linked": bool(tr.telegram_user_id),
-                "bot": telegram.bot_username()}
+                "bot": telegram.bot_username(token=tgpanel.token_dm() or None)}
     finally:
         session.close()
 
@@ -5758,7 +5758,7 @@ def telegram_link_test(trader: Trader = Depends(auth.current_trader)):
         # panelu zmieniono po sparowaniu). Surowy komunikat Telegrama nie mówi,
         # co z tym zrobić, więc zamieniamy go na instrukcję.
         if "chat not found" in (powod or "").lower():
-            bot = telegram.bot_username()
+            bot = telegram.bot_username(token=tgpanel.token_dm() or None)
             raise HTTPException(502, (
                 f"Open {('@' + bot) if bot else 'the panel bot'} in Telegram and press "
                 "Start, then send the test again — this account has never written to "
