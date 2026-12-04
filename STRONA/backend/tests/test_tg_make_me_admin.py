@@ -23,7 +23,7 @@ JA = "777"
 
 @pytest.fixture
 def tg(monkeypatch):
-    stan = {"ja": "member", "wywolania": [],
+    stan = {"ja": "member", "ja_bot": False, "bot_wpuszczony": True, "wywolania": [],
             "boty": {"tok-free": (1, "fxpassing1bot", {"status": "member"}),
                      "tok-main": (2, "fxpassing2bot",
                                   {"status": "administrator", "can_be_edited": False,
@@ -39,12 +39,15 @@ def tg(monkeypatch):
         stan["wywolania"].append((token, metoda, pola))
         if metoda == "getChatMember":
             if str(pola["user_id"]) == JA:
-                return True, "", {"status": stan["ja"]}
+                return True, "", {"status": stan["ja"], "user": {"id": int(JA), "is_bot": stan["ja_bot"]}}
             return True, "", stan["boty"][token][2]
         if metoda == "createChatInviteLink":
             return True, "", {"invite_link": "https://t.me/+jednorazowy"}
         if metoda == "promoteChatMember":
-            return True, "", True
+            # Telegram awansuje spoza kanału tylko boty (i to nie zawsze).
+            if stan["ja"] in ("member", "restricted") or (stan["ja_bot"] and stan["bot_wpuszczony"]):
+                return True, "", True
+            return False, "Bad Request: USER_NOT_PARTICIPANT", {}
         raise AssertionError(metoda)
     monkeypatch.setattr(tgpanel, "_api", api)
     return stan
@@ -63,7 +66,20 @@ def test_spoza_kanalu_dostaje_link_bez_awansu(tg):
     tg["ja"] = "left"
     r = tgpanel.zrob_adminem(None, "env:mgmt", JA)
     assert r["status"] == "join_first" and r["invite_link"] == "https://t.me/+jednorazowy"
-    assert not any(m == "promoteChatMember" for _, m, _ in tg["wywolania"])
+
+
+def test_bot_spoza_kanalu_awansowany_wprost(tg):
+    tg["ja"], tg["ja_bot"] = "left", True
+    r = tgpanel.zrob_adminem(None, "env:mgmt", JA)
+    assert r["status"] == "promoted"
+    assert not any(m == "createChatInviteLink" for _, m, _ in tg["wywolania"])
+
+
+def test_bot_odrzucony_dostaje_instrukcje_zamiast_linku(tg):
+    tg["ja"], tg["ja_bot"], tg["bot_wpuszczony"] = "left", True, False
+    with pytest.raises(tgpanel.ZlaZmiana, match="Add Admin"):
+        tgpanel.zrob_adminem(None, "env:mgmt", JA)
+    assert not any(m == "createChatInviteLink" for _, m, _ in tg["wywolania"])
 
 
 def test_juz_admin(tg):
