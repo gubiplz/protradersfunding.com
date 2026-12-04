@@ -398,6 +398,30 @@ def test_odpowiedz_na_start_zostaje_przy_bocie_ktory_dostal_start(tg):
     assert tg.ile("sendMessage", TOKEN_NOWY) == 0
 
 
+def test_skrypty_admina_nie_deklaruja_tej_samej_nazwy_dwa_razy():
+    """Klasyczne skrypty dzielą jeden zasięg globalny: drugie `let x` w innym
+    pliku wywraca CAŁY ten plik („Identifier has already been declared"),
+    a panel botów po cichu znika z zakładki. Tak było z `_tgp` w pierwszym
+    wdrożeniu — prefiks zajmował już edytor postów w admin-panel.js."""
+    import re
+    from pathlib import Path
+    baza = Path(__file__).resolve().parents[1]
+    szablon = (baza / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    pliki = re.findall(r'src="/static/js/(admin[\w-]*\.js)', szablon)
+    assert "admin-tg-bots.js" in pliki
+    deklaracja = re.compile(r"^(?:async\s+)?function\s+([\w$]+)|^(?:let|const|var)\s+(.+?)(?:;|$)", re.M)
+    widziane = {}
+    for plik in pliki:
+        for m in deklaracja.finditer((baza / "static" / "js" / plik).read_text(encoding="utf-8")):
+            if m.group(1):
+                nazwy = [m.group(1)]
+            else:
+                # `let a={},b=null` — nazwy przed `=` na najwyższym poziomie listy.
+                nazwy = re.findall(r"(?:^|,)\s*([\w$]+)\s*=", m.group(2))
+            for n in nazwy:
+                assert widziane.setdefault(n, plik) == plik, f"{n}: {widziane[n]} i {plik}"
+
+
 def test_bez_zapasu_odmowa_zostaje_odmowa(tg, monkeypatch):
     monkeypatch.setattr(get_settings(), "telegram_leads_bot_token", TOKEN_NOWY, raising=False)
     tg.odmowa.add(TOKEN_NOWY)
