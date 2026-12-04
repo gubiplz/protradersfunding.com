@@ -6225,7 +6225,8 @@ function trackRecordCardHtml(tr){
       Four posters that are <b>edited in place</b>, never reposted — that is how they keep the
       views and reactions they have collected. Refreshing recalculates the series on the site
       first, then redraws the posters from it and rewrites the channel description.</p>
-    ${tr.refresh_ready
+    ${trCeleHtml(tr)}
+    ${tr.refresh_ready||trLustra().length
       ?`<button class="btn-p" onclick="refreshTrackRecord(this)">Refresh track record</button>`
       :`<div class="warn-box" style="margin:0"><div>Set <span class="mono">TRACKRECORD_DEPLOY_HOOK</span>
          to the site's Vercel deploy hook to get the button here. Vercel picks a changed variable
@@ -6237,21 +6238,52 @@ function trackRecordCardHtml(tr){
   </div>`;
 }
 
+/* Lustra kanalu Track Record z panelu botow (admin-tg-bots.js) — ich kopie
+   plakatow odswieza PTF sam, bo edycji robionych przez bota glownego
+   Telegram nam nie zglasza. */
+function trLustra(){
+  return (typeof _tgb!=='undefined'&&_tgb?_tgb.mirrors:[]).filter(m=>m.source==='env:trackrecord');
+}
+function trCeleHtml(tr){
+  const lustra=trLustra();
+  const boty=typeof _tgb!=='undefined'&&_tgb?_tgb.bots.filter(b=>!(_tgb.off_bots||[]).includes(b.key)):[];
+  const nazwa=k=>{const c=(_tgb.channels||[]).find(x=>x.key===k);return c?c.title:k};
+  return `<div style="margin:0 0 12px;display:grid;gap:6px">
+    <div class="muted" style="font-size:12px">Refresh on</div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tr-site" ${tr.refresh_ready?'checked':'disabled'}>
+      <span><b>${esc(tr.handle||'Old channel')}</b> <span class="muted" style="font-size:12px">— site pipeline${tr.refresh_ready?'':' (set TRACKRECORD_DEPLOY_HOOK)'}</span></span></label>
+    ${lustra.map(m=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="tr-kopia" value="${esc(m.id)}" checked>
+      <span><b>${esc(nazwa(m.target))}</b> <span class="muted" style="font-size:12px">— copy${m.refreshed_at?`, refreshed ${dstr(m.refreshed_at)}${m.refresh_result?' · '+esc(m.refresh_result):''}`:''}${m.refresh_at?`, next ${dstr(m.refresh_at)}`:''}</span></span></label>`).join('')}
+    ${lustra.length?`<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><span class="muted" style="font-size:12px">Copies with</span>
+      <select id="tr-bot" class="inp" style="max-width:260px"><option value="">the bot that copied them</option>
+      ${boty.map(b=>`<option value="${esc(b.key)}">${esc(typeof tgbNazwaBota==='function'?tgbNazwaBota(b):b.label)}</option>`).join('')}</select></label>`
+      :`<div class="muted" style="font-size:12px">To refresh a copy on a new channel too, add a mirror from Track Record in <b>Bots &amp; channels</b>.</div>`}
+  </div>`;
+}
+
 /* Reczne odswiezenie track recordu. Panel nie rysuje plakatow i nie edytuje
    postow — pociaga za jeden sznurek: deploy strony przelicza serie, a udany
    deploy budzi workflow, ktory zrzuca strone na cztery plakaty, podmienia je
    w ISTNIEJACYCH postach (zostaja przy swoich wyswietleniach i reakcjach)
    i przepisuje opis kanalu. Odpowiedz to 202 — przyjete, nie zrobione. */
 async function refreshTrackRecord(btn){
+  const site=!!($('tr-site')&&$('tr-site').checked);
+  const copies=[...document.querySelectorAll('.tr-kopia:checked')].map(x=>x.value);
+  const bot=$('tr-bot')?$('tr-bot').value:'';
+  if(!site&&!copies.length){toast('Tick at least one channel.','err');return}
   if(!await askConfirm({title:'Refresh the track record?',
-      body:'The site recalculates the series from the live panel, then the four posters are '
+      body:(site?'The site recalculates the series from the live panel, then the four posters are '
         +'redrawn and swapped into the existing posts, and the channel description is rewritten. '
-        +'It takes a few minutes and you will not see it finish here — check the channel.',
+        +'It takes a few minutes and you will not see it finish here — check the channel.':'')
+        +(copies.length?(site?`<br><br>The copies on the new channel follow about 12 minutes later, from the fresh posters.`
+          :'The copies on the new channel are rewritten from the current posts on the old channel, now.'):''),
       ok:'Refresh'}))return;
   return busy(btn,'Starting…',async()=>{
     try{
-      const r=await api('/api/admin/trackrecord/refresh',{method:'POST'});
+      const r=await api('/api/admin/trackrecord/refresh',{method:'POST',timeoutMs:60000,
+        body:JSON.stringify({site,copies,bot})});
       toast(r.detail||'Refresh started.','ok',9000);
+      go('telegram');
     }catch(e){toast('Not started — '+e.message,'err',9000)}
   });
 }

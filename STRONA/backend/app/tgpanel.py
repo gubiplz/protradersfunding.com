@@ -1022,6 +1022,130 @@ def _pobierz_plik(token: str, file_id: str) -> bytes | None:
         return None
 
 
+# --------------------------------------------------------------------------- #
+#  Odświeżenie kopii w miejscu (plakaty Track Record)                         #
+# --------------------------------------------------------------------------- #
+# Plakaty Track Record są EDYTOWANE na starym kanale przez workflow w repo
+# strony. Gdy edytuje bot, który jest tu botem głównym, Telegram nie przysyła
+# nam `edited_channel_post` (bot nie dostaje update'ów o własnych zmianach),
+# więc kopie zostałyby na starych liczbach. Odświeżamy je sami: forward
+# świeżego posta do kanału docelowego daje `file_id` ważny dla TEGO bota,
+# nim podmieniamy media i podpis w istniejącej kopii (zostaje przy swoich
+# wyświetleniach), a forward od razu znika.
+ODSWIEZ_CO_S = 24 * 3600
+
+
+def _tresc_z_wiadomosci(msg: dict) -> dict:
+    if "text" in msg:
+        return {"text": msg["text"], "entities": msg.get("entities") or []}
+    tresc = {"caption": msg.get("caption") or "",
+             "caption_entities": msg.get("caption_entities") or []}
+    for typ in ("photo", "video", "animation", "document", "audio"):
+        if typ in msg:
+            obiekt = msg[typ][-1] if typ == "photo" else msg[typ]
+            tresc["media"] = {"type": typ, "file_id": obiekt.get("file_id")}
+            break
+    return tresc
+
+
+def odswiez_kopie(session, mid: str, bot_klucz: str = "") -> dict:
+    """Przepisuje każdą kopię lustra na aktualną wersję posta ze starego kanału.
+
+    Edytować kopię może tylko bot, który ją wysłał — to on robi forward.
+    `bot_klucz` (z panelu) wchodzi, gdy tamtego bota już nie ma, jest
+    wyłączony albo admin wybrał innego: wtedy kopia powstaje na nowo wybranym
+    botem, a stara znika."""
+    dane = cfg(session)
+    m = next((x for x in dane["mirrors"] if x["id"] == mid), None)
+    if not m:
+        raise ZlaZmiana("Unknown mirror.")
+    zrodlo, cel = czat_kanalu(dane, m["source"]), czat_kanalu(dane, m["target"])
+    off = set(dane.get("off_bots") or [])
+    wybrany = bot_klucz if bot_klucz and bot_klucz not in off else ""
+    raport = {"refreshed": 0, "recopied": 0, "failed": 0, "errors": []}
+    kopie = (session.query(TgCopy)
+             .filter(TgCopy.mirror == mid, TgCopy.status == "sent",
+                     TgCopy.kind.in_(("backlog", "live")))
+             .order_by(TgCopy.source_msg, TgCopy.id.desc()).all())
+    ostatnie = {}
+    for k in kopie:
+        ostatnie.setdefault(k.source_msg, k)
+    for src, kopia in sorted(ostatnie.items()):
+        wlasciciel = kopia.bot if kopia.bot and kopia.bot not in off else ""
+        if wybrany and wlasciciel and wybrany != wlasciciel:
+            wlasciciel = ""
+        token = token_bota(dane, wlasciciel) if wlasciciel else ""
+        if token:
+            ok, powod, msg = _api("forwardMessage", {"chat_id": cel, "from_chat_id": zrodlo,
+                                                     "message_id": src,
+                                                     "disable_notification": "true"}, token)
+            if not ok:
+                raport["failed"] += 1
+                raport["errors"].append(f"#{src}: {powod}")
+                continue
+            try:
+                tresc = _tresc_z_wiadomosci(msg)
+                if "media" in tresc:
+                    media = {"type": tresc["media"]["type"], "media": tresc["media"]["file_id"],
+                             "caption": tresc["caption"],
+                             "caption_entities": tresc["caption_entities"]}
+                    ok, powod, _ = _api("editMessageMedia", {
+                        "chat_id": cel, "message_id": kopia.target_msg,
+                        "media": json.dumps(media)}, token)
+                elif "text" in tresc:
+                    ok, powod, _ = _api("editMessageText", {
+                        "chat_id": cel, "message_id": kopia.target_msg, "text": tresc["text"],
+                        "entities": json.dumps(tresc["entities"])}, token)
+                else:
+                    ok, powod, _ = _api("editMessageCaption", {
+                        "chat_id": cel, "message_id": kopia.target_msg,
+                        "caption": tresc["caption"],
+                        "caption_entities": json.dumps(tresc["caption_entities"])}, token)
+            finally:
+                _api("deleteMessage", {"chat_id": cel, "message_id": msg.get("message_id")}, token)
+            if ok or "not modified" in (powod or "").lower():
+                raport["refreshed"] += 1
+            else:
+                raport["failed"] += 1
+                raport["errors"].append(f"#{src}: {powod}")
+            continue
+        # Właściciela kopii nie ma albo admin wybrał innego bota: nowa kopia
+        # wybranym botem, stara do kosza (admin z prawem kasowania może).
+        m_proba = {**m, "bots": [wybrany]} if wybrany else m
+        wynik = _kopiuj(dane, m_proba, {}, src)
+        if wynik[0] != "sent":
+            raport["failed"] += 1
+            raport["errors"].append(f"#{src}: {wynik[2]}")
+            continue
+        _api("deleteMessage", {"chat_id": cel, "message_id": kopia.target_msg},
+             token_bota(dane, wynik[2]))
+        kopia.status, kopia.error = "skipped", "replaced by a fresh copy"
+        _zapisz_kopie(session, m, "backlog", src, wynik)
+        raport["recopied"] += 1
+    stan = _wczytaj(session, KLUCZ_STAN, {})
+    st = stan.setdefault(mid, {})
+    st["refreshed_at"] = time.time()
+    st.pop("refresh_at", None)
+    st["refresh_result"] = (f'{raport["refreshed"]} refreshed, {raport["recopied"]} recopied, '
+                            f'{raport["failed"]} failed')[:200]
+    _zapisz(session, KLUCZ_STAN, stan)
+    session.commit()
+    return raport
+
+
+def zaplanuj_odswiezenie(session, mid: str, za_min: int, bot_klucz: str = "") -> None:
+    stan = _wczytaj(session, KLUCZ_STAN, {})
+    st = stan.setdefault(mid, {})
+    st["refresh_at"] = time.time() + max(0, za_min) * 60
+    st["refresh_bot"] = bot_klucz
+    _zapisz(session, KLUCZ_STAN, stan)
+    session.commit()
+
+
+def lustra_track_recordu(dane: dict) -> list[dict]:
+    return [m for m in dane["mirrors"] if m["source"] == "env:trackrecord"]
+
+
 def _zapisz_kopie(session, m: dict, kind: str, mid: int, wynik: tuple) -> None:
     stan, nowy, info = wynik
     session.add(TgCopy(mirror=m["id"], kind=kind, source_msg=mid,
@@ -1122,6 +1246,34 @@ def tick(session, teraz: datetime | None = None, *, skok: int = SKOK_MAX) -> dic
             raport["edited"] += r["edited"]
         _zapisz(session, KLUCZ_STAN, stan)
         session.commit()
+        # Odświeżenia kopii: zaplanowane (po „Refresh track record") i dobowe
+        # dla luster Track Recordu. Dopiero po historii — kopia musi istnieć.
+        for m in aktywne:
+            s = stan.get(m["id"]) or {}
+            koniec = m.get("backlog_to") or 0
+            if koniec and s.get("next_id", 1) <= koniec:
+                continue
+            teraz_s = time.time()
+            zaplanowane = bool(s.get("refresh_at")) and teraz_s >= s["refresh_at"]
+            if m["source"] == "env:trackrecord" and not s.get("refreshed_at"):
+                # Świeże kopie są aktualne — zegar doby rusza od teraz, inaczej
+                # pierwszy przebieg po historii od razu przepisywałby je drugi raz.
+                stan.setdefault(m["id"], {})["refreshed_at"] = teraz_s
+                _zapisz(session, KLUCZ_STAN, stan)
+                session.commit()
+                s = stan[m["id"]]
+            dobowe = (m["source"] == "env:trackrecord"
+                      and teraz_s - (s.get("refreshed_at") or teraz_s) >= ODSWIEZ_CO_S
+                      and session.query(TgCopy).filter(TgCopy.mirror == m["id"],
+                                                       TgCopy.status == "sent").first() is not None)
+            if zaplanowane or dobowe:
+                try:
+                    r = odswiez_kopie(session, m["id"], s.get("refresh_bot") or "")
+                    raport["refreshed"] = raport.get("refreshed", 0) + r["refreshed"] + r["recopied"]
+                except Exception as e:  # pragma: no cover
+                    session.rollback()
+                    print(f"[tgpanel] odświeżenie {m['id']}: {e}")
+                stan = _wczytaj(session, KLUCZ_STAN, {})
     finally:
         _zwolnij(session)
     return raport
@@ -1147,7 +1299,12 @@ def widok(session) -> dict:
                        "access": s.get("access"), "access_error": s.get("access_error", ""),
                        "last_at": datetime.fromtimestamp(s["last_at"], timezone.utc).isoformat()
                        if s.get("last_at") else None,
-                       "gap_min": round(_odstep_s(m) / 60)})
+                       "gap_min": round(_odstep_s(m) / 60),
+                       "refresh_at": datetime.fromtimestamp(s["refresh_at"], timezone.utc).isoformat()
+                       if s.get("refresh_at") else None,
+                       "refreshed_at": datetime.fromtimestamp(s["refreshed_at"], timezone.utc).isoformat()
+                       if s.get("refreshed_at") else None,
+                       "refresh_result": s.get("refresh_result", "")})
     ostatnie = (session.query(TgCopy).order_by(TgCopy.id.desc()).limit(40).all())
     zmiany = _wczytaj(session, KLUCZ_ZMIANY, [])
     return {"bots": [_publiczny_bot(b) for b in boty(dane)],

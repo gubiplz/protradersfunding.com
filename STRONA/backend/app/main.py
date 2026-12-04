@@ -10168,8 +10168,23 @@ def admin_reach_boost(payload: ReachBoostIn):
         session.close()
 
 
+class TrackRefreshIn(BaseModel):
+    # Stary kanał przez pipeline strony (deploy → workflow → plakaty).
+    site: bool = True
+    # Lustra kanału Track Record, których kopie też odświeżyć (panel Telegram).
+    copies: list[str] = Field(default_factory=list, max_length=20)
+    # Którym botem odświeżyć kopie; pusty = ten, który je wysłał.
+    bot: str = Field(default="", max_length=80)
+
+
+# Ile czekać z kopiami, gdy jednocześnie rusza pipeline strony: deploy plus
+# workflow z trzema przebiegami przeglądarki to kilka minut, a odświeżenie
+# kopii przed nim przepisałoby je na STARE plakaty.
+TRACK_KOPIE_PO_MIN = 12
+
+
 @app.post("/api/admin/trackrecord/refresh", dependencies=[Depends(auth.require_admin)])
-def admin_trackrecord_refresh():
+def admin_trackrecord_refresh(payload: TrackRefreshIn | None = Body(default=None)):
     """Reczne odswiezenie track recordu: liczby na stronie -> plakaty -> kanal.
 
     Nie robi tego ta aplikacja i robic nie moze: plakaty powstaja ze ZRZUTU
@@ -10183,6 +10198,26 @@ def admin_trackrecord_refresh():
     minut i panel nie ma jak na niego poczekac.
     """
     import urllib.request
+
+    payload = payload or TrackRefreshIn()
+    kopie = {}
+    if payload.copies:
+        session = SessionLocal()
+        try:
+            znane = {m["id"] for m in tgpanel.cfg(session)["mirrors"]}
+            for mid in payload.copies:
+                if mid not in znane:
+                    raise HTTPException(400, "Unknown mirror")
+                if payload.site:
+                    tgpanel.zaplanuj_odswiezenie(session, mid, TRACK_KOPIE_PO_MIN, payload.bot)
+                    kopie[mid] = {"scheduled_in_min": TRACK_KOPIE_PO_MIN}
+                else:
+                    kopie[mid] = tgpanel.odswiez_kopie(session, mid, payload.bot)
+        finally:
+            session.close()
+    if not payload.site:
+        return {"queued": False, "copies": kopie,
+                "detail": "Copies refreshed from the current posts on the old channel."}
 
     adres = settings.trackrecord_deploy_hook
     if not adres:
@@ -10203,9 +10238,12 @@ def admin_trackrecord_refresh():
         raise HTTPException(502, f"The deploy hook answered HTTP {kod}")
     return JSONResponse(status_code=202, content={
         "queued": True,
+        "copies": kopie,
         "detail": ("Deploy started. The site recalculates the series, then the refresh "
                    "workflow redraws the four posters, swaps them into the existing "
-                   "posts and rewrites the channel description. It takes a few minutes."),
+                   "posts and rewrites the channel description. It takes a few minutes."
+                   + (f" The copies on the new channel follow in {TRACK_KOPIE_PO_MIN} minutes."
+                      if kopie else "")),
         "response": tresc})
 
 

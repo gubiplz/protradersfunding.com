@@ -76,6 +76,19 @@ class FalszywyTelegram:
             self.nastepny += 1
             self.posty.setdefault(pola["chat_id"], {})[self.nastepny] = self.posty[zrodlo][mid]
             return self._ok({"message_id": self.nastepny})
+        if metoda == "forwardMessage":
+            zrodlo, mid = pola["from_chat_id"], int(pola["message_id"])
+            if ((token, zrodlo) not in self.czlonkostwo
+                    or mid not in self.posty.get(zrodlo, {})):
+                return 400, b'{"ok":false,"description":"Bad Request: message to forward not found"}'
+            self.nastepny += 1
+            return self._ok({"message_id": self.nastepny, "chat": {"id": int(pola["chat_id"])},
+                             "photo": [{"file_id": f"F{mid}-{token[:6]}"}],
+                             "caption": "nowy " + self.posty[zrodlo][mid]})
+        if metoda in ("editMessageMedia", "deleteMessage"):
+            if token in self.odmowa:
+                return 400, b'{"ok":false,"description":"Bad Request: message can\'t be edited"}'
+            return self._ok(True)
         if metoda in ("setWebhook", "deleteWebhook", "editMessageText", "editMessageCaption",
                       "answerCallbackQuery"):
             if metoda.startswith("edit") and token in self.odmowa:
@@ -482,3 +495,94 @@ def test_pojedynczy_nowy_post_idzie_od_razu(tg):
     s.commit()
     s.close()
     assert _tick()["sent"] == 1       # jeden nowy — bez czekania na odstęp
+
+
+
+# --------------------------------------------------------------------------- #
+#  Odświeżenie kopii Track Recordu                                            #
+# --------------------------------------------------------------------------- #
+def _lustro_track_recordu(tg, monkeypatch, backlog_to=4):
+    """Stary kanał = env:trackrecord, nowy = kanał z panelu, @forexpassingbot w obu."""
+    monkeypatch.setattr(get_settings(), "telegram_trackrecord_chat_id", STARY, raising=False)
+    tg.czlonkostwo[(TOKEN_NOWY, STARY)] = "administrator"
+    _zatwierdz(_zaproponuj("add_bot", {"token": TOKEN_NOWY}))
+    _zatwierdz(_zaproponuj("add_channel", {"chat": NOWY, "title": "Nowy TR"}))
+    k = {c["title"]: c["key"] for c in client.get("/api/admin/tg-panel", headers=ADMIN).json()["channels"]}
+    _zatwierdz(_zaproponuj("set_mirror", {"source": "env:trackrecord", "target": k["Nowy TR"],
+                                          "per_day": 96, "hour_from": 0, "hour_to": 24,
+                                          "backlog_from": 1, "backlog_to": backlog_to}))
+    monkeypatch.setattr(tgpanel, "_odstep_s", lambda m: 0)
+    for _ in range(4):
+        _tick()
+    s = SessionLocal()
+    m = tgpanel.cfg(s)["mirrors"][0]
+    s.close()
+    return m
+
+
+def test_odswiezenie_kopii_podmienia_plakat_w_miejscu(tg, monkeypatch):
+    m = _lustro_track_recordu(tg, monkeypatch)
+    przed = tg.ile("copyMessage")
+    r = client.post("/api/admin/trackrecord/refresh", headers=ADMIN,
+                    json={"site": False, "copies": [m["id"]]})
+    assert r.status_code == 200, r.text
+    wynik = r.json()["copies"][m["id"]]
+    assert wynik["refreshed"] == 3 and wynik["failed"] == 0      # posty 1, 3, 4
+    # W miejscu: zero nowych kopii, trzy podmiany mediów tym samym botem,
+    # a każdy pomocniczy forward od razu skasowany.
+    assert tg.ile("copyMessage") == przed
+    media = [(t, p) for t, mt, p in tg.wywolania if mt == "editMessageMedia"]
+    assert len(media) == 3 and all(t == TOKEN_NOWY for t, _ in media)
+    assert json.loads(media[0][1]["media"])["media"].startswith("F1-")
+    assert tg.ile("deleteMessage") == tg.ile("forwardMessage") == 3
+
+
+def test_odswiezenie_innym_botem_robi_nowa_kopie(tg, monkeypatch):
+    m = _lustro_track_recordu(tg, monkeypatch, backlog_to=1)
+    tg.czlonkostwo[(TOKEN_GLOWNY, NOWY)] = "administrator"
+    r = client.post("/api/admin/trackrecord/refresh", headers=ADMIN,
+                    json={"site": False, "copies": [m["id"]], "bot": "env:main"})
+    assert r.json()["copies"][m["id"]]["recopied"] == 1
+    assert tg.ile("copyMessage", TOKEN_GLOWNY) == 1
+
+
+def test_z_pipelinem_strony_kopie_ida_pozniej(tg, monkeypatch):
+    m = _lustro_track_recordu(tg, monkeypatch, backlog_to=1)
+    monkeypatch.setattr(get_settings(), "trackrecord_deploy_hook", "", raising=False)
+    # Bez hooka strona się nie odświeży — endpoint odmawia.
+    r = client.post("/api/admin/trackrecord/refresh", headers=ADMIN,
+                    json={"site": True, "copies": [m["id"]]})
+    assert r.status_code == 400
+    s = SessionLocal()
+    tgpanel.zaplanuj_odswiezenie(s, m["id"], 12)
+    s.close()
+    _tick()
+    assert tg.ile("forwardMessage") == 0                     # za wcześnie
+    s = SessionLocal()
+    tgpanel.zaplanuj_odswiezenie(s, m["id"], 0)
+    s.close()
+    _tick()
+    assert tg.ile("forwardMessage") == 1
+
+
+def test_wylaczony_kanal_nic_nie_dostaje(tg, monkeypatch):
+    tg.czlonkostwo[(TOKEN_NOWY, STARY)] = "administrator"
+    _uklad(tg, backlog_to=1)
+    k = {c["title"]: c["key"] for c in client.get("/api/admin/tg-panel", headers=ADMIN).json()["channels"]}
+    _zatwierdz(_zaproponuj("set_channel_on", {"key": k["Nowy"], "on": False}))
+    monkeypatch.setattr(tgpanel, "_odstep_s", lambda m: 0)
+    assert _tick()["sent"] == 0
+    assert tg.ile("copyMessage") == 0
+    _zatwierdz(_zaproponuj("set_channel_on", {"key": k["Nowy"], "on": True}))
+    assert _tick()["sent"] == 1
+
+
+def test_wylaczony_bot_leadow_oddaje_karte_zapasowi(tg, monkeypatch):
+    monkeypatch.setattr(get_settings(), "telegram_leads_bot_token", TOKEN_NOWY, raising=False)
+    _zatwierdz(_zaproponuj("set_leads_backup", {"bot": "env:main"}))
+    _zatwierdz(_zaproponuj("set_bot_on", {"key": "env:leads", "on": False}))
+    ok, _, _ = telegram.send_lead_alert(1, "lead")
+    assert ok
+    assert tg.ile("sendMessage", TOKEN_NOWY) == 0 and tg.ile("sendMessage", TOKEN_GLOWNY) == 1
+    # Diagnostyka wyłączonego bota działa — inaczej panel nie umiałby go pokazać.
+    assert tgpanel.get_me(TOKEN_NOWY).get("username") == "forexpassingbot"
