@@ -111,7 +111,8 @@ function tgbPanelHtml(d){
       return `<tr style="${wl?'':'opacity:.55'}"><td>${tgbPrzelacznik('channel',c.key,wl)} <b>${esc(c.title)}</b><div class="muted mono" style="font-size:11px">${esc(c.chat)}${info.title&&info.title!==c.title?' · '+esc(info.title):''}</div>
           ${c.source==='env'?`<div class="muted" style="font-size:11px">${esc(c.env)}</div>`:''}</td>
         ${d.bots.map(b=>`<td>${tgbKomorka(spr.matrix[b.key+'|'+c.key])}</td>`).join('')}
-        <td style="text-align:right">${c.source==='panel'?`<button class="btn-o sm" onclick="tgbUsunKanal('${jsq(c.key)}')">Remove</button>`:''}</td></tr>`}).join('')}
+        <td style="text-align:right;white-space:nowrap"><button class="btn-o sm" onclick="tgbZrobMnieAdminem('${jsq(c.key)}')" title="A bot with the “Add new admins” right promotes your linked Telegram account">Make me admin</button>
+          ${c.source==='panel'?`<button class="btn-o sm" onclick="tgbUsunKanal('${jsq(c.key)}')">Remove</button>`:''}</td></tr>`}).join('')}
     </tbody></table></div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
       <input id="tgb-kanal" class="inp" placeholder="@channel, -100… or a link to any post (t.me/c/…/…)" style="min-width:320px">
@@ -119,7 +120,15 @@ function tgbPanelHtml(d){
       <button class="btn-p sm" onclick="tgbDodajKanal()">Add channel</button>
     </div>
     <div class="muted" style="font-size:12px;margin-top:6px">Invite links (t.me/+…) do not reveal the chat id —
-      right-click any post in the channel → Copy link. A bot must be an admin to be seen.</div>`;
+      right-click any post in the channel → Copy link. A bot must be an admin to be seen.</div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;align-items:center">
+      <select id="tgb-awans-k" class="inp" style="min-width:220px">${opcjeKanalow('env:mgmt')}</select>
+      <input id="tgb-awans-u" class="inp" placeholder="@username or numeric Telegram ID" style="min-width:240px">
+      <button class="btn-p sm" onclick="tgbAwansuj()">Add as admin</button>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:6px">Telegram lets a bot promote only people already in the channel, and look up an @username only
+      if that person linked their Telegram in this panel — otherwise paste their numeric ID (from @userinfobot).
+      Not in the channel yet? You get a one-time invite to send them; click “Add as admin” again after they join.</div>`;
 
   const role=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
     <label>Backup bot for leads<div class="muted" style="font-size:12px;margin:2px 0 6px">Sends the card, the reminders and the edits when the leads bot is refused.</div>
@@ -236,6 +245,38 @@ async function tgbSprawdz(){
   toast('Checking every bot in every channel…');
   try{await api('/api/admin/tg-panel/check',{method:'POST',timeoutMs:60000});go('telegram')}
   catch(e){toast('Check failed — '+e.message,'err')}
+}
+/* Prawa admina kanału dla zalogowanego admina, nadane przez bota, który je ma.
+   Telegram nie pozwala botowi DODAĆ człowieka do kanału — kto nie jest członkiem,
+   dostaje jednorazowy link, dołącza i klika jeszcze raz. */
+async function tgbZrobMnieAdminem(k){
+  const c=tgbKanal(k);
+  try{
+    const r=await api(`/api/admin/tg-panel/channels/${encodeURIComponent(k)}/make-me-admin`,{method:'POST',timeoutMs:60000});
+    if(r.status==='promoted')toast(`You are now an admin of ${c.title} (via @${r.bot}).`);
+    else if(r.status==='already')toast(`You already are an admin of ${c.title}.`);
+    else if(r.status==='join_first'){
+      if(await askConfirm({title:'Join the channel first',
+        body:`Telegram lets a bot promote only members of ${esc(c.title)}. Join with this one-time invite, then click “Make me admin” again.`,
+        ok:'Open invite'}))window.open(r.invite_link,'_blank','noopener');
+    }
+  }catch(e){toast('Not promoted — '+e.message,'err')}
+}
+async function tgbAwansuj(){
+  const k=$('tgb-awans-k').value, u=($('tgb-awans-u').value||'').trim(), c=tgbKanal(k);
+  if(!u){toast('Type an @username or a Telegram ID first.','err');return}
+  if(!await askConfirm({title:`Make ${esc(u)} an admin of ${esc(c.title)}?`,
+    body:'They get the same rights as the bot that promotes them — including adding other admins.',ok:'Add as admin'}))return;
+  try{
+    const r=await api(`/api/admin/tg-panel/channels/${encodeURIComponent(k)}/promote`,{method:'POST',body:JSON.stringify({user:u}),timeoutMs:60000});
+    if(r.status==='promoted')toast(`${u} is now an admin of ${c.title} (via @${r.bot}).`);
+    else if(r.status==='already')toast(`${u} already is an admin of ${c.title}.`);
+    else if(r.status==='join_first'){
+      try{await navigator.clipboard.writeText(r.invite_link)}catch(_){}
+      await askConfirm({title:`${esc(u)} is not in ${esc(c.title)} yet`,
+        body:`Send them this one-time invite (copied): <b class="mono">${esc(r.invite_link)}</b><br>After they join, click “Add as admin” again.`,ok:'OK'});
+    }
+  }catch(e){toast('Not promoted — '+e.message,'err')}
 }
 async function tgbNaprawWebhook(k){
   if(!await askConfirm({title:'Point this webhook at us?',
