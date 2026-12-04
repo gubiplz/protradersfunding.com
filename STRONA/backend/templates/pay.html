@@ -222,7 +222,7 @@ payBtn.addEventListener('click', async function(){
   if(!payConsentsOk()){alert('Please accept the declaration before paying.'); return;}
   const b=this; b.disabled=true; const t=b.textContent; b.textContent='Opening checkout…';
   try{
-    /* The declarations go to the server, which refuses to open the checkout
+    /* The declaration goes to the server, which refuses to open the checkout
        without them and stores the proof with the order. */
     const r=await fetch('/api/pay/{{ pay_token }}/start',{method:'POST',
       headers:{'Content-Type':'application/json'},
