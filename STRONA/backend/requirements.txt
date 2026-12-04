@@ -49,3 +49,7 @@ eth-account>=0.13
 # OpenAI, np. Groq). SDK `anthropic` NIE jest wymagane — dociągnij je tylko,
 # jeśli ustawisz ANTHROPIC_API_KEY (bez niego czat spada na Groq / silnik FAQ).
 websockets>=12
+
+# Szyfrowanie tokenów botów dodanych w panelu Telegram (app/tgpanel.py, Fernet).
+# Wcześniej przychodziło tylko przechodnio z pywebpush — tu wpisane wprost.
+cryptography>=42

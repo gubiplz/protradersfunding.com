@@ -619,11 +619,13 @@ const VIEWS={
     po prostu przestały wychodzić. Ta zakładka ma to pokazać, zanim ktoś
     zauważy po tygodniu, że kanał stoi. */
  async telegram(){
-  const [kan,pb,rc,posty]=await Promise.all([
+  const [kan,pb,rc,posty,tgp]=await Promise.all([
     api('/api/admin/telegram/overview').catch(()=>[]),
     api('/api/admin/payout-engine').catch(()=>null),
     api('/api/admin/reach').catch(()=>null),
-    api('/api/admin/channel-posts').catch(()=>[])]);
+    api('/api/admin/channel-posts').catch(()=>[]),
+    /* Panel botów (admin-tg-bots.js): boty, kanały, lustra, zmiany do zatwierdzenia. */
+    (typeof tgpZaladuj==='function'?tgpZaladuj():Promise.resolve(null)).catch(()=>null)]);
 
   /* Karty kanalow zniknely — powtarzaly to, co i tak widac w samych kanalach.
      Zostal po nich JEDEN wiersz: kanaly, na ktorych nic nie wyjdzie. Objawem
@@ -671,6 +673,7 @@ const VIEWS={
   const wKolejce=posty.filter(p=>p.status!=='published').length;
   $('view').innerHTML=`
     ${alarm}
+    ${typeof tgpPanelHtml==='function'?tgpPanelHtml(tgp):''}
     <div class="tg-cols">
       <div class="tg-col">
         ${payoutCardHtml(pb)}

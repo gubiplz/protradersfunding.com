@@ -39,3 +39,7 @@ eth-account>=0.13
 websockets>=12
 # GIF z odliczaniem w mailach kampanii (app/countdown.py, /email/countdown.gif). Import leniwy.
 pillow>=11.0
+
+# Szyfrowanie tokenów botów dodanych w panelu Telegram (app/tgpanel.py, Fernet).
+# Wcześniej przychodziło tylko przechodnio z pywebpush — tu wpisane wprost.
+cryptography>=42

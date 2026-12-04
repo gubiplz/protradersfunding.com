@@ -53,6 +53,7 @@ from . import (achievements, auth, billing, catalog, certshot, contentbot, count
                poller, provisioning, push, rules, sms, telegram, telemetry, tradebot, zamki)
 from . import trade_case
 from . import vusdt
+from . import tgpanel
 from . import helpdesk
 from . import markets, terminal
 from . import academy
@@ -9574,6 +9575,10 @@ def admin_channel_post_edit(post_id: int, payload: ChannelPostIn):
                                                   photo_url=p.media_url)
                 if not ok:
                     raise HTTPException(502, f"Telegram refused the edit: {powod}")
+                # Kopia na nowym kanale dostaje tę samą poprawkę (panel Telegram → lustra).
+                tgpanel.edycja_po_publikacji(session, {"id": contentbot.chat_id(p.channel)},
+                                             p.message_id, contentbot.dolinkuj(tekst),
+                                             podpis=p.kind != "text")
                 p.body = tekst
                 p.updated_at = datetime.now(timezone.utc)
                 session.commit()
@@ -9797,6 +9802,122 @@ def admin_archive_import(payload: ArchiveImportIn):
             start=payload.start)
     finally:
         session.close()
+
+
+class TgPanelZmianaIn(BaseModel):
+    action: str = Field(max_length=32)
+    data: dict = Field(default_factory=dict)
+
+
+class TgPanelKursorIn(BaseModel):
+    next_id: int = Field(ge=1, le=10_000_000)
+
+
+def _tgpanel_kto(authorization: str | None) -> str:
+    """Podpis w historii zmian: mail konta admina albo „token" dla stałego tokenu."""
+    aid = _admin_id(authorization)
+    if not aid:
+        return "admin token"
+    session = SessionLocal()
+    try:
+        tr = session.get(Trader, aid)
+        return (tr.email if tr else "") or f"admin #{aid}"
+    finally:
+        session.close()
+
+
+@app.get("/api/admin/tg-panel", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel():
+    """Boty, kanały, lustra, zmiany do zatwierdzenia i ostatnia weryfikacja."""
+    session = SessionLocal()
+    try:
+        return {**tgpanel.widok(session), "webhook_url": _nasz_webhook()}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/check", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_check():
+    """Weryfikacja na żywo: getMe, webhook i uprawnienia każdego bota w każdym kanale."""
+    session = SessionLocal()
+    try:
+        return tgpanel.sprawdz(session, _nasz_webhook())
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/changes", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_propose(payload: TgPanelZmianaIn, authorization: str | None = Header(default=None)):
+    """Szkic zmiany — nic nie zmienia, dopóki ktoś go nie zatwierdzi."""
+    session = SessionLocal()
+    try:
+        return tgpanel.zaproponuj(session, payload.action, payload.data,
+                                  _tgpanel_kto(authorization))
+    except tgpanel.ZlaZmiana as e:
+        raise HTTPException(400, str(e))
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/changes/{zid}/{decyzja}", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_decide(zid: str, decyzja: Literal["approve", "reject"],
+                         authorization: str | None = Header(default=None)):
+    session = SessionLocal()
+    try:
+        return tgpanel.rozstrzygnij(session, zid, decyzja == "approve",
+                                    _tgpanel_kto(authorization), _nasz_webhook())
+    except tgpanel.ZlaZmiana as e:
+        raise HTTPException(400, str(e))
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/bots/{klucz}/webhook", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_webhook(klucz: str):
+    """Kieruje webhook bota do nas — z jego sekretem i pełną listą update'ów."""
+    session = SessionLocal()
+    try:
+        ok, powod = tgpanel.napraw_webhook(session, klucz, _nasz_webhook())
+    finally:
+        session.close()
+    if not ok:
+        raise HTTPException(400, powod or "Telegram refused")
+    return {"ok": True}
+
+
+@app.get("/api/admin/tg-panel/last-post", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_last_post(chat: str = ""):
+    """Numer ostatniego posta publicznego kanału — podpowiedź zakresu historii."""
+    return {"last": tgpanel.ostatni_post(chat[:80])}
+
+
+@app.post("/api/admin/tg-panel/copies/{cid}/skip", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_skip(cid: int):
+    session = SessionLocal()
+    try:
+        if not tgpanel.pomin_kopie(session, cid):
+            raise HTTPException(404, "Not in the queue")
+        return {"ok": True}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/mirrors/{mid}/cursor", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_cursor(mid: str, payload: TgPanelKursorIn):
+    """Przestawia, od którego posta historia leci dalej (np. przeskok dziury)."""
+    session = SessionLocal()
+    try:
+        if not tgpanel.przesun_historie(session, mid, payload.next_id):
+            raise HTTPException(404, "Unknown mirror")
+        return {"ok": True}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/tg-panel/tick", dependencies=[Depends(auth.require_admin)])
+def admin_tgpanel_tick():
+    """Jeden przebieg luster na żądanie — rytm i blokada działają jak zawsze."""
+    return _tgpanel_tick()
 
 
 @app.get("/api/admin/telegram/handle", dependencies=[Depends(auth.require_admin)])
@@ -11336,6 +11457,9 @@ async def _lazy_tick_middleware(request: Request, call_next):
         # o godzinie crona, a wylosowane pory publikacji sa dekoracja.
         if settings.content_on_traffic:
             await run_in_threadpool(_content_sweep_z_ruchu)
+            # Lustra kanałów z panelu Telegram: ten sam ruch, ten sam wyłącznik.
+            # Rytm (N postów na dobę) i blokadę między instancjami trzyma `tgpanel`.
+            await run_in_threadpool(_tgpanel_tick_z_ruchu)
         # Reach BOT: posty wrzucone na kanał ręcznie dochodzą webhookiem, a gdy
         # ten milczy — tym skanem. Throttle raz na 10 min siedzi w `reach`.
         if settings.reach_scan_on_traffic:
@@ -11502,6 +11626,7 @@ async def api_tick(request: Request):
     # Kolejka treści: JEDEN zaległy post na przebieg. Przy przenosinach archiwum
     # to jest cały sens — treść ma wracać rytmem, nie zrzutem 47 postów naraz.
     tresc = zadanie("channel_posts", _content_tick, {"sent": 0})
+    zadanie("tg_mirrors", _tgpanel_tick, {"sent": 0})
     # Rozmowy supportu bez ruchu od tygodnia zamykają się same — porządek
     # w skrzynce zespołu i w liście rozmów tradera.
     bilety = zadanie("ticket_autoclose", _ticket_autoclose, {"closed": 0})
@@ -14251,7 +14376,7 @@ async def telegram_webhook(request: Request,
             (settings.telegram_free_leads_webhook_secret,
              settings.telegram_free_leads_bot_token),
             (settings.telegram_leads_webhook_secret,
-             settings.telegram_leads_bot_token)]
+             settings.telegram_leads_bot_token)] + tgpanel.boty_webhooka()
     podany = x_telegram_bot_api_secret_token or ""
     token_bota = next((tok for sek, tok in boty
                        if sek and secrets.compare_digest(podany, sek)), None)
@@ -14261,6 +14386,14 @@ async def telegram_webhook(request: Request,
     update = await request.json()
     if (update or {}).get("callback_query"):
         return _telegram_przycisk(update["callback_query"])
+    # Lustra kanałów (panel Telegram): nowy post i edycja na kanale źródłowym
+    # idą do kolejki kopii ZANIM cokolwiek innego przechwyci update — post
+    # będący odpowiedzią poszedłby niżej do notatek i lustro by go zgubiło.
+    if (update or {}).get("edited_channel_post"):
+        _tgpanel_z_kanalu(update["edited_channel_post"], token_bota, edycja=True)
+        return {"ok": True}
+    if (update or {}).get("channel_post"):
+        _tgpanel_z_kanalu(update["channel_post"], token_bota)
     # Kanał oddaje posty jako `channel_post`, prywatny czat jako `message`.
     # Z prywatnego czatu interesuje nas parowanie konta (`/start <kod>`),
     # z obu — odpowiedź na alert, czyli notatka z rozmowy.
@@ -14276,6 +14409,35 @@ async def telegram_webhook(request: Request,
     if (update or {}).get("channel_post"):
         return {"ok": True, "reach": _reach_z_kanalu(update["channel_post"])}
     return {"ok": True}
+
+
+def _tgpanel_z_kanalu(post: dict, token_bota: str, *, edycja: bool = False) -> None:
+    """Best-effort jak Reach: webhook MUSI oddać 2xx, inaczej Telegram ponawia."""
+    session = SessionLocal()
+    try:
+        if edycja:
+            tgpanel.edycja_z_kanalu(session, post, token_bota)
+        else:
+            tgpanel.z_kanalu(session, post)
+    except Exception as e:  # pragma: no cover - baza
+        session.rollback()
+        print(f"[tgpanel] post z kanału nieobsłużony: {e}")
+    finally:
+        session.close()
+
+
+def _tgpanel_tick(skok: int = tgpanel.SKOK_MAX) -> dict:
+    session = SessionLocal()
+    try:
+        return tgpanel.tick(session, skok=skok)
+    finally:
+        session.close()
+
+
+def _tgpanel_tick_z_ruchu() -> dict:
+    """Z ruchu strony mniej prób na przebieg: to dzieje się przed odpowiedzią
+    landingowi, a dziury w numeracji i tak dogoni następny przebieg albo cron."""
+    return _tgpanel_tick(skok=4)
 
 
 def _reach_z_kanalu(post: dict) -> dict:

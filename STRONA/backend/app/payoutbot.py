@@ -399,7 +399,8 @@ def opublikuj(wyplata: Payout, nazwa: str, *, base_url: str | None = None,
         if ok:
             # `post_url` jest pusty dla kanału prywatnego — Reach BOT pominie
             # wtedy zamówienie, bo nie ma publicznego linku do podbicia.
-            return {"posted": True, "photo": True, "post_url": telegram.post_url(dane)}
+            return {"posted": True, "photo": True, "post_url": telegram.post_url(dane),
+                    "message_id": dane.get("message_id"), "chat": dane.get("chat") or {}}
         # Powód prosto od Telegrama („bot is not a member of the channel chat",
         # „not enough rights to send photos"). Bez niego admin widzi samo
         # „odrzucone" i musi szukać przyczyny w logach hostingu.
@@ -409,7 +410,8 @@ def opublikuj(wyplata: Payout, nazwa: str, *, base_url: str | None = None,
     # skoro wypłata i jej publiczny certyfikat już istnieją.
     ok, powod, dane = telegram.send_message_json(f"{tekst}\n{link}", transport=transport_tg)
     return {"posted": ok, "photo": False, "reason": "" if ok else powod,
-            "post_url": telegram.post_url(dane) if ok else ""}
+            "post_url": telegram.post_url(dane) if ok else "",
+            "message_id": dane.get("message_id") if ok else None, "chat": (dane.get("chat") or {}) if ok else {}}
 
 
 def uruchom(session, now: datetime | None = None, *, force: bool = False,
@@ -446,6 +448,15 @@ def uruchom(session, now: datetime | None = None, *, force: bool = False,
         session.commit()
     except Exception:  # pragma: no cover
         session.rollback()
+
+    # Lustro na nowy kanał (panel Telegram) — własnych postów bota webhook nie
+    # przyniesie. Best-effort, jak zasięg niżej.
+    if wynik.get("posted"):
+        from . import tgpanel
+        tgpanel.po_publikacji(session, wynik.pop("chat", None) or {"id": settings.telegram_chat_id},
+                              wynik.get("message_id"))
+    else:
+        wynik.pop("chat", None)
 
     # Zasięg pod świeżym postem. Best-effort i po zapisie wypłaty: nieudane
     # zamówienie nie ma prawa ruszyć ani wypłaty, ani guardu dnia.

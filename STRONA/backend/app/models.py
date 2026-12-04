@@ -938,6 +938,31 @@ class AppSetting(Base):
     value: Mapped[str] = mapped_column(Text, default="")
 
 
+class TgCopy(Base):
+    """Jedna kopia posta ze starego kanału na nowy (panel Telegram → mirror).
+
+    Trzy rodzaje wierszy: `backlog` (historia kanału kopiowana rytmem),
+    `live` (nowy post na starym kanale, czeka na kopię) i `edit` (zmiana posta,
+    który już ma kopię). Wiersz `sent` trzyma `target_msg` i `bot` — bez nich
+    edycji na starym kanale nie dałoby się przenieść: wiadomość edytuje tylko
+    bot, który ją wysłał, i tylko po jej numerze w NOWYM kanale.
+    """
+    __tablename__ = "tg_copies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    mirror: Mapped[str] = mapped_column(String(16), index=True)
+    kind: Mapped[str] = mapped_column(String(8), default="live")      # backlog | live | edit
+    source_msg: Mapped[int] = mapped_column(Integer, index=True)
+    target_msg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="queued", index=True)  # queued | sent | skipped | failed
+    bot: Mapped[str] = mapped_column(String(64), default="")
+    # Dla `edit`: nowa treść z update'u (tekst + encje albo podpis + media).
+    payload: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class JournalEntry(Base):
     """Dziennik tradera — prywatne notatki, opcjonalnie przypiete do konta."""
     __tablename__ = "journal_entries"

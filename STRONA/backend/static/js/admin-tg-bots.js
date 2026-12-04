@@ -1,0 +1,292 @@
+/* Panel botów Telegrama (zakładka Telegram): boty, kanały, kto co może,
+   lustra starych kanałów na nowe i zmiany czekające na zatwierdzenie.
+
+   Każda zmiana konfiguracji idzie jako SZKIC (POST /api/admin/tg-panel/changes)
+   i wchodzi dopiero po „Approve". Działania operacyjne — weryfikacja,
+   naprawa webhooka, pominięcie kopii, przebieg teraz — działają od razu,
+   bo niczego w konfiguracji nie zmieniają.
+
+   Plik osobno od admin-panel.js: tamten ma ponad 600 KB, a ten kawałek ma
+   własne API i własny stan. Funkcje mają prefiks `tgp`, bo wszystko tu jest
+   globalne i druga deklaracja o tej samej nazwie cicho nadpisuje pierwszą. */
+
+let _tgp=null;
+
+const TGP_ROLE={
+  'env:main':'Payouts, Account Management, Track Record channels · admin DMs by default',
+  'env:leads':'Leads chat',
+  'env:free':'Free leads chat'};
+
+function tgpBot(k){return (_tgp&&_tgp.bots.find(b=>b.key===k))||{key:k,label:k}}
+function tgpKanal(k){return (_tgp&&_tgp.channels.find(c=>c.key===k))||{key:k,title:k}}
+function tgpNazwaBota(b){
+  const u=b.username||(_tgp&&_tgp.check&&_tgp.check.bots[b.key]&&_tgp.check.bots[b.key].username);
+  return u?'@'+u:b.label;
+}
+
+async function tgpZaladuj(){
+  try{_tgp=await api('/api/admin/tg-panel')}catch(e){_tgp=null;throw e}
+  return _tgp;
+}
+
+function tgpKomorka(m){
+  if(!m)return '<span class="muted">—</span>';
+  if(m.status==='administrator'||m.status==='creator'){
+    const prawa=[m.can_post?'post':'',m.can_edit?'edit':'',m.can_delete?'delete':''].filter(Boolean).join(' · ');
+    return `<span style="color:var(--green)">✓ admin</span><div class="muted" style="font-size:11px">${esc(prawa||'no rights')}</div>`;
+  }
+  if(m.status==='member')return '<span style="color:var(--amber,#c90)">member only</span>';
+  if(m.status==='none')return '<span class="muted">not in channel</span>';
+  return `<span style="color:var(--red)" title="${esc(m.error||'')}">error</span>`;
+}
+
+function tgpWebhook(w){
+  if(!w||!w.state)return '<span class="muted">run a check</span>';
+  const opis={ok:'✓ points to us',elsewhere:'points elsewhere',none:'not set',
+    missing_updates:'missing: '+(w.missing||[]).join(', '),unknown:'unknown'}[w.state]||w.state;
+  const kolor=w.state==='ok'?'var(--green)':'var(--red)';
+  return `<span style="color:${kolor}">${esc(opis)}</span>${w.last_error?`<div class="muted" style="font-size:11px">${esc(w.last_error)}</div>`:''}`;
+}
+
+function tgpPanelHtml(d){
+  if(!d)return `<div class="sec-card" style="margin-bottom:16px"><h3>Bots &amp; channels</h3>
+    <div class="muted">Could not load the bot panel.</div></div>`;
+  const spr=d.check||{bots:{},matrix:{},channels:{}};
+  const czeka=d.changes.filter(z=>z.status==='pending');
+  const historia=d.changes.filter(z=>z.status!=='pending');
+  const opcjeBotow=(wyb,pusty)=>`<option value="">${esc(pusty)}</option>`+d.bots.map(b=>
+    `<option value="${esc(b.key)}" ${b.key===wyb?'selected':''}>${esc(tgpNazwaBota(b))}${b.source==='env'?' ('+esc(b.env)+')':''}</option>`).join('');
+  const opcjeKanalow=wyb=>d.channels.map(c=>
+    `<option value="${esc(c.key)}" ${c.key===wyb?'selected':''}>${esc(c.title)} · ${esc(c.chat)}</option>`).join('');
+
+  const zmiany=czeka.length?`<div class="warn-box" style="margin:0 0 14px;display:block">
+      <b>${czeka.length===1?'1 change waits':czeka.length+' changes wait'} for approval</b> — nothing below changes until you approve.
+      <table class="tbl" style="margin-top:8px"><tbody>${czeka.map(z=>`<tr>
+        <td>${esc(z.summary)}</td><td class="muted">${esc(z.by)} · ${dstr(z.at)}</td>
+        <td style="white-space:nowrap;text-align:right">
+          <button class="btn-p sm" onclick="tgpRozstrzygnij('${jsq(z.id)}','approve')">Approve</button>
+          <button class="btn-o sm" onclick="tgpRozstrzygnij('${jsq(z.id)}','reject')">Reject</button></td></tr>`).join('')}
+      </tbody></table></div>`:'';
+
+  const boty=`<table class="tbl"><thead><tr><th>Bot</th><th>Where from</th><th>Does</th><th>Webhook</th><th></th></tr></thead><tbody>
+    ${d.bots.map(b=>{
+      const role=[TGP_ROLE[b.key]||'',d.leads_backup===b.key?'backup for leads':'',
+                  d.dm_bot===b.key?'admin DMs':''].filter(Boolean).join(' · ')||'<span class="muted">mirrors only</span>';
+      const sb=spr.bots[b.key]||{};
+      return `<tr><td><b>${esc(tgpNazwaBota(b))}</b>${sb.error?`<div style="color:var(--red);font-size:12px">${esc(sb.error)}</div>`:''}
+          ${b.token_ok?'':'<div style="color:var(--red);font-size:12px">token unreadable — add the bot again</div>'}</td>
+        <td>${b.source==='env'?`<span class="mono">${esc(b.env)}</span><div class="muted" style="font-size:11px">change in Vercel</div>`
+            :`panel<div class="muted" style="font-size:11px">${esc(b.added_by||'')} ${b.added_at?dstr(b.added_at):''}</div>`}</td>
+        <td style="max-width:260px">${role}</td>
+        <td>${tgpWebhook(sb.webhook)}</td>
+        <td style="white-space:nowrap;text-align:right">
+          <button class="btn-o sm" onclick="tgpNaprawWebhook('${jsq(b.key)}')" title="Point this bot's webhook at us, with every update type the panel needs">Fix webhook</button>
+          ${b.source==='panel'?`<button class="btn-o sm" onclick="tgpUsunBota('${jsq(b.key)}')">Remove</button>`:''}</td></tr>`}).join('')}
+    </tbody></table>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+      <input id="tgp-token" class="inp" type="password" autocomplete="off" placeholder="Bot token from @BotFather (123456:AA…)" style="min-width:320px">
+      <button class="btn-p sm" onclick="tgpDodajBota()">Add bot</button>
+      <span class="muted" style="font-size:12px">The token is checked with Telegram, stored encrypted and never shown again.</span>
+    </div>`;
+
+  const macierz=`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Channel</th>
+      ${d.bots.map(b=>`<th>${esc(tgpNazwaBota(b))}</th>`).join('')}<th></th></tr></thead><tbody>
+    ${d.channels.map(c=>{
+      const info=spr.channels[c.key]||{};
+      return `<tr><td><b>${esc(c.title)}</b><div class="muted mono" style="font-size:11px">${esc(c.chat)}${info.title&&info.title!==c.title?' · '+esc(info.title):''}</div>
+          ${c.source==='env'?`<div class="muted" style="font-size:11px">${esc(c.env)}</div>`:''}</td>
+        ${d.bots.map(b=>`<td>${tgpKomorka(spr.matrix[b.key+'|'+c.key])}</td>`).join('')}
+        <td style="text-align:right">${c.source==='panel'?`<button class="btn-o sm" onclick="tgpUsunKanal('${jsq(c.key)}')">Remove</button>`:''}</td></tr>`}).join('')}
+    </tbody></table></div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+      <input id="tgp-kanal" class="inp" placeholder="@channel, -100… or a link to any post (t.me/c/…/…)" style="min-width:320px">
+      <input id="tgp-kanal-t" class="inp" placeholder="Name (optional)" style="width:170px">
+      <button class="btn-p sm" onclick="tgpDodajKanal()">Add channel</button>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:6px">Invite links (t.me/+…) do not reveal the chat id —
+      right-click any post in the channel → Copy link. A bot must be an admin to be seen.</div>`;
+
+  const role=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+    <label>Backup bot for leads<div class="muted" style="font-size:12px;margin:2px 0 6px">Sends the card, the reminders and the edits when the leads bot is refused.</div>
+      <select id="tgp-zapas" class="inp">${opcjeBotow(d.leads_backup,'No backup')}</select></label>
+    <label>Bot for admin DMs<div class="muted" style="font-size:12px;margin:2px 0 6px">Sign-in codes and alerts. An admin who has not pressed Start there gets them from the main bot.</div>
+      <select id="tgp-dm" class="inp">${opcjeBotow(d.dm_bot,'Main bot (TELEGRAM_BOT_TOKEN)')}</select></label>
+    </div>
+    <div style="margin-top:10px"><button class="btn-o sm" onclick="tgpRole()">Propose roles</button></div>`;
+
+  const lustra=`${d.mirrors.length?`<table class="tbl"><thead><tr><th>From → to</th><th>Rhythm</th><th>History</th><th>Live</th><th>Bots</th><th></th></tr></thead><tbody>
+    ${d.mirrors.map(m=>{
+      const koniec=m.backlog_to||0;
+      const hist=!koniec?'<span class="muted">none</span>'
+        :m.backlog_done?`<span style="color:var(--green)">done</span> · ${m.copied} copied`
+        :`post <b>${m.next_id}</b> of ${koniec} · ${m.copied} copied${m.last_at?`<div class="muted" style="font-size:11px">last ${dstr(m.last_at)}</div>`:''}`;
+      const blad=m.error||(m.access&&!m.access.length?m.access_error:'');
+      return `<tr><td><b>${esc(tgpKanal(m.source).title)}</b> → <b>${esc(tgpKanal(m.target).title)}</b>
+          ${m.active?'':'<span class="chip">paused</span>'}
+          ${blad?`<div style="color:var(--red);font-size:12px;margin-top:3px">${esc(blad)}</div>`:''}</td>
+        <td>${m.per_day}/day · ${String(m.hour_from).padStart(2,'0')}–${String(m.hour_to).padStart(2,'0')} UTC<div class="muted" style="font-size:11px">every ~${m.gap_min} min</div></td>
+        <td>${hist}</td>
+        <td>${m.live?`on${m.queued?` · ${m.queued} waiting`:''}`:'<span class="muted">off</span>'}</td>
+        <td style="font-size:12px">${m.bots.map((k,i)=>`${i?'then ':''}${esc(tgpNazwaBota(tgpBot(k)))}`).join('<br>')}
+          ${m.access&&m.access.length?`<div class="muted" style="font-size:11px">can copy: ${m.access.map(k=>esc(tgpNazwaBota(tgpBot(k)))).join(', ')}</div>`:''}</td>
+        <td style="white-space:nowrap;text-align:right">
+          <button class="btn-o sm" onclick="tgpEdytujLustro('${jsq(m.id)}')">Edit</button>
+          <button class="btn-o sm" onclick="tgpPrzelaczLustro('${jsq(m.id)}')">${m.active?'Pause':'Resume'}</button>
+          ${!m.backlog_done&&koniec?`<button class="btn-o sm" onclick="tgpKursor('${jsq(m.id)}',${m.next_id})" title="Jump the history to another post number">Jump</button>`:''}
+          <button class="btn-o sm" onclick="tgpUsunLustro('${jsq(m.id)}')">Remove</button></td></tr>`}).join('')}
+    </tbody></table>`:'<div class="muted">No mirrors yet.</div>'}
+    <div id="tgp-lustro" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <input type="hidden" id="tgp-m-id">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+        <label>Old channel (source)<select id="tgp-m-src" class="inp">${opcjeKanalow('')}</select></label>
+        <label>New channel (target)<select id="tgp-m-dst" class="inp">${opcjeKanalow('')}</select></label>
+        <label>Copies with<select id="tgp-m-b1" class="inp">${opcjeBotow('','—')}</select></label>
+        <label>Then, if it cannot<select id="tgp-m-b2" class="inp">${opcjeBotow('','No second bot')}</select></label>
+        <label>Posts per day<input id="tgp-m-pd" class="inp" type="number" min="1" max="96" value="4"></label>
+        <label>Window (UTC hours)<span style="display:flex;gap:6px"><input id="tgp-m-hf" class="inp" type="number" min="0" max="23" value="8">
+          <input id="tgp-m-ht" class="inp" type="number" min="1" max="24" value="22"></span></label>
+        <label>History from post #<input id="tgp-m-od" class="inp" type="number" min="1" value="1"></label>
+        <label>…to post # <a href="#" onclick="tgpOstatni();return false" style="font-size:12px">find last</a>
+          <input id="tgp-m-do" class="inp" type="number" min="0" value="0"></label>
+      </div>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="tgp-m-live" type="checkbox" checked>
+        Copy new posts and edits as they happen (after the history is done)</label>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn-p sm" onclick="tgpZapiszLustro()">Propose mirror</button>
+        <button class="btn-o sm" onclick="tgpWyczyscLustro()">Clear</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">The bot that copies must be an <b>admin of both</b> channels —
+        Telegram refuses anyone else. On a channel the post is signed by the channel, so nobody sees which bot posted it.</div>
+    </div>`;
+
+  const kopie=d.copies.length?`<details style="margin-top:14px"><summary>Recent copies (${d.copies.length})</summary>
+    <table class="tbl" style="margin-top:8px"><thead><tr><th>When</th><th>Kind</th><th>Post</th><th>Status</th><th>Bot</th><th></th></tr></thead><tbody>
+    ${d.copies.map(c=>`<tr><td>${c.at?dstr(c.at):''}</td><td>${esc(c.kind)}</td>
+      <td>#${c.source_msg}${c.target_msg?' → #'+c.target_msg:''}</td>
+      <td>${esc(c.status)}${c.error?`<div class="muted" style="font-size:11px">${esc(c.error)}</div>`:''}</td>
+      <td>${c.bot?esc(tgpNazwaBota(tgpBot(c.bot))):''}</td>
+      <td>${c.status==='queued'?`<button class="btn-o sm" onclick="tgpPomin(${c.id})">Skip</button>`:''}</td></tr>`).join('')}
+    </tbody></table></details>`:'';
+
+  const hist=historia.length?`<details style="margin-top:10px"><summary>History of changes (${historia.length})</summary>
+    <table class="tbl" style="margin-top:8px"><tbody>${historia.map(z=>`<tr>
+      <td>${esc(z.summary)}${z.note?`<div class="muted" style="font-size:11px">${esc(z.note)}</div>`:''}</td>
+      <td><span class="status ${z.status==='approved'?'funded':z.status==='failed'?'failed':'pending'}"><span class="dot"></span>${esc(z.status)}</span></td>
+      <td class="muted" style="font-size:12px">proposed ${esc(z.by)} ${dstr(z.at)}${z.decided_by?`<br>${esc(z.status)} by ${esc(z.decided_by)} ${dstr(z.decided_at)}`:''}</td></tr>`).join('')}
+    </tbody></table></details>`:'';
+
+  return `<div class="sec-card" style="margin-bottom:16px">
+    <h3>Bots &amp; channels
+      <button class="btn-o sm" style="float:right" onclick="tgpSprawdz()">Run check</button></h3>
+    <div class="muted" style="font-size:12.5px;margin-bottom:12px">Who can do what, checked live with Telegram
+      ${spr.at?`— last check ${dstr(spr.at)}`:'— <b>no check yet</b>, press Run check'}.
+      Changes wait as drafts until someone approves them.</div>
+    ${zmiany}
+    <h4 style="margin:6px 0 8px">Bots</h4>${boty}
+    <h4 style="margin:18px 0 8px">Channels — who can do what</h4>${macierz}
+    <h4 style="margin:18px 0 8px">Roles</h4>${role}
+    <h4 style="margin:18px 0 8px">Mirrors — old channel → new channel
+      <button class="btn-o sm" style="float:right" onclick="tgpTeraz()" title="One run now — the rhythm still applies">Run now</button></h4>${lustra}
+    ${kopie}${hist}
+  </div>`;
+}
+
+async function tgpZaproponuj(action,data,okMsg){
+  try{
+    await api('/api/admin/tg-panel/changes',{method:'POST',body:JSON.stringify({action,data})});
+    toast(okMsg||'Proposed — approve it at the top of the panel.');
+    go('telegram');
+  }catch(e){toast(e.message,'err')}
+}
+async function tgpRozstrzygnij(id,decyzja){
+  try{
+    const z=await api(`/api/admin/tg-panel/changes/${encodeURIComponent(id)}/${decyzja}`,{method:'POST'});
+    toast(z.status==='failed'?'Not applied — '+(z.note||''):(decyzja==='approve'?'Applied.':'Rejected.')+(z.note?' '+z.note:''),
+          z.status==='failed'?'err':'ok');
+    go('telegram');
+  }catch(e){toast(e.message,'err')}
+}
+async function tgpSprawdz(){
+  toast('Checking every bot in every channel…');
+  try{await api('/api/admin/tg-panel/check',{method:'POST',timeoutMs:60000});go('telegram')}
+  catch(e){toast('Check failed — '+e.message,'err')}
+}
+async function tgpNaprawWebhook(k){
+  if(!await askConfirm({title:'Point this webhook at us?',
+    body:`${esc(tgpNazwaBota(tgpBot(k)))} will send its updates to this panel, with every update type the panel needs. If it served another service, that service stops getting them.`,
+    ok:'Fix webhook'}))return;
+  try{await api(`/api/admin/tg-panel/bots/${encodeURIComponent(k)}/webhook`,{method:'POST'});toast('Webhook set.');go('telegram')}
+  catch(e){toast('Not set — '+e.message,'err')}
+}
+function tgpDodajBota(){
+  const t=($('tgp-token').value||'').trim();
+  if(!t){toast('Paste the token first.','err');return}
+  tgpZaproponuj('add_bot',{token:t});
+}
+async function tgpUsunBota(k){
+  if(!await askConfirm({title:'Remove this bot?',body:'Proposes removal: after approval its webhook is deleted and mirrors stop using it.',ok:'Propose',danger:true}))return;
+  tgpZaproponuj('remove_bot',{key:k});
+}
+function tgpDodajKanal(){
+  const c=($('tgp-kanal').value||'').trim();
+  if(!c){toast('Paste the channel first.','err');return}
+  tgpZaproponuj('add_channel',{chat:c,title:($('tgp-kanal-t').value||'').trim()});
+}
+function tgpUsunKanal(k){tgpZaproponuj('remove_channel',{key:k})}
+function tgpRole(){
+  const zapas=$('tgp-zapas').value,dm=$('tgp-dm').value;
+  if(zapas!==(_tgp.leads_backup||''))tgpZaproponuj('set_leads_backup',{bot:zapas});
+  if(dm!==(_tgp.dm_bot||''))tgpZaproponuj('set_dm_bot',{bot:dm});
+  if(zapas===(_tgp.leads_backup||'')&&dm===(_tgp.dm_bot||''))toast('Nothing changed.');
+}
+function tgpDaneLustra(){
+  return {id:$('tgp-m-id').value||'',source:$('tgp-m-src').value,target:$('tgp-m-dst').value,
+    bots:[$('tgp-m-b1').value,$('tgp-m-b2').value].filter(Boolean),
+    per_day:+$('tgp-m-pd').value,hour_from:+$('tgp-m-hf').value,hour_to:+$('tgp-m-ht').value,
+    backlog_from:+$('tgp-m-od').value,backlog_to:+$('tgp-m-do').value,
+    live:$('tgp-m-live').checked,active:true};
+}
+function tgpZapiszLustro(){tgpZaproponuj('set_mirror',tgpDaneLustra())}
+function tgpWyczyscLustro(){
+  $('tgp-m-id').value='';$('tgp-m-od').value=1;$('tgp-m-do').value=0;
+  $('tgp-m-b1').value='';$('tgp-m-b2').value='';
+}
+function tgpEdytujLustro(id){
+  const m=_tgp.mirrors.find(x=>x.id===id);if(!m)return;
+  $('tgp-m-id').value=m.id;$('tgp-m-src').value=m.source;$('tgp-m-dst').value=m.target;
+  $('tgp-m-b1').value=m.bots[0]||'';$('tgp-m-b2').value=m.bots[1]||'';
+  $('tgp-m-pd').value=m.per_day;$('tgp-m-hf').value=m.hour_from;$('tgp-m-ht').value=m.hour_to;
+  $('tgp-m-od').value=m.backlog_from;$('tgp-m-do').value=m.backlog_to;$('tgp-m-live').checked=!!m.live;
+  $('tgp-lustro').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function tgpPrzelaczLustro(id){
+  const m=_tgp.mirrors.find(x=>x.id===id);if(!m)return;
+  tgpZaproponuj('set_mirror',{...m,active:!m.active},m.active?'Pause proposed — approve it to stop the copies.':'Resume proposed.');
+}
+async function tgpUsunLustro(id){
+  if(!await askConfirm({title:'Remove this mirror?',body:'Copies already on the new channel stay. Waiting copies are dropped.',ok:'Propose',danger:true}))return;
+  tgpZaproponuj('remove_mirror',{id});
+}
+async function tgpKursor(id,teraz){
+  const n=prompt('Continue the history from post number:',teraz);
+  if(!n)return;
+  try{await api(`/api/admin/tg-panel/mirrors/${encodeURIComponent(id)}/cursor`,{method:'POST',body:JSON.stringify({next_id:+n})});go('telegram')}
+  catch(e){toast(e.message,'err')}
+}
+async function tgpOstatni(){
+  const k=tgpKanal($('tgp-m-src').value);
+  const czat=k.username?'@'+k.username:k.chat;
+  if(!String(czat).startsWith('@')){toast('Only a public channel (@name) shows its last post number.','err');return}
+  try{const r=await api('/api/admin/tg-panel/last-post?chat='+encodeURIComponent(czat));
+    if(r.last){$('tgp-m-do').value=r.last;toast('Last post: #'+r.last)}else toast('Could not read it — type it in.','err')}
+  catch(e){toast(e.message,'err')}
+}
+async function tgpPomin(id){
+  try{await api(`/api/admin/tg-panel/copies/${id}/skip`,{method:'POST'});go('telegram')}
+  catch(e){toast(e.message,'err')}
+}
+async function tgpTeraz(){
+  try{const r=await api('/api/admin/tg-panel/tick',{method:'POST',timeoutMs:60000});
+    toast(r.locked?'Another run is in progress — try in a minute.':`Copied ${r.sent||0}, edited ${r.edited||0}.`);go('telegram')}
+  catch(e){toast(e.message,'err')}
+}
