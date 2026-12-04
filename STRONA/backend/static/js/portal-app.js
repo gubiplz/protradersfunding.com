@@ -4048,15 +4048,7 @@ function openBuy(key){
           <h4 class="buy-consent-h">Before you purchase</h4>
           <label class="buy-consent-item">
             <input type="checkbox" id="c-consent-terms" onchange="syncBuyConsent()">
-            <span class="bc-body">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/refund-policy" target="_blank" rel="noopener">Refund Policy</a>.</span>
-          </label>
-          <label class="buy-consent-item">
-            <input type="checkbox" id="c-consent-risk" onchange="syncBuyConsent()">
-            <span class="bc-body">I understand that evaluations are simulated, that rewards are not guaranteed, and I have read the <a href="/risk-disclosure" target="_blank" rel="noopener">Risk Disclosure</a>.</span>
-          </label>
-          <label class="buy-consent-item">
-            <input type="checkbox" id="c-consent-immediate" onchange="syncBuyConsent()">
-            <span class="bc-body">I request immediate commencement and, where applicable, lose the <a href="/withdrawal" target="_blank" rel="noopener">right of withdrawal</a> once the service is fully performed, which is when my MT5 credentials are delivered.</span>
+            <span class="bc-body">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/refund-policy" target="_blank" rel="noopener">Refund Policy</a>, including that the fee is non-refundable once my MT5 credentials are delivered. I understand that evaluations are simulated and rewards are not guaranteed, and I have read the <a href="/risk-disclosure" target="_blank" rel="noopener">Risk Disclosure</a>.</span>
           </label>
           <p class="buy-privacy">Data processed per our <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
         </div>
@@ -4075,12 +4067,10 @@ function openBuy(key){
   setTimeout(()=>$('c-first').focus(),50);
 }
 
-/* Checkout consent panel: all three declarations must be ticked before Buy. */
+/* Checkout consent panel: the declaration must be ticked before Buy. */
 const BUY_CONSENT_V=(typeof LEGAL_DOCS_V!=='undefined'&&LEGAL_DOCS_V)||'checkout-consent-2026-11';
 function buyConsentsOk(){
-  return !!($('c-consent-terms')&&$('c-consent-terms').checked)
-    && !!($('c-consent-risk')&&$('c-consent-risk').checked)
-    && !!($('c-consent-immediate')&&$('c-consent-immediate').checked);
+  return !!($('c-consent-terms')&&$('c-consent-terms').checked);
 }
 function syncBuyConsent(){
   const btn=$('buy-go'); if(!btn)return;
@@ -4467,7 +4457,7 @@ async function buy(key){
           ondemand_payout:a.ondemand,
           copytrading:a.copytrading,
           use_credits:!$('c-usecr')||$('c-usecr').checked,
-          consent_terms:true,consent_risk:true,consent_immediate:true,
+          consent_terms:true,
           consent_version:BUY_CONSENT_V})});
       /* real Stripe: strona zaraz znika — przycisk ma zostać wyłączony */
       if(res.checkout_url && !res.mock){window.location=res.checkout_url;return 'keep'}

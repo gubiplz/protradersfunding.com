@@ -286,3 +286,33 @@ def test_mail_z_danymi_mowi_gdzie_dzialaja_i_potwierdza_zakup():
     # A granted account is not a purchase: no checkout declarations to confirm.
     _, grant = notify._render("challenge_granted", {**wspolne, "platform_server": "PTF-sim"})
     assert "At checkout you declared" not in grant
+
+
+def test_jedna_deklaracja_wystarcza_a_bez_niej_nie_ma_zakupu():
+    """Since 2026-12-04 the purchase declaration is a single checkbox
+    (consent_terms). The old risk/immediate fields are accepted but ignored."""
+    tid, h = _trader("zgoda-jedna@probe.test")
+    with TestClient(app) as c:
+        tylko_stare = c.post("/api/checkout", headers=h,
+                             json={**DANE, "product_key": "2step-25k",
+                                   "consent_risk": True, "consent_immediate": True})
+        assert tylko_stare.status_code == 400
+        r = c.post("/api/checkout", headers=h,
+                   json={**DANE, "product_key": "2step-25k", "consent_terms": True})
+        assert r.status_code == 200
+    s = SessionLocal()
+    o = Order(trader_id=tid, product_key="2step-25k", amount_usd=299.0, status="pending",
+              pay_token="tok-legal-probe-jedna")
+    s.add(o); s.commit(); s.close()
+    with TestClient(app) as c:
+        assert c.post("/api/pay/tok-legal-probe-jedna/start",
+                      json={"consent_risk": True, "consent_immediate": True}).status_code == 400
+        assert c.post("/api/pay/tok-legal-probe-jedna/start",
+                      json={"consent_terms": True}).status_code == 200
+
+
+def test_deklaracja_zakupu_bez_zrzeczenia_sie_odstapienia():
+    assert len(legal.DECLARATIONS) == 1
+    tekst = legal.DECLARATIONS[0][1]
+    assert "non-refundable once my MT5 credentials are delivered" in tekst
+    assert "Risk Disclosure" in tekst and "withdrawal" not in tekst
