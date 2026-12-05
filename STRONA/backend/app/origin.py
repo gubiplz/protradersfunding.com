@@ -48,7 +48,7 @@ class Pochodzenie:
     country: str | None = None    # ISO2 z pierwszego wiarygodnego sygnału
     country_via: str | None = None  # z którego sygnału (kyc/phone/login/signup/lead-phone/lead-ip)
     africa: bool = False
-    free: bool = False            # desk == "free" or grant or africa
+    free: bool = False            # desk == "free" or grant or low-tier country (Africa, South Asia)
     via: list[str] = field(default_factory=list)
 
     def json(self) -> dict:
@@ -87,9 +87,9 @@ def pochodzenie(trader: Trader | None, lead: Lead | None, *,
     # sygnały zostają w `via`, żeby chip mówił o konflikcie, ale nie decydują.
     p.africa = countries.is_africa(p.country)
     for zrodlo, iso in znane:
-        if countries.is_africa(iso):
+        if countries.is_low_tier(iso):
             p.via.append(f"{zrodlo}:{iso}")
-    p.free = p.desk == "free" or free_grant or p.africa
+    p.free = p.desk == "free" or free_grant or countries.is_low_tier(p.country)
     return p
 
 

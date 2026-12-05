@@ -131,6 +131,18 @@ def test_trader_bez_leada_z_nigeryjskim_ip_jest_free():
     assert origin.pochodzenie(Trader(email="a@b.c"), None).country_via is None
 
 
+@pytest.mark.parametrize("kraj", ["IN", "PK", "BD", "NP", "LK"])
+def test_azja_poludniowa_jest_free_jak_afryka(kraj):
+    p = origin.pochodzenie(Trader(email="a@b.c", signup_country=kraj), None)
+    assert p.free and not p.africa and p.country == kraj and p.via == [f"signup:{kraj}"]
+
+
+def test_indie_przez_vpn_przy_kyc_z_usa_nie_sa_free():
+    p = origin.pochodzenie(Trader(email="a@b.c", kyc_country="United States",
+                                  last_login_country="IN"), None)
+    assert p.country == "US" and not p.free and p.via == ["login:IN"]
+
+
 def test_kyc_nazwa_kraju_liczy_sie_jako_sygnal():
     p = origin.pochodzenie(Trader(email="a@b.c", kyc_country="Nigeria"), None)
     assert p.free and p.country == "NG" and p.via == ["kyc:NG"]
