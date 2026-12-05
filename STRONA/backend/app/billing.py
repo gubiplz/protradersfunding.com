@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from . import catalog, loyalty, offers, provisioning, telemetry
+from . import catalog, crypto_pay, loyalty, offers, provisioning, regional, telemetry
 from .config import get_settings
 from .models import AppSetting, Order, Product, RewardCode, Trader
 
@@ -87,7 +87,7 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
                   promo_code: str | None = None, weekend_trading: bool = False,
                   split_boost: bool = False, ondemand_payout: bool = False,
                   copytrading: bool = False,
-                  use_credits: bool = True) -> dict:
+                  use_credits: bool = True, kraj_ip: str | None = None) -> dict:
     """Jedyne miejsce, w ktorym liczy sie cena checkoutu.
 
     Kolejnosc jest czescia kontraktu: kupon -> add-on Weekend -> kredyty
@@ -98,6 +98,11 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
     product = session.query(Product).filter(Product.key == product_key, Product.active == True).first()  # noqa: E712
     if not product:
         raise HTTPException(404, "Product not found")
+
+    # Cena regionalna (PPP) ZASTEPUJE katalogowa dla tego kupujacego: kupon,
+    # oferta, kod PF- i add-ony licza sie od niej (patrz app/regional.py).
+    reg = regional.region(session, kraj_ip, trader)
+    baza = regional.cena(product.price_usd, reg)
 
     code = (coupon or "").strip().upper()
     if code in catalog.LUCKY_CODES and not _lucky_active(trader, code):
@@ -118,9 +123,9 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
 
     if kod_nagrody is not None:
         discount_pct = kod_nagrody.pct
-        price = round(product.price_usd * (1 - discount_pct / 100.0), 2)
+        price = round(baza * (1 - discount_pct / 100.0), 2)
     else:
-        price, discount_pct = catalog.apply_coupon(product.price_usd, coupon)
+        price, discount_pct = catalog.apply_coupon(baza, coupon)
 
     # Flash sale: oferta KONKURUJE z kuponem — wygrywa korzystniejszy rabat,
     # nigdy suma. BLACKFRIDAY 30% + oferta 40% to nie 70%: wlasciciel wystawia
@@ -129,16 +134,21 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
     zrodlo_rabatu = "coupon" if discount_pct else None
     oferta = offers.best_for(session, trader.id, product)
     if oferta is not None:
-        cena_oferty = offers.price_after(product, oferta)
+        cena_oferty = offers.price_after(product, oferta, baza)
         if cena_oferty < price:
             price, discount_pct = cena_oferty, oferta.discount_pct
             zrodlo_rabatu = "offer"
         else:
             oferta = None
     plan_po_kuponie = price
-    # Add-on Weekend Trading: stala kwota, POZA rabatem kuponu (kupon dotyczy planu).
+    # Add-ony: stale kwoty POZA rabatem kuponu (kupon dotyczy planu), ale po
+    # cenie regionalnej — klient z Indii placi za Weekend tyle, ile za plan.
+    fee_weekend = regional.cena(catalog.WEEKEND_ADDON_USD, reg)
+    fee_split = regional.cena(catalog.SPLIT_BOOST_ADDON_USD, reg)
+    fee_ondemand = regional.cena(catalog.ondemand_payout_fee_usd(product), reg)
+    fee_ct = regional.cena(catalog.COPYTRADING_ADDON_USD, reg)
     if weekend_trading:
-        price = round(price + catalog.WEEKEND_ADDON_USD, 2)
+        price = round(price + fee_weekend, 2)
     # Split Boost tylko dla Instant Funding — walidacja TUTAJ, nie w UI: modal
     # mozna obejsc golym POST-em, a boost na planie 2-Step (split 90%) dawalby
     # 100% i firma pracowalaby za darmo.
@@ -147,9 +157,9 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
             raise HTTPException(400, "The profit split boost is available on Instant Funding plans only")
         if not catalog.split_boost_offered(session):
             raise HTTPException(400, "The profit split boost is not available right now")
-        price = round(price + catalog.SPLIT_BOOST_ADDON_USD, 2)
+        price = round(price + fee_split, 2)
     if ondemand_payout:
-        price = round(price + catalog.ondemand_payout_fee_usd(product), 2)
+        price = round(price + fee_ondemand, 2)
     # Copytrading: bez ograniczenia rodziny planow (jak Weekend i On-demand), ale
     # z wylacznikiem sprzedazy. Walidacja TUTAJ, nie w UI — schowany checkbox
     # omija sie golym POST-em, a wtedy pobralibysmy $299 za dodatek, ktorego
@@ -157,7 +167,7 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
     if copytrading:
         if not catalog.copytrading_offered(session):
             raise HTTPException(400, "The EA Allowed (Expert Advisor) add-on is not available right now")
-        price = round(price + catalog.COPYTRADING_ADDON_USD, 2)
+        price = round(price + fee_ct, 2)
 
     # Promocja „Upgrade Your Size": TYLKO z poprawnym kodem promo zamowienie
     # idzie na NASTEPNY plan w gore, a kwota zostaje z planu WYBRANEGO (`price`
@@ -189,17 +199,19 @@ def compute_price(session, trader: Trader, product_key: str, coupon: str | None,
             price = round(price - kredyt, 2)
 
     return {"product": product, "upgrade": upgrade,
-            "plan_price_usd": product.price_usd,
+            "plan_price_usd": baza,
+            "list_price_usd": product.price_usd,
+            "regional": (reg.as_dict() if reg else None),
+            "regional_stamp": (reg.stamp if reg else None),
             "discount_pct": discount_pct,
-            "discount_usd": round(product.price_usd - plan_po_kuponie, 2),
+            "discount_usd": round(baza - plan_po_kuponie, 2),
             "discount_source": zrodlo_rabatu,
             "offer_id": (oferta.id if oferta else None),
             "offer_title": (oferta.title if oferta else None),
-            "weekend_fee_usd": (catalog.WEEKEND_ADDON_USD if weekend_trading else 0.0),
-            "split_boost_fee_usd": (catalog.SPLIT_BOOST_ADDON_USD if split_boost else 0.0),
-            "ondemand_payout_fee_usd": (
-                catalog.ondemand_payout_fee_usd(product) if ondemand_payout else 0.0),
-            "copytrading_fee_usd": (catalog.COPYTRADING_ADDON_USD if copytrading else 0.0),
+            "weekend_fee_usd": (fee_weekend if weekend_trading else 0.0),
+            "split_boost_fee_usd": (fee_split if split_boost else 0.0),
+            "ondemand_payout_fee_usd": (fee_ondemand if ondemand_payout else 0.0),
+            "copytrading_fee_usd": (fee_ct if copytrading else 0.0),
             "credits_used": (kredyt if kredyt > 0 else 0.0),
             "total_due_usd": price,
             "bogo_paid_key": (product.key if upgrade else None)}
@@ -247,6 +259,11 @@ def open_stripe_session(session, order: Order, item_name: str, *,
             cancel_url=f"{baza}?canceled=1",
             metadata={"order_id": str(order.id)},
             client_reference_id=str(order.id),
+            # Metadane na PaymentIntencie widzi Radar: reguła w Dashboardzie może
+            # porównać próg ceny regionalnej z krajem karty (`::regional::`).
+            **({"payment_intent_data": {"metadata": {"order_id": str(order.id),
+                                                     "regional": order.regional}}}
+               if getattr(order, "regional", None) else {}),
         )
     except stripe.error.StripeError as e:
         # Bez tego kazdy blad Stripe'a leci do klienta jako gole HTTP 500
@@ -268,31 +285,44 @@ def create_checkout(session, trader: Trader, product_key: str, coupon: str | Non
                     promo_code: str | None = None, weekend_trading: bool = False,
                     split_boost: bool = False, ondemand_payout: bool = False,
                     copytrading: bool = False,
-                    use_credits: bool = True) -> dict:
+                    use_credits: bool = True, kraj_ip: str | None = None,
+                    pay_method: str = "card") -> dict:
     quote = compute_price(session, trader, product_key, coupon,
                           promo_code=promo_code, weekend_trading=weekend_trading,
                           split_boost=split_boost, ondemand_payout=ondemand_payout,
                           copytrading=copytrading,
-                          use_credits=use_credits)
+                          use_credits=use_credits, kraj_ip=kraj_ip)
     product, upgrade = quote["product"], quote["upgrade"]
     prowizjonowany = upgrade or product
     price, discount_pct, kredyt = quote["total_due_usd"], quote["discount_pct"], quote["credits_used"]
+    # USDT (TRC-20) tylko tam, gdzie jest cena regionalna, i tylko gdy admin
+    # wlaczyl krypto z adresem portfela. Walidacja TUTAJ, nie w UI: ukryty
+    # przycisk obchodzi sie golym POST-em.
+    krypto = pay_method == "crypto" and price > 0
+    if krypto and not crypto_pay.dostepne(session, quote["regional"]):
+        raise HTTPException(400, "Crypto payment is not available for your region")
 
     # Podwójny klik „Buy" (albo powrót do sklepu po porzuconym checkoucie)
     # reużywa wiszącego zamówienia zamiast tworzyć drugie. Dwa pending ordery
     # to dwie ŻYWE sesje Stripe w dwóch kartach — da się zapłacić obie, a lista
     # zamówień rośnie od duplikatów. Wycena idzie zawsze od nowa (świeże pola
     # niżej), a stara sesja Stripe jest wygaszana przy otwieraniu nowej.
+    # Zamowienie krypto i kartowe nie sa wymienne: pending kartowe ma zywa sesje
+    # Stripe, a krypto — unikalna kwote, ktora klient moze juz wysylac.
+    dostawcy = ("crypto",) if krypto else ("stripe", "mock")
     order = (session.query(Order)
              .filter(Order.trader_id == trader.id, Order.status == "pending",
                      Order.product_key == prowizjonowany.key,
-                     Order.provider.in_(("stripe", "mock")))
+                     Order.provider.in_(dostawcy))
              .order_by(Order.id.desc()).first())
+    poprzednia_kwota = order.amount_usd if order is not None else None
     if order is None:
         order = Order(trader_id=trader.id, product_key=prowizjonowany.key)
         session.add(order)
-    else:
+    elif not krypto:
         # Nowa próba płatności: mail „płatność nie doszła” liczy wiek od tej chwili, nie od pierwszej próby.
+        # Krypto NIE: klient mógł już wysłać USDT — przelew sprzed nowego `created_at`
+        # przestałby pasować, a ponowne „Buy” to jedyna droga z powrotem do okna płatności.
         order.created_at = datetime.now(timezone.utc).replace(tzinfo=None)
     order.amount_usd = price
     # Gdy wygrala oferta flash, kupon NIE schodzi z zamowienia jako uzyty —
@@ -307,6 +337,24 @@ def create_checkout(session, trader: Trader, product_key: str, coupon: str | Non
     order.credits_used = kredyt
     order.bogo_paid_key = quote["bogo_paid_key"]
     order.bogo = bogo_active(session)
+    order.regional = quote["regional_stamp"]
+    if krypto:
+        order.provider = "crypto"
+        # Ta sama cena = ta sama kwota z centami, którą klient może już wysyłać.
+        if poprzednia_kwota is not None and 0 < round(price - float(poprzednia_kwota), 2) < 1:
+            order.amount_usd = float(poprzednia_kwota)
+        else:
+            order.amount_usd = crypto_pay.kwota_unikalna(session, price, order.id)
+        order.flag = "awaiting_crypto"
+        order.payment_address = crypto_pay.ustawienia(session)["address"]
+        order.payment_network = crypto_pay.SIEC
+        order.pay_method = crypto_pay.METODA
+        session.commit()
+        telemetry.track("order_created", trader.id, order=order.id,
+                        product=order.product_key, amount=order.amount_usd, method="crypto")
+        return {"crypto": crypto_pay.dane_platnosci(session, order), "order_id": order.id,
+                "amount": order.amount_usd, "discount_pct": discount_pct,
+                "credits_used": kredyt}
     if not settings.stripe_enabled and mock_zablokowany():
         raise HTTPException(503, "Payments are temporarily unavailable. Please try again later.")
     order.provider = "stripe" if settings.stripe_enabled else "mock"
@@ -424,7 +472,9 @@ def handle_webhook(session, payload: bytes, sig_header: str | None) -> dict:
     if typ == "charge.dispute.created":
         return _webhook_chargeback(session, event["data"]["object"])
 
-    if typ == "checkout.session.completed":
+    # async_payment_succeeded: metoda z opóźnionym potwierdzeniem (np. krypto
+    # w Stripe) — sesja „completed” przyszła wcześniej z payment_status unpaid.
+    if typ in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         obj = event["data"]["object"]
         raw = (obj.get("metadata") or {}).get("order_id") or obj.get("client_reference_id")
         try:
@@ -445,8 +495,33 @@ def handle_webhook(session, payload: bytes, sig_header: str | None) -> dict:
                 or obj.get("currency") != settings.currency):
             return {"received": True, "ignored": "amount mismatch"}
         provisioning.create_account_from_order(session, order)
+        if order.regional:
+            _zapisz_metode_platnosci(session, order, obj.get("payment_intent"))
         return {"provisioned": True, "order_id": order.id}
     return {"received": True}
+
+
+def _zapisz_metode_platnosci(session, order: Order, payment_intent: str | None) -> None:
+    """Czym zapłacono i kraj tej metody (kraj wydawcy karty; UPI = Indie).
+
+    Best-effort PO provisioningu: konto już istnieje, a błąd Stripe'a kończy się
+    tylko brakiem flagi w panelu („cena regionalna, karta z innego kraju”)."""
+    if not payment_intent:
+        return
+    try:
+        intent = json.loads(str(_stripe().PaymentIntent.retrieve(
+            payment_intent, expand=["latest_charge"])))
+        szczegoly = ((intent.get("latest_charge") or {}).get("payment_method_details") or {})
+        metoda = (szczegoly.get("type") or "")[:24] or None
+        kraj = (szczegoly.get(metoda) or {}).get("country") if metoda else None
+        if metoda == "upi":
+            kraj = "IN"
+        order.pay_method = metoda
+        order.pay_country = (kraj or "").strip().upper()[:2] or None
+        session.commit()
+    except Exception as e:  # noqa: BLE001 — flaga w panelu nie jest warta wywrotki webhooka
+        session.rollback()
+        print(f"[stripe] metoda płatności zamówienia {order.id} nieodczytana: {e}")
 
 
 def _order_po_platnosci(session, payment_intent: str | None) -> Order | None:

@@ -1036,13 +1036,61 @@ const VIEWS={
  async settings(){
   // Payout BOT i Reach BOT przeniosly sie do zakladki Telegram, wiec ten widok
   // nie ciagnie juz ich stanu — dwa zapytania mniej przy kazdym wejsciu.
-  const [s,bg,cp,sb,up]=await Promise.all([api('/api/stats'),
+  const [s,bg,cp,sb,up,rp,kp]=await Promise.all([api('/api/stats'),
     api('/api/admin/bogo-promo').catch(()=>({enabled:false})),
     api('/api/admin/copytrading-offer').catch(()=>({enabled:false,price_usd:299,real_mt5:false})),
     api('/api/admin/split-boost-offer').catch(()=>({enabled:false,price_usd:149,boost_pp:10})),
-    api('/api/admin/upgrade-promo').catch(()=>null)]);
+    api('/api/admin/upgrade-promo').catch(()=>null),
+    api('/api/admin/regional-pricing').catch(()=>null),
+    api('/api/admin/crypto-pay').catch(()=>null)]);
   $('view').innerHTML=`
     <div class="card-cols">
+    ${rp?`<div class="sec-card" style="max-width:560px"><h3>Regional pricing</h3>
+      <div class="chip-row" style="margin-bottom:12px">
+        <span class="status ${rp.enabled?'funded':'pending'}"><span class="dot"></span>${rp.enabled?'running':'off'}</span>
+        <span class="muted" style="font-size:12px">World Bank data · ${esc(rp.data_date||'')}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+        ${['T1','T2','T3'].map(t=>`<label style="font-size:12px">${t} discount %
+          <input id="rp-${t}" class="inp" type="number" min="0" max="90" value="${rp.pct[t]}"></label>`).join('')}
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-p" onclick="setRegionalPricing(${rp.enabled?'false':'true'})">${rp.enabled?'Turn off':'Turn on'}</button>
+        <button class="btn-o" onclick="setRegionalPricing(${rp.enabled?'true':'false'})">Save %</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:10px;line-height:1.55">
+        Every plan and add-on is priced for the visitor's country (IP, and KYC once known —
+        the less favourable one wins). <b>High-income countries always pay full price</b>
+        (EU incl. Poland, US, UK, Gulf, Korea, Singapore). Coupons, flash offers, BOGO and
+        Upgrade apply on top of the regional price.</p>
+      <details style="font-size:12px;margin-top:6px"><summary class="muted">Countries per tier</summary>
+        ${['T1','T2','T3'].map(t=>`<p style="margin:6px 0"><b>${t}</b> (${(rp.tiers[t]||[]).length}): <span class="mono">${esc((rp.tiers[t]||[]).join(' '))}</span></p>`).join('')}
+      </details></div>`:''}
+
+    ${kp?`<div class="sec-card" style="max-width:560px"><h3>Crypto payments · ${esc(kp.network)}</h3>
+      <div class="chip-row" style="margin-bottom:12px">
+        <span class="status ${kp.enabled?'funded':'pending'}"><span class="dot"></span>${kp.enabled?'in the checkout':'off'}</span>
+        ${kp.unmatched.length?`<span class="status pending"><span class="dot"></span>${kp.unmatched.length} unmatched</span>`:''}
+      </div>
+      <label style="font-size:12px">Your TRON wallet address (receives USDT)
+        <input id="kp-addr" class="inp mono" placeholder="T…" value="${esc(kp.address||'')}" autocomplete="off" spellcheck="false"></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn-p" onclick="setCryptoPay(${kp.enabled?'false':'true'})">${kp.enabled?'Turn off':'Turn on'}</button>
+        <button class="btn-o" onclick="setCryptoPay(${kp.enabled?'true':'false'})">Save address</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:10px;line-height:1.55">
+        Offered next to card for countries with a regional price. Each order gets a unique amount
+        (price minus a few cents); the server checks this address on the TRON blockchain every
+        minute and <b>creates the account by itself</b> when the exact amount arrives. Only the
+        public address is stored — no keys. Use a wallet you control (an exchange deposit address
+        may hold unusual deposits).</p>
+      ${kp.unmatched.length?`<table class="tbl" style="margin-top:8px;font-size:12px"><thead><tr><th>Amount</th><th>When</th><th>Tx</th><th></th></tr></thead><tbody>
+        ${kp.unmatched.map(t=>`<tr><td>${fmt(t.amount)}</td><td>${esc(new Date(t.at).toLocaleString())}</td>
+          <td><a class="mono" href="https://tronscan.org/#/transaction/${encodeURIComponent(t.tx)}" target="_blank" rel="noopener">${esc(t.tx.slice(0,10))}…</a></td>
+          <td style="white-space:nowrap"><input class="inp" id="kp-o-${esc(t.tx.slice(0,12))}" placeholder="Order #" inputmode="numeric" style="width:84px;display:inline-block">
+            <button class="btn-o sm" onclick="cryptoAssign('${jsq(t.tx)}')">Assign</button>
+            <button class="btn-o sm" onclick="cryptoDismiss('${jsq(t.tx)}')">Dismiss</button></td></tr>`).join('')}
+      </tbody></table>`:''}</div>`:''}
     <div class="sec-card" style="max-width:560px"><h3>Telegram</h3>
       <p class="muted" style="font-size:13px;margin:6px 0 12px">Payout BOT, Reach BOT,
         channel health and the posting queue now have their own tab — everything about the
@@ -2186,7 +2234,7 @@ function renderPayoutsView(){
     <thead><tr><th>Date</th><th>Account</th><th>Trader</th><th>Profit</th><th>Amount</th><th>Method</th><th>Status</th><th class="no-sort">Certificate</th><th class="no-sort"></th></tr></thead>
     <tbody>${rows.map(r=>`<tr>
       <td class="muted" data-l="Date" data-sort="${esc(r.ts||'')}">${dstr(r.ts)}</td><td class="num rt-main" data-l="Account">${accLink(r.account_id,r.account_login)}${r.ondemand?' <span class="express-pill" title="On-demand Payout add-on — no 14-day wait between requests">ON-DEMAND</span>':''}</td>
-      <td data-l="Trader">${esc(r.trader_email||'—')}${freeChip(r)}</td>
+      <td data-l="Trader">${esc(r.trader_email||'—')}${freeChip(r)}${r.regional_warning?`<div style="font-size:var(--fs-cap);color:var(--gold);max-width:280px">⚠ ${esc(r.regional_warning)}</div>`:''}</td>
       <td class="num" data-l="Profit">$${fmt(r.profit_amount)}</td><td class="num up" data-l="Amount" data-sort="${r.total??r.trader_share}">$${fmt(r.total??r.trader_share)}${r.fee_refund?`<div class="muted" style="font-size:var(--fs-cap);font-weight:400">incl. $${fmt(r.fee_refund)} fee credit</div>`:''}</td>
       <td data-l="Method">${(()=>{const d=r.details||{};
         /* Wniosek bez danych płatniczych (przegląd / czeka na tradera) nie ma
@@ -2298,6 +2346,8 @@ function renderOrders(){
         <td class="muted rt-hide" data-l="Provider">${esc(o.provider)}</td>
         <td data-l="Status"><span class="status ${o.status==='paid'?'paid':o.status==='failed'?'failed':'pending'}"><span class="dot"></span>${esc(o.status)}</span>
           ${o.status==='pending'&&o.flag==='awaiting_crypto'?'<div class="muted" style="font-size:var(--fs-cap);white-space:nowrap">⏳ awaiting crypto</div>':''}
+          ${o.regional?`<div class="muted" style="font-size:var(--fs-cap);white-space:nowrap" title="Regional (PPP) price tier and country">🌍 Regional ${esc(o.regional)}${o.pay_method?` · ${esc(o.pay_method)}${o.pay_country?' '+esc(o.pay_country):''}`:''}</div>`:''}
+          ${o.crypto_tx?`<div class="muted mono" style="font-size:var(--fs-cap)"><a href="https://tronscan.org/#/transaction/${encodeURIComponent(o.crypto_tx)}" target="_blank" rel="noopener">tx ${esc(o.crypto_tx.slice(0,10))}…</a></div>`:''}
           ${o.flag==='bogo_grant_failed'?'<div style="font-size:var(--fs-cap);white-space:nowrap;color:var(--red)" title="The paid order promised a free second account, but creating it failed. Use Grant challenge to add it by hand.">⚠ BOGO grant failed — grant manually</div>':''}
           ${o.flag==='credits_shortfall'?'<div style="font-size:var(--fs-cap);white-space:nowrap;color:var(--red)" title="The order was discounted with store credits, but a parallel checkout had already spent them — the company covered the difference.">⚠ credits shortfall — discount without coverage</div>':''}
           ${o.flag==='fraud'?'<div style="font-size:var(--fs-cap);white-space:nowrap;color:var(--red)" title="The card issuer reported this payment as fraudulent (early fraud warning). The charge was refunded automatically and the card was blocklisted. Do not provision anything for this order.">⚠ fraud — auto-refunded</div>':''}
@@ -6526,6 +6576,34 @@ async function runPayoutBot(){
   }catch(e){toast('Error: '+e.message,'err')}
 }
 
+async function setRegionalPricing(on){
+  const pct={};['T1','T2','T3'].forEach(t=>{const v=$('rp-'+t);if(v)pct[t]=parseInt(v.value,10)||0});
+  try{await api('/api/admin/regional-pricing',{method:'POST',body:JSON.stringify({enabled:on,pct})});
+    toast(on?'Regional pricing is ON — visitors from discounted countries see their regional price everywhere.'
+            :'Regional pricing is off — everyone sees catalogue prices.','ok',7000);
+    go('settings');
+  }catch(e){toast('Error: '+e.message,'err')}
+}
+async function setCryptoPay(on){
+  const address=($('kp-addr')&&$('kp-addr').value||'').trim();
+  try{await api('/api/admin/crypto-pay',{method:'POST',body:JSON.stringify({enabled:on,address})});
+    toast(on?'Crypto payments are ON — USDT (TRC-20) is offered in the checkout and checked automatically.'
+            :'Crypto payments are off (address saved).','ok',7000);
+    go('settings');
+  }catch(e){toast('Error: '+e.message,'err')}
+}
+async function cryptoAssign(tx){
+  const pole=$('kp-o-'+tx.slice(0,12));
+  const id=parseInt((pole&&pole.value||'').replace(/\D/g,''),10);
+  if(!id){toast('Type the order number next to the payment first.','err');return}
+  try{await api('/api/admin/crypto-transfers/'+encodeURIComponent(tx)+'/assign',{method:'POST',body:JSON.stringify({order_id:id})});
+    toast('Payment assigned — the account is being created.','ok',7000);go('settings');
+  }catch(e){toast('Error: '+e.message,'err')}
+}
+async function cryptoDismiss(tx){
+  try{await api('/api/admin/crypto-transfers/'+encodeURIComponent(tx)+'/dismiss',{method:'POST'});go('settings')}
+  catch(e){toast('Error: '+e.message,'err')}
+}
 async function setBogoPromo(on){
   try{await api('/api/admin/bogo-promo',{method:'POST',body:JSON.stringify({enabled:on})});
     toast(on?'Buy 1 Get 1 Free is ON — the site shows the promo bar and every new paid order gets a free second account.'

@@ -51,6 +51,7 @@ from . import (achievements, auth, billing, catalog, certshot, contentbot, count
                lead_mail, mail_templates, metaquotes_web, notify, offers, origin,
                payout_import, payoutbot, polecenia, reach, statements,
                poller, provisioning, push, rules, sms, telegram, telemetry, tradebot, zamki)
+from . import crypto_pay, regional
 from . import trade_case
 from . import vusdt
 from . import tgpanel
@@ -62,7 +63,7 @@ from .config import get_settings
 from .db import SessionLocal, engine, init_db, mark_schema_current, schema_fingerprint, zamek_migracji
 from .models import (LEAD_LOST_STATUSES, LEAD_STATUSES, LOST_REASONS,
                      Account, AchievementReward, AppSetting, Breach, Certificate,
-                     ChannelPost, ConsentRecord,
+                     ChannelPost, ConsentRecord, CryptoTransfer,
                      CreditLedger, EquitySnapshot, FlashOffer, JournalEntry, KycFile,
                      AdminInboxMark, Lead, LeadEvent,
                      LeadMailTemplate, LeadReminder, MailLog, NewsletterSubscriber, Notification,
@@ -1952,6 +1953,8 @@ class CheckoutIn(BaseModel):
     consent_risk: bool = False
     consent_immediate: bool = False
     consent_version: str | None = None
+    # "card" (Stripe) albo "crypto" (USDT TRC-20 — tylko z cena regionalna).
+    pay_method: str = "card"
 
 
 def _trader_id_z_authorization(authorization: str | None) -> int | None:
@@ -2019,7 +2022,8 @@ def promo_check(code: str = ""):
             "code": settings.promo_upgrade_code if catalog.promo_active() else None}
 
 
-def _products_payload(session, trader_id: int | None = None) -> list[dict]:
+def _products_payload(session, trader_id: int | None = None,
+                      kraj: str | None = None) -> list[dict]:
     """Katalog planów w kształcie /api/products — używany też do wstrzyknięcia
     danych w HTML landingu, żeby konfigurator nie czekał na fetch.
 
@@ -2028,6 +2032,12 @@ def _products_payload(session, trader_id: int | None = None) -> list[dict]:
     `billing.compute_price` — kafelek nigdy nie obieca innej kwoty niż kasa.
     """
     prods = session.query(Product).filter(Product.active == True).order_by(Product.steps, Product.account_size).all()  # noqa: E712
+    # Cena regionalna (PPP) dla kraju z IP (+ KYC zalogowanego): `price_usd`
+    # to JUŻ cena tego kupującego, więc site.js, hero i portal liczą kupon od
+    # niej tak samo jak billing.compute_price. Katalogowa jedzie obok.
+    trader = session.get(Trader, trader_id) if trader_id else None
+    reg = regional.region(session, kraj, trader)
+    krypto = crypto_pay.dostepne(session, reg)
     # Cel promocji dołączony do każdego planu: landing i portal pokazują
     # DOKŁADNIE to, co zrobi checkout (jedno źródło prawdy).
     upgrades = catalog.upgrade_map(prods)
@@ -2037,27 +2047,34 @@ def _products_payload(session, trader_id: int | None = None) -> list[dict]:
     out = []
     for p in prods:
         d = _product_dict(p)
+        baza = regional.cena(p.price_usd, reg)
+        d["list_price_usd"] = p.price_usd
+        d["price_usd"] = baza
+        d["regional"] = reg.as_dict() if reg else None
+        d["weekend_fee_usd"] = regional.cena(catalog.WEEKEND_ADDON_USD, reg)
+        d["ondemand_fee_usd"] = regional.cena(catalog.ondemand_payout_fee_usd(p), reg)
+        d["crypto_available"] = krypto
         cel = upgrades.get(p.key)
         d["promo_upgrade_size"] = cel.account_size if cel else None
         d["promo_upgrade_label"] = cel.label if cel else None
         oferta = max((o for o in zywe if offers.covers(o, p) and o.discount_pct > 0),
                      key=lambda o: o.discount_pct, default=None)
         d["offer_pct"] = oferta.discount_pct if oferta else None
-        d["offer_price_usd"] = offers.price_after(p, oferta) if oferta else None
+        d["offer_price_usd"] = offers.price_after(p, oferta, baza) if oferta else None
         d["offer_ends_at"] = (oferta.ends_at.isoformat() if oferta else None)
         # Flagi globalne jadą przy każdym planie — UI koszyka/karty czyta ten
         # sam słownik (steps + offered) bez ekstra round-tripu.
         d["copytrading_offered"] = oferowany_copytrading
-        d["copytrading_fee_usd"] = catalog.COPYTRADING_ADDON_USD
+        d["copytrading_fee_usd"] = regional.cena(catalog.COPYTRADING_ADDON_USD, reg)
         d["split_boost_offered"] = oferowany_split_boost
-        d["split_boost_fee_usd"] = catalog.SPLIT_BOOST_ADDON_USD
+        d["split_boost_fee_usd"] = regional.cena(catalog.SPLIT_BOOST_ADDON_USD, reg)
         d["split_boost_pp"] = catalog.SPLIT_BOOST_PP
         out.append(d)
     return out
 
 
 @app.get("/api/products")
-def list_products(authorization: str | None = Header(default=None)):
+def list_products(request: Request, authorization: str | None = Header(default=None)):
     # Katalog jest publiczny, ale ZALOGOWANY dostaje w kafelkach takze swoje
     # oferty imienne — token czytamy best-effort, bez 401 dla anonima.
     tid = None
@@ -2067,7 +2084,7 @@ def list_products(authorization: str | None = Header(default=None)):
             tid = int(dane["tid"])
     session = SessionLocal()
     try:
-        return _products_payload(session, tid)
+        return _products_payload(session, tid, _kraj_z_ip(request))
     finally:
         session.close()
 
@@ -2133,7 +2150,9 @@ def checkout(payload: CheckoutIn, request: Request,
                                         split_boost=payload.split_boost,
                                         ondemand_payout=payload.ondemand_payout,
                                         copytrading=payload.copytrading,
-                                        use_credits=payload.use_credits)
+                                        use_credits=payload.use_credits,
+                                        kraj_ip=_kraj_z_ip(request),
+                                        pay_method=payload.pay_method)
         # The proof of the purchase declaration sits next to the ORDER it belongs
         # to (version of the documents, time, IP) — telemetry above is analytics
         # only and is deleted with the customer's events.
@@ -2141,13 +2160,22 @@ def checkout(payload: CheckoutIn, request: Request,
                              order_id=wynik.get("order_id"),
                              detail="terms+refund+risk")
         session.commit()
+        if wynik.get("crypto"):
+            # Klient może zamknąć okno płatności — adres i dokładna kwota zostają w mailu.
+            o = session.get(Order, wynik["order_id"])
+            if o is not None:
+                try:
+                    _mail_oczekujemy_na_platnosc(session, o)
+                except Exception as e:  # noqa: BLE001 — mail nie blokuje zamówienia
+                    print(f"[crypto] mail z danymi wpłaty nie wyszedł: {e}")
         return wynik
     finally:
         session.close()
 
 
 @app.get("/api/checkout/preview")
-def checkout_preview(product_key: str, coupon: str | None = None, promo_code: str | None = None,
+def checkout_preview(product_key: str, request: Request, coupon: str | None = None,
+                     promo_code: str | None = None,
                      weekend: bool = False, split_boost: bool = False, ondemand: bool = False,
                      copytrading: bool = False,
                      use_credits: bool = True,
@@ -2161,8 +2189,12 @@ def checkout_preview(product_key: str, coupon: str | None = None, promo_code: st
                                   promo_code=promo_code, weekend_trading=weekend,
                                   split_boost=split_boost, ondemand_payout=ondemand,
                                   copytrading=copytrading,
-                                  use_credits=use_credits)
-        return {"plan_price_usd": q["plan_price_usd"], "discount_pct": q["discount_pct"],
+                                  use_credits=use_credits,
+                                  kraj_ip=_kraj_z_ip(request))
+        return {"plan_price_usd": q["plan_price_usd"], "list_price_usd": q["list_price_usd"],
+                "regional": q["regional"],
+                "crypto_available": crypto_pay.dostepne(session, q["regional"]),
+                "discount_pct": q["discount_pct"],
                 "discount_usd": q["discount_usd"], "weekend_fee_usd": q["weekend_fee_usd"],
                 "split_boost_fee_usd": q["split_boost_fee_usd"],
                 "ondemand_payout_fee_usd": q["ondemand_payout_fee_usd"],
@@ -2172,6 +2204,36 @@ def checkout_preview(product_key: str, coupon: str | None = None, promo_code: st
                 "credits_balance": round(float(trader.credits_usd or 0), 2)}
     finally:
         session.close()
+
+
+@app.get("/api/checkout/crypto/{order_id}")
+async def checkout_crypto_status(order_id: int, trader: Trader = Depends(auth.current_trader)):
+    """Status wpłaty USDT dla okna płatności. Przy okazji sprawdza łańcuch
+    (najwyżej raz na 15 s), więc klient widzi potwierdzenie od razu, a nie po
+    minucie crona."""
+    session = SessionLocal()
+    try:
+        o = session.get(Order, order_id)
+        if o is None or o.trader_id != trader.id or o.provider != "crypto":
+            raise HTTPException(404, "Order not found")
+        oplacone = []
+        if o.status == "pending":
+            oplacone = await asyncio.to_thread(crypto_pay.sprawdz_z_limitem, session)
+            session.refresh(o)
+        dane = crypto_pay.dane_platnosci(session, o)
+    finally:
+        session.close()
+    if oplacone:
+        await _kopnij_provisioning("crypto-status")
+    return dane
+
+
+async def _kopnij_provisioning(skad: str) -> None:
+    """Jak po ręcznym „Mark paid”: realne MT5 dostaje konto od razu, nie na ticku."""
+    try:
+        await poller.provision_kickoff()
+    except Exception as e:  # najbliższy tick i tak dokończy
+        print(f"[{skad}] natychmiastowy provisioning nie wyszedł: {e}")
 
 
 @app.post("/api/checkout/{order_id}/mock-complete")
@@ -6086,6 +6148,17 @@ def admin_payouts_all():
             w["origin"] = p.json() if p else None
             w["desk"] = p.desk if p else None
 
+        # Konto kupione po cenie regionalnej, a KYC/karta z droższego kraju → flaga.
+        akc = [w["account_id"] for w in out if w.get("kind") == "request" and w.get("account_id")]
+        zam = ({o.account_id: o for o in session.query(Order)
+                .filter(Order.account_id.in_(akc), Order.regional.isnot(None)).all()} if akc else {})
+        po_id = {t.id: t for t in traderzy}
+        for w in out:
+            o = zam.get(w.get("account_id")) if w.get("kind") == "request" else None
+            if o is not None:
+                tr = po_id.get(po_mailu.get((w.get("trader_email") or "").lower()))
+                w["regional_warning"] = regional.ostrzezenie(session, o, tr.kyc_country if tr else None)
+
         out.sort(key=lambda r: r["ts"] or "", reverse=True)
         return out
     finally:
@@ -8171,6 +8244,10 @@ def admin_orders():
                         "flag": o.flag, "fail_reason": o.fail_reason,
                         "payment_address": o.payment_address,
                         "payment_network": o.payment_network,
+                        "regional": getattr(o, "regional", None),
+                        "pay_method": getattr(o, "pay_method", None),
+                        "pay_country": getattr(o, "pay_country", None),
+                        "crypto_tx": getattr(o, "crypto_tx", None),
                         "paid_at": o.paid_at.isoformat() if o.paid_at else None,
                         "account_id": o.account_id, "created_at": o.created_at.isoformat()})
         return out
@@ -8280,6 +8357,8 @@ def _mail_oczekujemy_na_platnosc(session, o: Order) -> bool:
         "wallet": o.payment_address or "",
         "network": o.payment_network or "",
         "bogo": bool(getattr(o, "bogo", False)),
+        # Zamówienie z kasy USDT: łańcuch sprawdza serwer, klient nie odpisuje z hashem.
+        "auto": o.provider == "crypto",
     })
     return True
 
@@ -8534,6 +8613,103 @@ def admin_upgrade_promo_set(payload: BogoPromoIn):
         session.close()
     catalog._PROMO_SWITCH["ts"] = 0.0
     return admin_upgrade_promo_state()
+
+
+class RegionalPricingIn(BaseModel):
+    enabled: bool
+    pct: dict[str, int] | None = None
+
+
+@app.get("/api/admin/regional-pricing", dependencies=[Depends(auth.require_admin)])
+def admin_regional_pricing_state():
+    """Ceny regionalne (PPP): wyłącznik, % progów i lista krajów w progach."""
+    from . import ppp_data
+    session = SessionLocal()
+    try:
+        ust = regional.ustawienia(session)
+    finally:
+        session.close()
+    progi: dict[str, list[str]] = {t: [] for t in regional.PROGI}
+    for iso in sorted(countries.BY_ISO):
+        t = regional.prog_kraju(iso)
+        if t in progi:
+            progi[t].append(iso)
+    return {"enabled": ust["on"], "pct": ust["pct"], "tiers": progi,
+            "source": ppp_data.SOURCE, "data_date": ppp_data.GENERATED}
+
+
+@app.post("/api/admin/regional-pricing", dependencies=[Depends(auth.require_admin)])
+def admin_regional_pricing_set(payload: RegionalPricingIn):
+    session = SessionLocal()
+    try:
+        regional.zapisz(session, payload.enabled, payload.pct)
+    finally:
+        session.close()
+    return admin_regional_pricing_state()
+
+
+class CryptoPayIn(BaseModel):
+    enabled: bool
+    address: str | None = None
+
+
+@app.get("/api/admin/crypto-pay", dependencies=[Depends(auth.require_admin)])
+def admin_crypto_pay_state():
+    session = SessionLocal()
+    try:
+        ust = crypto_pay.ustawienia(session)
+        nieprzypisane = (session.query(CryptoTransfer)
+                         .filter(CryptoTransfer.status == "unmatched")
+                         .order_by(CryptoTransfer.block_at.desc()).limit(50).all())
+        return {"enabled": ust["on"], "address": ust["address"], "network": crypto_pay.SIEC,
+                "unmatched": [{"tx": t.tx_id, "from": t.from_address, "amount": t.amount_usd,
+                               "at": t.block_at.isoformat() + "Z"} for t in nieprzypisane]}
+    finally:
+        session.close()
+
+
+@app.post("/api/admin/crypto-pay", dependencies=[Depends(auth.require_admin)])
+def admin_crypto_pay_set(payload: CryptoPayIn):
+    """Płatności USDT (TRC-20) w kasie: wyłącznik + adres portfela (tylko publiczny)."""
+    session = SessionLocal()
+    try:
+        crypto_pay.zapisz(session, payload.enabled, payload.address)
+    finally:
+        session.close()
+    return admin_crypto_pay_state()
+
+
+class CryptoAssignIn(BaseModel):
+    order_id: int
+
+
+@app.post("/api/admin/crypto-transfers/{tx_id}/assign", dependencies=[Depends(auth.require_admin)])
+async def admin_crypto_assign(tx_id: str, payload: CryptoAssignIn):
+    """Nieprzypisana wpłata (zła kwota, spóźniona) → zamówienie; zakłada konto."""
+    session = SessionLocal()
+    try:
+        o = crypto_pay.przypisz(session, tx_id, payload.order_id)
+        wynik = {"paid": o.id}
+    finally:
+        session.close()
+    await _kopnij_provisioning("crypto-assign")
+    return wynik
+
+
+@app.post("/api/admin/crypto-transfers/{tx_id}/dismiss", dependencies=[Depends(auth.require_admin)])
+def admin_crypto_dismiss(tx_id: str):
+    """Wpłata nie od klienta (np. własny przelew) — znika z listy, zostaje w bazie."""
+    session = SessionLocal()
+    try:
+        t = session.get(CryptoTransfer, tx_id)
+        if t is None:
+            raise HTTPException(404, "Transfer not found")
+        if t.status == "unmatched":
+            t.status = "dismissed"
+            session.commit()
+        return {"tx": tx_id, "status": t.status}
+    finally:
+        session.close()
 
 
 @app.get("/api/admin/bogo-promo", dependencies=[Depends(auth.require_admin)])
@@ -11642,6 +11818,22 @@ async def api_cron_risk():
     200 przy martwym silniku byloby gorsze niz jego brak.
     """
     return await poller.tick_ryzyka()
+
+
+@app.api_route("/api/cron/crypto", methods=["GET", "POST"], include_in_schema=False,
+               dependencies=[Depends(_require_cron)])
+async def api_cron_crypto():
+    """Wpłaty USDT (TRC-20) co minutę: dopasuj przelewy na portfel do zamówień
+    krypto, przeterminuj te bez wpłaty po 24 h. Bez żywych zamówień krypto nie
+    pyta TronGrid wcale."""
+    session = SessionLocal()
+    try:
+        oplacone = await asyncio.to_thread(crypto_pay.sprawdz, session)
+    finally:
+        session.close()
+    if oplacone:
+        await _kopnij_provisioning("cron/crypto")
+    return {"paid": oplacone}
 
 
 #: Ile sekund z `maxDuration` (60 s, vercel.json) wolno zużyć zadaniom crona
@@ -15644,7 +15836,7 @@ def home(request: Request):
     # panel jest kompletny w pierwszym paincie, bez błysku pustych "—".
     session = SessionLocal()
     try:
-        prods = _products_payload(session)
+        prods = _products_payload(session, None, _kraj_z_ip(request))
     finally:
         session.close()
     # Rendery kroków: para jasny/ciemny (static/img/steps/step-N-light|dark[@2x].webp),
@@ -15654,12 +15846,24 @@ def home(request: Request):
     return _page(request, "home.html",
                  sample_qr=_qr_svg(f"{_public_base(request)}/verify"),
                  products=prods, cfg=_cfg_ctx(prods), step_images=kroki,
-                 fee_per_lot=terminal.FEE_PER_LOT_USD)
+                 fee_per_lot=terminal.FEE_PER_LOT_USD, ceny=_ceny_ctx(request))
+
+
+def _ceny_ctx(request: Request) -> dict:
+    """Kwoty wpisane w tekst stron (FAQ, opisy add-onów) — po cenie regionalnej
+    kraju z IP, ta sama `regional.cena` co kasa. Helpdesk czyta faq.html z pliku
+    i podstawia pod te zmienne ceny katalogowe (`helpdesk.ceny_katalogowe`)."""
+    session = SessionLocal()
+    try:
+        reg = regional.region(session, _kraj_z_ip(request))
+    finally:
+        session.close()
+    return helpdesk.ceny_katalogowe(lambda v: regional.cena(v, reg))
 
 
 @app.get("/faq")
 def faq_page(request: Request):
-    return _page(request, "faq.html")
+    return _page(request, "faq.html", ceny=_ceny_ctx(request))
 
 
 @app.get("/trade")
@@ -15742,7 +15946,8 @@ def objectives_page(request: Request):
     """
     session = SessionLocal()
     try:
-        return _page(request, "objectives.html", products=_products_payload(session))
+        return _page(request, "objectives.html",
+                     products=_products_payload(session, None, _kraj_z_ip(request)))
     finally:
         session.close()
 

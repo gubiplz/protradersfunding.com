@@ -2358,9 +2358,12 @@ const VIEWS={
   if(!anyCt)window._shopCt=false;
   const showSb=g.id==='instant'&&shown.some(p=>p.split_boost_offered);
   if(!showSb)window._shopSb=false;
-  const odCena=g.id==='instant'?399:299;
+  /* Add-ony po cenie regionalnej (PPP) — serwer liczy je dla kraju z IP. */
+  const odCena=(shown[0]&&shown[0].ondemand_fee_usd)||(g.id==='instant'?399:299);
   const ctCena=(shown[0]&&shown[0].copytrading_fee_usd)||299;
   const sbCena=(shown[0]&&shown[0].split_boost_fee_usd)||149;
+  const wtCena=(shown[0]&&shown[0].weekend_fee_usd)||199;
+  const region=shown[0]&&shown[0].regional;
   const hot=shown.findIndex(x=>x.popular);
   const star=hot>=0?hot:Math.floor(shown.length/2);
   const usd=v=>'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2});
@@ -2389,7 +2392,7 @@ const VIEWS={
     ];
   };
   const cards=shown.map((p,i)=>{
-    const addons=(window._shopWt?199:0)+(window._shopOd?odCena:0)
+    const addons=(window._shopWt?wtCena:0)+(window._shopOd?odCena:0)
       +(window._shopCt&&p.copytrading_offered?ctCena:0)
       +(window._shopSb&&showSb?sbCena:0);
     const base=p.offer_price_usd!=null?p.offer_price_usd:p.price_usd;
@@ -2429,9 +2432,10 @@ const VIEWS={
       <p class="chal-tier-note">${esc(shopTierNote())}</p>
     </div>
     ${ME.credits_usd>0?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Store credit: $${fmt(ME.credits_usd)}</b>, applied at checkout.</div>`:''}
+    ${region?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Regional prices for ${esc(region.country_name)}</b>: ${region.pct}% off every plan and add-on, matched to local purchasing power.${shown[0]&&shown[0].crypto_available?' You can also pay in USDT (TRC-20).':''}</div>`:''}
     <div class="chal-grid" id="shopGrid">${cards||'<div class="empty"><h3>No plans in this tier</h3></div>'}</div>
     <div class="chal-extras" id="shopExtras">
-      <div class="chal-opt"><span><b>Weekend trading</b><small>+$199</small></span>
+      <div class="chal-opt"><span><b>Weekend trading</b><small>+$${wtCena}</small></span>
         <button class="chal-sw" id="shop-wt" type="button" role="switch" aria-checked="${!!window._shopWt}" aria-label="Add weekend trading"></button></div>
       ${anyCt?`<div class="chal-opt"><span><b>EA Allowed</b><small>+$${ctCena}</small></span>
         <button class="chal-sw" id="shop-ct" type="button" role="switch" aria-checked="${!!window._shopCt}" aria-label="Add EA Allowed"></button></div>`:''}
@@ -4044,6 +4048,12 @@ function openBuy(key){
           <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
           <span><b>Use my store credit</b><small>$${fmt(ME.credits_usd)} available · 1 credit = $1</small></span>
         </label>`:''}
+        ${p.crypto_available?`<div class="buy-pay" role="radiogroup" aria-label="Payment method">
+          <label class="buy-addon"><input type="radio" name="c-pay" value="card" checked>
+            <span><b>Card</b><small>Visa, Mastercard and local methods</small></span></label>
+          <label class="buy-addon"><input type="radio" name="c-pay" value="crypto">
+            <span><b>USDT (TRC-20)</b><small>From any wallet or exchange · confirmed automatically</small></span></label>
+        </div>`:''}
         <div class="buy-consent" id="buy-consent">
           <label class="buy-consent-item">
             <input type="checkbox" id="c-consent-terms" onchange="syncBuyConsent()">
@@ -4100,7 +4110,8 @@ async function quoteNow(){
   const a=buyAddonsFromShop();
   const wk=a.weekend, sb=a.split_boost, od=a.ondemand, cp=a.copytrading;
   const uc=!$('c-usecr')||$('c-usecr').checked;
-  const odCena=p.steps===0?399:299;
+  const odCena=p.ondemand_fee_usd||(p.steps===0?399:299);
+  const wkC=p.weekend_fee_usd||199, sbC=p.split_boost_fee_usd||149, ctC=p.copytrading_fee_usd||299;
   const bc=window._buyCode||{};
   let q=null,previewFailed=false;
   try{
@@ -4119,9 +4130,9 @@ async function quoteNow(){
       window._shopCode=''; window._buyCode={...(window._buyCode||{}),coupon:null};
     }
     q={plan_price_usd:p.price_usd,discount_pct:0,discount_usd:0,
-       weekend_fee_usd:wk?199:0,split_boost_fee_usd:sb?149:0,
-       ondemand_payout_fee_usd:od?odCena:0,copytrading_fee_usd:cp?299:0,credits_used:0,
-       total_due_usd:Math.round((p.price_usd+(wk?199:0)+(sb?149:0)+(od?odCena:0)+(cp?299:0))*100)/100};
+       weekend_fee_usd:wk?wkC:0,split_boost_fee_usd:sb?sbC:0,
+       ondemand_payout_fee_usd:od?odCena:0,copytrading_fee_usd:cp?ctC:0,credits_used:0,
+       total_due_usd:Math.round((p.price_usd+(wk?wkC:0)+(sb?sbC:0)+(od?odCena:0)+(cp?ctC:0))*100)/100};
   }
   /* A coupon the server does not recognize changes nothing — say so instead
      of quietly showing the full price (promo codes are confirmed separately). */
@@ -4456,8 +4467,10 @@ async function buy(key){
           ondemand_payout:a.ondemand,
           copytrading:a.copytrading,
           use_credits:!$('c-usecr')||$('c-usecr').checked,
+          pay_method:(document.querySelector('input[name="c-pay"]:checked')||{}).value||'card',
           consent_terms:true,
           consent_version:BUY_CONSENT_V})});
+      if(res.crypto){closeBuy();openCryptoPay(res.crypto);return}
       /* real Stripe: strona zaraz znika — przycisk ma zostać wyłączony */
       if(res.checkout_url && !res.mock){window.location=res.checkout_url;return 'keep'}
       let prov=res;
@@ -4473,6 +4486,69 @@ async function buy(key){
     }catch(e){buyErr('Error: '+e.message)}
   });
   syncBuyConsent();   /* busy() re-enables the button — restore consent gating */
+}
+
+/* ---------- PŁATNOŚĆ USDT (TRC-20) ----------
+   Serwer dał zamówieniu unikalną kwotę i sam sprawdza łańcuch (cron co minutę
+   + ten polling). Klient nic nie klika po wysłaniu — konto zakłada się samo. */
+let _cryptoT=null;
+function openCryptoPay(c){
+  closeCryptoPay();
+  const box=document.createElement('div');
+  box.id='crypto-modal';
+  box.className='modal-wrap';
+  const kw=Number(c.amount).toFixed(2);
+  box.innerHTML=`
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-h" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <h3 id="cp-h">Pay with USDT (TRC-20)</h3>
+        <button class="icon-btn" onclick="closeCryptoPay()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="stack">
+        <div class="note"><b>Send exactly ${esc(kw)} USDT</b> on the <b>TRON (TRC-20)</b> network.
+          The cents identify your order — a different amount or network cannot be matched automatically.</div>
+        <div class="cp-row"><span class="muted">Amount</span>
+          <code id="cp-amt">${esc(kw)}</code>
+          <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(kw)}',this)">Copy</button></div>
+        <div class="cp-row"><span class="muted">Address</span>
+          <code id="cp-addr" style="word-break:break-all">${esc(c.address)}</code>
+          <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(c.address)}',this)">Copy</button></div>
+        <p class="hint" id="cp-status" role="status" aria-live="polite">Waiting for your payment…</p>
+        <p class="hint">This page checks the blockchain on its own. You can close it: we also e-mail these details, and your account is created as soon as the payment is confirmed.</p>
+      </div>
+    </div>`;
+  box.onclick=closeCryptoPay;
+  document.body.appendChild(box);
+  const koniec=Date.parse(c.expires_at)||0;
+  const tick=async()=>{
+    const st=$('cp-status');
+    if(!st)return;
+    try{
+      const s=await api('/api/checkout/crypto/'+c.order_id);
+      if(s.status==='paid'){
+        clearInterval(_cryptoT);_cryptoT=null;
+        closeCryptoPay();
+        ME=await api('/api/auth/me');
+        toast('✅ Payment received.\nYour MT5 account is being created.\nCredentials arrive by e-mail and under Challenges.','ok',9000);
+        go('accounts');
+        return;
+      }
+      if(s.status==='failed'){st.textContent='This payment window has closed. If you already sent USDT, contact support with the transaction hash.';return}
+    }catch(_){}
+    const min=Math.max(0,Math.ceil((koniec-Date.now())/60000));
+    st.textContent=min>0?`Waiting for your payment… (${min} min left)`
+      :'Still checking. A payment sent after the countdown is still matched to your order.';
+  };
+  _cryptoT=setInterval(tick,10000);
+  tick();
+}
+function closeCryptoPay(){
+  clearInterval(_cryptoT);_cryptoT=null;
+  const m=$('crypto-modal');if(m)m.remove();
+}
+async function cryptoCopy(v,btn){
+  try{await navigator.clipboard.writeText(v);btn.textContent='Copied'}catch(_){btn.textContent='Select & copy'}
+  setTimeout(()=>{btn.textContent='Copy'},1800);
 }
 
 /* ---------- ACCOUNT DETAIL ---------- */

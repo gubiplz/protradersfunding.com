@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import func
 
 from . import countries
-from .models import Account, Lead, Trader
+from .models import Account, Lead, Order, Trader
 
 
 def desk_z_source(source: str | None) -> str:
@@ -57,7 +57,7 @@ class Pochodzenie:
 
 
 def pochodzenie(trader: Trader | None, lead: Lead | None, *,
-                free_grant: bool = False) -> Pochodzenie:
+                free_grant: bool = False, paid: bool = False) -> Pochodzenie:
     """Werdykt z tego, co o człowieku wiadomo. Czyste, bez bazy — do testów."""
     p = Pochodzenie()
     if lead is not None:
@@ -89,7 +89,10 @@ def pochodzenie(trader: Trader | None, lead: Lead | None, *,
     for zrodlo, iso in znane:
         if countries.is_low_tier(iso):
             p.via.append(f"{zrodlo}:{iso}")
-    p.free = p.desk == "free" or free_grant or countries.is_low_tier(p.country)
+    # Kraj low-tier robi z klienta „free” tylko, dopóki nic nie zapłacił: kto
+    # kupił (np. po cenie regionalnej), jest płacącym klientem i nie może
+    # zniknąć z domyślnych widoków i skrzynki supportu.
+    p.free = p.desk == "free" or free_grant or (countries.is_low_tier(p.country) and not paid)
     return p
 
 
@@ -147,6 +150,19 @@ def darmowe_konta(session, idki) -> set[int]:
             .distinct().all()}
 
 
+def placacy(session, idki) -> set[int]:
+    """Id traderów z co najmniej jednym opłaconym zamówieniem za pieniądze
+    (Stripe, krypto, ręczne) — granty i mock się nie liczą."""
+    idki = [i for i in idki if i]
+    if not idki:
+        return set()
+    return {tid for (tid,) in
+            session.query(Order.trader_id)
+            .filter(Order.trader_id.in_(idki), Order.status == "paid",
+                    Order.provider.in_(("stripe", "crypto", "manual")), Order.amount_usd > 0)
+            .distinct().all()}
+
+
 def mapa_pochodzenia(session, traderzy: list[Trader],
                      leady: dict[int, Lead] | None = None) -> dict[int, Pochodzenie]:
     """Pochodzenie dla listy traderów w DWÓCH zapytaniach, nie 2×N.
@@ -159,8 +175,10 @@ def mapa_pochodzenia(session, traderzy: list[Trader],
         return {}
     if leady is None:
         leady = leady_po_mailu(session, traderzy)
-    granty = darmowe_konta(session, [t.id for t in traderzy])
-    return {t.id: pochodzenie(t, leady.get(t.id), free_grant=t.id in granty)
+    idki = [t.id for t in traderzy]
+    granty = darmowe_konta(session, idki)
+    platni = placacy(session, idki)
+    return {t.id: pochodzenie(t, leady.get(t.id), free_grant=t.id in granty, paid=t.id in platni)
             for t in traderzy}
 
 

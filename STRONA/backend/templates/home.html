@@ -253,19 +253,19 @@ l.href='/static/img/hero/stairs-'+(document.documentElement.dataset.theme==='dar
     <div class="chal-grid" id="chalGrid" data-rv></div>
     <div class="chal-extras" id="pcfg" data-rv>
       <div class="chal-opt">
-        <span><b>Weekend trading</b><small>+$199</small></span>
+        <span><b>Weekend trading</b><small id="pcfg-wt-price">+${{ ceny.weekend }}</small></span>
         <button class="chal-sw" id="pcfg-wt" type="button" role="switch" aria-checked="false" aria-label="Add weekend trading"></button>
       </div>
       <div class="chal-opt" id="pcfg-ct-row" hidden>
-        <span><b>EA Allowed</b><small id="pcfg-ct-price">+$299</small></span>
+        <span><b>EA Allowed</b><small id="pcfg-ct-price">+${{ ceny.ct }}</small></span>
         <button class="chal-sw" id="pcfg-ct" type="button" role="switch" aria-checked="false" aria-label="Add EA Allowed"></button>
       </div>
       <div class="chal-opt">
-        <span><b>On-demand payouts</b><small id="pcfg-od-price">+$299</small></span>
+        <span><b>On-demand payouts</b><small id="pcfg-od-price">+${{ ceny.od_2step }}</small></span>
         <button class="chal-sw" id="pcfg-od" type="button" role="switch" aria-checked="false" aria-label="Add on-demand payout"></button>
       </div>
       <div class="chal-opt" id="pcfg-sb-row" hidden>
-        <span><b>Split Boost</b><small id="pcfg-sb-price">+$149</small></span>
+        <span><b>Split Boost</b><small id="pcfg-sb-price">+${{ ceny.sb }}</small></span>
         <button class="chal-sw" id="pcfg-sb" type="button" role="switch" aria-checked="false" aria-label="Add split boost"></button>
       </div>
       <div class="chal-opt">
@@ -313,7 +313,7 @@ l.href='/static/img/hero/stairs-'+(document.documentElement.dataset.theme==='dar
         <div class="fork-h"><span class="fork-n">A</span><h3>Take the payout</h3>
           <span class="fork-tag grad-text">up to 90%</span></div>
         <p>Rewards are bi-weekly by default — every 14 calendar days between requests on 2-Step and
-           Instant. The On-demand Payout add-on ($299 on 2-Step, $399 on Instant) removes that wait.
+           Instant. The On-demand Payout add-on (${{ ceny.od_2step }} on 2-Step, ${{ ceny.od_instant }} on Instant) removes that wait.
            Ask for your share when a funded account is in profit: 90% on evaluation accounts and
            70% on Instant Funding.</p>
         <ol class="fork-steps">

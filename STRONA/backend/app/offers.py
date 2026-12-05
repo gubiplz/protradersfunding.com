@@ -76,9 +76,13 @@ def covers(o: FlashOffer, product: Product) -> bool:
     return False
 
 
-def price_after(product: Product, o: FlashOffer) -> float:
-    """Cena planu po ofercie — liczona od ceny KATALOGOWEJ, jak kupon."""
-    return round(product.price_usd * (1 - o.discount_pct / 100.0), 2)
+def price_after(product: Product, o: FlashOffer, base: float | None = None) -> float:
+    """Cena planu po ofercie — liczona od ceny bazowej, jak kupon.
+
+    Baza to cena katalogowa albo regionalna (`regional.cena`) — ta sama, od
+    której liczy kupon, żeby kafelek i kasa pokazały jedną kwotę."""
+    baza = product.price_usd if base is None else base
+    return round(baza * (1 - o.discount_pct / 100.0), 2)
 
 
 def best_for(session, trader_id: int | None, product: Product,

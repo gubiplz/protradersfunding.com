@@ -451,6 +451,9 @@
   /* Cene dodatku bierzemy z katalogu, gdy serwer ja podal — stala ponizej jest
      tylko awaryjna, zeby karta nie pokazala „$undefined" przy starym payloadzie. */
   const cenaCt = p => (p && p.copytrading_fee_usd) || CENA_CT;
+  /* Ceny regionalne (PPP): serwer podaje add-ony juz po rabacie kraju z IP. */
+  const cenaWt = p => (p && p.weekend_fee_usd) || CENA_WT;
+  const kraj = r => String((r && r.country_name) || '').replace(/[<>&"']/g, '');
   const oferujeCt = p => !!(p && p.copytrading_offered);
   const cenaSb = p => (p && p.split_boost_fee_usd) || CENA_SB;
   const oferujeSb = p => !!(p && p.split_boost_offered);
@@ -461,8 +464,8 @@
     return (cfgSb && oferujeSb(p) && p.steps === 0) ? base + boostPp(p) : base;
   };
   /* On-demand: Instant (steps==0) droższy — usuwa bi-weekly 14 dni. */
-  const cenaOd = p => (p && p.steps === 0) ? CENA_OD_INSTANT : CENA_OD_2STEP;
-  const cenaOdTyp = t => t === 'instant' ? CENA_OD_INSTANT : CENA_OD_2STEP;
+  const cenaOd = p => (p && p.ondemand_fee_usd) || ((p && p.steps === 0) ? CENA_OD_INSTANT : CENA_OD_2STEP);
+  const cenaOdTyp = t => cenaOd(typeItems(t)[0] || { steps: t === 'instant' ? 0 : 2 });
   const typeItems = t => PRODUCTS
     .filter(p => (t === 'instant' ? p.steps === 0 : p.steps === 2) && p.price_usd > 0)
     .sort((a, b) => a.account_size - b.account_size);
@@ -558,6 +561,8 @@
     if (od) od.setAttribute('aria-checked', cfgOd ? 'true' : 'false');
     const odPrice = $('#pcfg-od-price');
     if (odPrice) odPrice.textContent = '+$' + cenaOdTyp(cfgType);
+    const wtPrice = $('#pcfg-wt-price');
+    if (wtPrice) wtPrice.textContent = '+$' + cenaWt(shown[0]);
 
     const model = cfgType === 'instant' ? 'Instant' : '2-Step';
     const hot = shown.findIndex(x => x.popular);
@@ -567,7 +572,7 @@
     grid.dataset.k = cfgType + cfgTier;
     grid.innerHTML = shown.map((p, i) => {
       /* Same sum as the checkout: discounted fee plus add-ons at full price. */
-      const addons = (cfgWt ? CENA_WT : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
+      const addons = (cfgWt ? cenaWt(p) : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
         + (cfgOd ? cenaOd(p) : 0) + (cfgSb && oferujeSb(p) && p.steps === 0 ? cenaSb(p) : 0);
       const fee = Math.round((p.price_usd * (1 - cfgPct / 100) + addons) * 100) / 100;
       const upSize = cfgPromo && p.promo_upgrade_size ? p.promo_upgrade_size : null;
@@ -585,8 +590,8 @@
             <i class="chal-lines"></i><i class="chal-glare"></i>
             <i class="chal-mark"></i>
             <i class="chal-logo"></i>
-            <div class="chal-price">${cfgPct ? `<s>${usd(p.price_usd + addons)}</s>` : ''}<b>${usd(fee)}</b> <small>USD</small>${addons ? `<em>incl. ${usd(addons)} add-ons</em>` : ''}</div>
-            <div class="chal-tags">${C.chip(p)}${p.popular ? '<i>Best value</i>' : ''}</div>
+            <div class="chal-price">${cfgPct ? `<s>${usd(p.price_usd + addons)}</s>` : (p.regional && !addons ? `<s>${usd(p.list_price_usd)}</s>` : '')}<b>${usd(fee)}</b> <small>USD</small>${addons ? `<em>incl. ${usd(addons)} add-ons</em>` : ''}</div>
+            <div class="chal-tags">${C.chip(p)}${p.popular ? '<i>Best value</i>' : ''}${p.regional ? `<i title="Price adjusted to purchasing power in ${kraj(p.regional)}">${kraj(p.regional)} price</i>` : ''}</div>
             <div class="chal-size">
               ${upSize ? `<i>You trade ${sizeLabel(upSize)}</i>` : ''}
               <strong>$${p.account_size.toLocaleString('en-US')}</strong>
@@ -701,10 +706,10 @@
       ['Minimum trading days before first payout', r2.min_trading_days + ' days', ...col(ri && ri.min_trading_days + ' days')],
       ['Reward frequency', 'Bi-weekly',
         ...col('Bi-weekly')],
-      ['On-demand Payout add-on', '$' + CENA_OD_2STEP,
-        ...col('$' + CENA_OD_INSTANT)],
+      ['On-demand Payout add-on', '$' + cenaOd(r2),
+        ...col(ri && '$' + cenaOd(ri))],
       ['News trading', '<span class="ok">✓ Allowed</span>', ...col('<span class="ok">✓ Allowed</span>')],
-      ['Weekend trading', '$199 add-on', ...col('$199 add-on')],
+      ['Weekend trading', '$' + cenaWt(r2) + ' add-on', ...col(ri && '$' + cenaWt(ri) + ' add-on')],
       ['EAs and automated trading', 'Only with the EA Allowed add-on', ...col('Only with the EA Allowed add-on')],
       /* Oba modele dostaja 1:100, bo z taka dzwignia provisioning ZAKLADA konta
          (config: METAAPI_DEMO_LEVERAGE / METAQUOTES_WEB_LEVERAGE = 100). Kolumna
@@ -818,7 +823,7 @@
       const chip = (id, on, nm, cena) =>
         `<button type="button" class="hx-add${on ? ' on' : ''}" data-a="${id}" aria-pressed="${on}"><span class="hx-sw" aria-hidden="true"></span>${nm}<em>+$${cena}</em></button>`;
       pasek.innerHTML =
-        chip('wt', cfgWt, 'Weekend trading', CENA_WT)
+        chip('wt', cfgWt, 'Weekend trading', cenaWt(p))
         + (oferujeCt(p) ? chip('ct', cfgCt, 'EA Allowed', cenaCt(p)) : '')
         + chip('od', cfgOd, 'On-demand payouts', cenaOd(p))
         + (p.steps === 0 && oferujeSb(p) ? chip('sb', cfgSb, `Split Boost +${SB_PP}%`, cenaSb(p)) : '');
@@ -839,7 +844,7 @@
         const splitEl = $('#cfg-split');
         if (splitEl) splitEl.textContent = splitPct(p) + '%';
         const feeBase = Math.round(p.price_usd * (1 - kodPct / 100) * 100) / 100;
-        const addNow = (cfgWt ? CENA_WT : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
+        const addNow = (cfgWt ? cenaWt(p) : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
           + (cfgOd ? cenaOd(p) : 0) + (cfgSb && oferujeSb(p) && p.steps === 0 ? cenaSb(p) : 0);
         const cta = $('#cfg-cta');
         if (cta) {
@@ -861,7 +866,7 @@
         }, 80);
       }));
     }
-    const dodatki = (cfgWt ? CENA_WT : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
+    const dodatki = (cfgWt ? cenaWt(p) : 0) + (cfgCt && oferujeCt(p) ? cenaCt(p) : 0)
       + (cfgOd ? cenaOd(p) : 0) + (cfgSb && oferujeSb(p) && p.steps === 0 ? cenaSb(p) : 0);
     const razem = Math.round((oplata + dodatki) * 100) / 100;
 
