@@ -2429,8 +2429,6 @@ const VIEWS={
       <div class="chal-tabs" id="shopTiers">${tiers.map(([id,nm])=>`<button type="button" class="${id===window._shopTier?'on':''}" data-t="${id}">${nm}</button>`).join('')}</div>
       <p class="chal-tier-note">${esc(shopTierNote())}</p>
     </div>
-    ${ME.credits_usd>0?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Store credit: $${fmt(ME.credits_usd)}</b>, applied at checkout.</div>`:''}
-    ${shown[0]&&shown[0].crypto_available?`<div class="note" style="margin:0 auto 14px;max-width:920px">You can also pay in <b>USDT (TRC-20)</b>.</div>`:''}
     <div class="chal-grid" id="shopGrid">${cards||'<div class="empty"><h3>No plans in this tier</h3></div>'}</div>
     <div class="chal-extras" id="shopExtras">
       <div class="chal-opt"><span><b>Weekend trading</b><small>+$${wtCena}</small></span>
@@ -4042,15 +4040,18 @@ function openBuy(key){
         <p class="hint" style="text-align:left;margin:-6px 0 0">Purchases are tied to your <b>account e-mail</b>, and credentials
           and the invoice are delivered there. Different address?
           <button type="button" class="linklike" onclick="closeBuy();logout()">Log out</button> and register with it.</p>
-        ${ME.credits_usd>0?`<label class="buy-addon buy-addon-full">
+        ${ME.credits_usd>0?`<label class="buy-addon buy-addon-full pay-opt">
           <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
-          <span><b>Use my store credit</b><small>$${fmt(ME.credits_usd)} available · 1 credit = $1</small></span>
+          ${uiPic('pay','credit')}
+          <span><b>Use my store credit</b><small><strong>$${fmt(ME.credits_usd)}</strong> available · 1 credit = $1</small></span>
         </label>`:''}
         ${p.crypto_available?`<div class="buy-pay" role="radiogroup" aria-label="Payment method">
-          <label class="buy-addon"><input type="radio" name="c-pay" value="card" checked>
+          <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="card" checked>
+            ${uiPic('pay','card')}
             <span><b>Card</b><small>Visa, Mastercard and local methods</small></span></label>
-          <label class="buy-addon"><input type="radio" name="c-pay" value="crypto">
-            <span><b>USDT (TRC-20)</b><small>From any wallet or exchange · confirmed automatically</small></span></label>
+          <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="crypto">
+            ${uiPic('pay','crypto')}
+            <span><b>USDT (TRC-20)</b><small>Any wallet or exchange, confirmed automatically</small></span></label>
         </div>`:''}
         <div class="buy-consent" id="buy-consent">
           <label class="buy-consent-item">

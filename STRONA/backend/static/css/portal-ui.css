@@ -440,3 +440,18 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
     transition-delay:calc(var(--i,0)*40ms),calc(var(--i,0)*40ms),0s}
   @starting-style{:is(.pod-card,.ach-row,.mrw-card,.ui-card,.empty){opacity:0; translate:0 10px}}
 }
+
+/* Kasa: metody platnosci (store credit / karta / USDT) z renderami z Figmy
+   (img/pay/, ten sam pipeline co badges). Wieksze litery i oddech, bo w waskim
+   modalu 10,5 px opisu bylo nieczytelne. */
+.buy-addon.pay-opt{align-items:center; gap:12px; padding:12px 14px; border-radius:12px; line-height:1.35;
+  transition:border-color .15s, background-color .15s}
+.pay-opt input{margin:0}
+.pay-opt .ui-pic{width:46px; height:46px; flex:none}
+.pay-opt span{gap:3px}
+.pay-opt b{font-size:14px; font-weight:650; color:var(--txt)}
+.pay-opt small{font-size:12px; color:var(--muted)}
+.pay-opt small strong{color:var(--txt); font-weight:650}
+.buy-addon.pay-opt:has(input:checked){background:color-mix(in srgb, var(--accent, var(--txt)) 7%, transparent)}
+.buy-pay{grid-template-columns:1fr; gap:8px}
+.pay-opt input[type=radio]{order:0}
