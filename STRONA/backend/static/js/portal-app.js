@@ -4012,7 +4012,7 @@ function openBuy(key){
       <div class="quote-box" id="buy-quote"></div>
         ${ME.credits_usd>0?`<label class="pay-credit pay-credit-sum">
           <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
-          ${uiPic('pay','credit')}
+          <i class="pay-credit-ic">${NICO.rewards.replace(/fc-rewards-/g,'fc-credit-')}</i>
           <span>Apply <b>$${fmt(ME.credits_usd)}</b> store credit</span>
           <small>1 credit = $1</small>
         </label>`:''}
@@ -4053,7 +4053,7 @@ function openBuy(key){
             <span><b>Card</b><small>Visa, Mastercard, local methods</small></span></label>
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="crypto">
             ${uiPic('pay','crypto')}
-            <span><b>Crypto (USDT&nbsp;TRC-20)</b><small>Any wallet or exchange</small></span></label>
+            <span><b>Crypto (USDT&nbsp;TRC&#8209;20)</b><small>Any wallet or exchange</small></span></label>
         </div>`:''}
         <div class="buy-consent" id="buy-consent">
           <label class="buy-consent-item">
