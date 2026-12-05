@@ -4902,6 +4902,10 @@ def admin_support_chats():
                            func.lower(func.coalesce(Account.grant_note, "")).notin_(
                                (provisioning.BOGO_NOTE.lower(), payout_import.IMPORT_NOTE.lower())))
                    .all()} if traderzy else set()
+        # Do tego ta sama reguła co w Clients i Tickets (`origin.free`): darmowy
+        # lejek, grant „free program" albo tani kraj (Afryka, Azja Płd.).
+        darmowi |= {tid for tid, p in origin.mapa_pochodzenia(
+            session, list(traderzy.values())).items() if p.free}
         out, last_id = [], 0
         for t in rows:
             msgs = [m for m in wiadomosci[t.id] if m.author != "ai_note"]

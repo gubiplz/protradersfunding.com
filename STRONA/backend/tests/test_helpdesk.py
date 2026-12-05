@@ -710,6 +710,12 @@ def test_dymek_oznacza_rozmowy_klientow_z_darmowym_kontem(klient, model):
     s.commit(); s.close()
     rozmowy = {c["id"]: c for c in client.get("/api/admin/support/chats", headers=ADMIN).json()["chats"]}
     assert rozmowy[chat["id"]]["free"] is False
+    # Ta sama reguła co w Clients: tani kraj (tu Indie z IP przy rejestracji) = free.
+    s = SessionLocal()
+    s.get(Trader, tid).signup_country = "IN"
+    s.commit(); s.close()
+    rozmowy = {c["id"]: c for c in client.get("/api/admin/support/chats", headers=ADMIN).json()["chats"]}
+    assert rozmowy[chat["id"]]["free"] is True
 
 
 # ---------------- jakość odpowiedzi i higiena biletów ----------------
