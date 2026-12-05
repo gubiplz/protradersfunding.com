@@ -256,7 +256,7 @@ def test_mail_automatu_podaje_dokladna_kwote_i_siec_bez_prosby_o_hash():
     _, tekst = notify._render("order_awaiting_payment", ctx)
     assert "$148.99" in tekst and "TRON (TRC-20)" in tekst and "transaction hash" not in tekst
     html = notify._render_html("order_awaiting_payment", ctx, "x") or ""
-    assert "matched automatically" in html and "transaction hash" not in html
+    assert "Complete payment" in html and "TXID" in tekst and "transaction hash" not in html
     _, reczny = notify._render("order_awaiting_payment", {**ctx, "auto": False})
     assert "transaction hash" in reczny
 

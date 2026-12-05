@@ -3237,7 +3237,8 @@ const VIEWS={
       <td class="num">${o.account_id||'—'}</td>
       <td style="text-align:right;white-space:nowrap">
         ${o.account?`<button class="btn-o sm" id="cbtn-${o.id}" onclick="toggleOrderCreds(${o.id})">${ICO.key} Show credentials</button> `:''}
-        ${o.status==='paid'?`<button class="btn-o sm" onclick="openInvoice(${o.id})">${ICO.print} Invoice</button>`:''}</td></tr>
+        ${o.status==='paid'?`<button class="btn-o sm" onclick="openInvoice(${o.id})">${ICO.print} Invoice</button>`:''}
+        ${o.status==='pending'&&o.provider==='crypto'?`<button class="btn-p sm" onclick="reopenCryptoPay(${o.id},this)">Complete payment</button>`:''}</td></tr>
       ${o.account?`<tr class="hidden tr-sub" id="crow-${o.id}"><td colspan="6" class="sub-row">${credsBlock(o.account,true)}</td></tr>`:''}`)
       .join('')||'<tr><td colspan="6" class="muted" style="padding:26px 18px">No orders yet</td></tr>')+`
     </tbody></table></div>`+credits;
@@ -4498,9 +4499,10 @@ function openCryptoPay(c){
   const box=document.createElement('div');
   box.id='crypto-modal';
   box.className='modal-wrap';
-  /* Kwota krypto to pelne dolary (crypto_pay.kwota_unikalna) — bez ".00",
-     zeby nikt nie kombinowal z czescia dziesietna przy wypłacie z gieldy. */
-  const kw=String(Math.round(Number(c.amount)));
+  /* Kwota krypto to pelne dolary (crypto_pay.kwota_unikalna) — bez ".00".
+     Starsze zamowienia (sprzed zmiany) maja centy: te pokazujemy dokladnie. */
+  const a=Number(c.amount);
+  const kw=Number.isInteger(a)?String(a):a.toFixed(2);
   box.innerHTML=`
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-h" onclick="event.stopPropagation()">
       <div class="modal-head">
@@ -4509,9 +4511,9 @@ function openCryptoPay(c){
       </div>
       <div class="stack">
         <div class="note"><b>Send exactly ${esc(kw)} USDT</b> on the <b>TRON (TRC-20)</b> network.
-          Sent from an exchange that takes a fee? Paste the transaction ID below so we can match it.</div>
+          After sending, <b>paste the transaction ID (TXID)</b> below and click “I've sent it” to verify your payment.</div>
         <div class="cp-row"><span class="muted">Amount</span>
-          <code id="cp-amt">${esc(kw)}</code>
+          <code id="cp-amt">${esc(kw)} USDT</code>
           <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(kw)}',this)">Copy</button></div>
         <div class="cp-row"><span class="muted">Address</span>
           <code id="cp-addr" style="word-break:break-all">${esc(c.address)}</code>
@@ -4526,7 +4528,7 @@ function openCryptoPay(c){
           <p class="field-err hidden" id="cp-txerr"></p>
         </form>
         <p class="hint" id="cp-status" role="status" aria-live="polite">Waiting for your payment…</p>
-        <p class="hint">This page checks the blockchain on its own. You can close it: we also e-mail these details, and your account is created as soon as the payment is confirmed.</p>
+        <p class="hint">You can close this window and come back to it any time from <b>Invoice</b>: the order waits there with a “Complete payment” button. Your account is created as soon as the payment is verified.</p>
       </div>
     </div>`;
   box.onclick=closeCryptoPay;
@@ -4557,6 +4559,13 @@ function openCryptoPay(c){
   tick();
 }
 let _cryptoTick=null;
+/* Zamknięte okno USDT wraca z listy zamówień (Invoice): ten sam stan z serwera. */
+async function reopenCryptoPay(id,btn){
+  if(btn)btn.disabled=true;
+  try{openCryptoPay(await api('/api/checkout/crypto/'+id))}
+  catch(e){toast((e&&e.message)||'Could not open the payment','err')}
+  finally{if(btn)btn.disabled=false}
+}
 /* Klient wkleja TXID: serwer zapisuje hash i od razu sprawdza lancuch. Przelew
    z tym hashem placi zamowienie takze przy wiekszej kwocie (np. z gieldy). */
 async function cryptoSendTx(id,form){

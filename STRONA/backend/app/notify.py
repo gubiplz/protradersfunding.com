@@ -457,7 +457,7 @@ def _render(event: str, ctx: dict) -> tuple[str, str]:
             + "\n"
             + ("Send the amount above to:\n"
                + "".join(f"  {k}: {v}\n" for k, v in _payment_lines(ctx))
-               + ("\nSend exactly the amount above in USDT on the TRON (TRC-20) network. The exact amount identifies your order: the payment is matched automatically and there is no need to reply.\n\n" if ctx.get("auto") else
+               + ("\nSend exactly the amount above in USDT on the TRON (TRC-20) network. Then open Invoice in your portal, click “Complete payment” and paste the transaction ID (TXID) to verify the payment. There is no need to reply.\n\n" if ctx.get("auto") else
                   "\nWhen it's on its way, reply to this e-mail with the transaction "
                   "hash and the reference above — that is the fastest way for us to "
                   "match it.\n\n")
@@ -1222,7 +1222,7 @@ def _render_html(event: str, ctx: dict, subject: str) -> str | None:
                           if ctx.get("bogo") else []),
                         *dane]),
             _note_html(
-                "Send exactly the amount above in USDT on the TRON (TRC-20) network. The exact amount identifies your order: the payment is matched automatically and there is no need to reply. "
+                "Send exactly the amount above in USDT on the TRON (TRC-20) network. Then open Invoice in your portal, click “Complete payment” and paste the transaction ID (TXID) to verify the payment. There is no need to reply. "
                 if dane and ctx.get("auto") else
                 "When the payment is on its way, reply to this e-mail with the "
                 "transaction hash and the reference above — that is the fastest way "
