@@ -20,7 +20,7 @@ settings = get_settings()
 
 #: Version of the published legal documents. Stored with every acceptance, so
 #: bump it whenever the wording of Terms / Refund / Risk / Privacy changes.
-DOCS_VERSION = "2026-12-05"
+DOCS_VERSION = "2026-12-05.2"
 DOCS_DATE = "5 December 2026"
 
 #: Text of the purchase declaration (one checkbox). The portal checkout, the
