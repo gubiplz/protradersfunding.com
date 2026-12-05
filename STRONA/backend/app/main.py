@@ -4894,17 +4894,9 @@ def admin_support_chats():
         wiadomosci = _wiadomosci_biletow(session, [t.id for t in rows])
         traderzy = {tr.id: tr for tr in session.query(Trader)
                     .filter(Trader.id.in_({t.trader_id for t in rows})).all()} if rows else {}
-        # Filtr „Free" w dymku: rozmowy klientów, którzy dostali konto za darmo (program
-        # FREE, Free Trade Case, nagroda za osiągnięcia, grant z panelu). Drugie konto z
-        # BOGO i wiersze z ewidencji wypłat to klienci, którzy zapłacili — odpadają.
-        darmowi = {aid for (aid,) in session.query(Account.trader_id)
-                   .filter(Account.trader_id.in_(traderzy.keys()), Account.source == "grant",
-                           func.lower(func.coalesce(Account.grant_note, "")).notin_(
-                               (provisioning.BOGO_NOTE.lower(), payout_import.IMPORT_NOTE.lower())))
-                   .all()} if traderzy else set()
-        # Do tego ta sama reguła co w Clients i Tickets (`origin.free`): darmowy
-        # lejek, grant „free program" albo tani kraj (Afryka, Azja Płd.).
-        darmowi |= {tid for tid, p in origin.mapa_pochodzenia(
+        # Filtr „Free" w dymku: ta sama reguła co w całym panelu (`origin.free`) —
+        # darmowe konto (grant poza BOGO i importem), darmowy lejek albo tani kraj.
+        darmowi = {tid for tid, p in origin.mapa_pochodzenia(
             session, list(traderzy.values())).items() if p.free}
         out, last_id = [], 0
         for t in rows:
@@ -9192,7 +9184,10 @@ def admin_inbox(authorization: str | None = Header(default=None)):
                           "type": "lead", "ts": z.created_at.isoformat(),
                           "title": tytul,
                           "body": (z.detail or z.kind)[:120], "view": "leads",
-                          "lead_id": l.id, "desk": _desk_leada(l.source)})
+                          "lead_id": l.id,
+                          # Kategoria dzwonka = reguła free z całego panelu (lejek albo
+                          # tani kraj z IP/telefonu zgłoszenia), nie sam lejek.
+                          "desk": "free" if origin.pochodzenie_leada(l).free else "leads"})
         items.sort(key=lambda i: i["ts"], reverse=True)
 
         znak = marki.get("*")
@@ -13066,12 +13061,7 @@ def admin_leads(status: str | None = None, q: str | None = None):
             idki = list(traderzy.values())
             obiekty = {t.id: t for t in
                        session.query(Trader).filter(Trader.id.in_(idki)).all()}
-            granty = {tid for (tid,) in
-                      session.query(Account.trader_id)
-                      .filter(Account.trader_id.in_(idki),
-                              Account.source == "grant",
-                              func.lower(func.coalesce(Account.grant_note, ""))
-                              == origin.FREE_PROGRAM_NOTE).distinct().all()}
+            granty = origin.darmowe_konta(session, idki)
 
         wynik = []
         for l in leady:
@@ -13243,10 +13233,7 @@ def admin_lead_detail(lead_id: int):
                          .order_by(LeadReminder.active.desc(), LeadReminder.due_at).all())
         otwarte = [r.due_at for r in przypomnienia if r.active]
 
-        grant_free = bool(trader) and session.query(Account.id).filter(
-            Account.trader_id == trader.id, Account.source == "grant",
-            func.lower(func.coalesce(Account.grant_note, ""))
-            == origin.FREE_PROGRAM_NOTE).first() is not None
+        grant_free = bool(trader) and trader.id in origin.darmowe_konta(session, [trader.id])
         dane = _lead_json(lead, trader.id if trader else None, zaplacone,
                           min(otwarte) if otwarte else None, konta,
                           origin.pochodzenie(trader, lead, free_grant=grant_free))

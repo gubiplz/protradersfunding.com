@@ -65,7 +65,7 @@ def pochodzenie(trader: Trader | None, lead: Lead | None, *,
         if p.desk == "free":
             p.via.append(f"lead:{(lead.source or '').strip() or 'free'}")
     if free_grant:
-        p.via.append("grant:free program")
+        p.via.append("grant:free account")
 
     sygnaly: list[tuple[str, str | None]] = []
     if trader is not None:
@@ -127,23 +127,39 @@ def leady_po_mailu(session, traderzy: list[Trader]) -> dict[int, Lead]:
     return wynik
 
 
+# Konta z grantu, za które klient NIE zapłacił — poza tymi dwoma notatkami
+# każdy grant jest darmowy (program FREE, Free Trade Case, nagroda, grant
+# z panelu). Drugie konto z BOGO i wiersz z ewidencji wypłat to klienci, którzy
+# zapłacili. Stałe powielone (nie importowane), żeby origin nie ciągnął za sobą
+# provisioningu; `test_origin` pilnuje zgodności.
+PLATNE_GRANTY = ("buy 1 get 1 free", "imported from records")
+
+
+def darmowe_konta(session, idki) -> set[int]:
+    """Id traderów, którzy mają konto z darmowego grantu."""
+    idki = [i for i in idki if i]
+    if not idki:
+        return set()
+    return {tid for (tid,) in
+            session.query(Account.trader_id)
+            .filter(Account.trader_id.in_(idki), Account.source == "grant",
+                    func.lower(func.coalesce(Account.grant_note, "")).notin_(PLATNE_GRANTY))
+            .distinct().all()}
+
+
 def mapa_pochodzenia(session, traderzy: list[Trader],
                      leady: dict[int, Lead] | None = None) -> dict[int, Pochodzenie]:
     """Pochodzenie dla listy traderów w DWÓCH zapytaniach, nie 2×N.
 
     `leady` można podać z zewnątrz (`leady_po_mailu`), gdy wywołujący i tak
     potrzebuje samych leadów — np. po uchwyt Telegrama do karty klienta.
-    Granty „free program" po tej samej regule co `_kanal_free` w `main`.
+    Darmowe konto = każdy grant poza BOGO i importem (`darmowe_konta`).
     """
     if not traderzy:
         return {}
     if leady is None:
         leady = leady_po_mailu(session, traderzy)
-    granty = {tid for (tid,) in
-              session.query(Account.trader_id)
-              .filter(Account.source == "grant",
-                      func.lower(func.coalesce(Account.grant_note, ""))
-                      == FREE_PROGRAM_NOTE).distinct().all()}
+    granty = darmowe_konta(session, [t.id for t in traderzy])
     return {t.id: pochodzenie(t, leady.get(t.id), free_grant=t.id in granty)
             for t in traderzy}
 

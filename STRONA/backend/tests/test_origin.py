@@ -121,7 +121,7 @@ def test_lead_platny_z_polski_nie_jest_free():
 
 def test_sam_grant_free_program_daje_free():
     p = origin.pochodzenie(Trader(email="a@b.c"), None, free_grant=True)
-    assert p.desk is None and p.free and p.via == ["grant:free program"]
+    assert p.desk is None and p.free and p.via == ["grant:free account"]
 
 
 def test_trader_bez_leada_z_nigeryjskim_ip_jest_free():
@@ -209,7 +209,25 @@ def test_lista_klientow_grant_free_program_liczy_sie_jako_free(swiat):
     swiat.commit()
     wiersz = {x["email"]: x for x in
               client.get("/api/admin/traders", headers=ADMIN).json()}[t.email]
-    assert wiersz["origin"]["free"] and "grant:free program" in wiersz["origin"]["via"]
+    assert wiersz["origin"]["free"] and "grant:free account" in wiersz["origin"]["via"]
+
+
+@pytest.mark.parametrize("notka,darmowe", [("Free Trade Case", True), ("Achievement reward", True),
+                                           ("Buy 1 Get 1 Free", False), ("imported from records", False)])
+def test_darmowe_konto_to_kazdy_grant_poza_bogo_i_importem(swiat, notka, darmowe):
+    t = _trader(swiat)
+    swiat.add(Account(trader_id=t.id, login=f"9{next(LICZNIK)}", source="grant",
+                      grant_note=notka, status="active", balance=25000, equity=25000))
+    swiat.commit()
+    wiersz = {x["email"]: x for x in
+              client.get("/api/admin/traders", headers=ADMIN).json()}[t.email]
+    assert wiersz["origin"]["free"] is darmowe
+
+
+def test_platne_granty_zgodne_z_provisioningiem_i_importem():
+    from app import payout_import, provisioning
+    assert set(origin.PLATNE_GRANTY) == {provisioning.BOGO_NOTE.lower(),
+                                         payout_import.IMPORT_NOTE.lower()}
 
 
 def test_activity_zwraca_desk_i_origin(swiat):
@@ -348,7 +366,7 @@ def test_lista_kont_niesie_origin_wlasciciela(swiat):
     konta = client.get("/api/accounts?free=1&imported=1", headers=ADMIN).json()
     wiersz = next(a for a in konta if a["trader_email"] == t.email)
     assert wiersz["origin"]["free"] is True and wiersz["origin"]["country"] == "NG"
-    assert "grant:free program" in wiersz["origin"]["via"]
+    assert "grant:free account" in wiersz["origin"]["via"]
 
 
 def test_login_aktualizuje_kraj_ostatniego_logowania(swiat):

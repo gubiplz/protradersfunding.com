@@ -303,7 +303,7 @@ function toggleFree(on){
    zostaje jak byl (sam lejek) — steruje Telegramem, nie tym filtrem. */
 const isFreeOrigin=t=>!!(t&&t.origin&&t.origin.free)||(t&&t.desk==='free');
 const freeCheckbox=()=>`<label style="display:flex;align-items:flex-start;gap:6px;font-size:12.5px;cursor:pointer;user-select:none"
-    title="Free-funnel traffic: a lead from the free funnel, a free-program grant, or a client whose country is in Africa or South Asia (India, Pakistan, Bangladesh, Nepal, Sri Lanka — from KYC, phone prefix or IP). Unticking hides them.">
+    title="Free traffic: a lead from the free funnel, a free account (any grant except Buy 1 Get 1 and imported records), or a client whose country is in Africa or South Asia (India, Pakistan, Bangladesh, Nepal, Sri Lanka — from KYC, phone prefix or IP). Unticking hides them.">
     <input type="checkbox" ${FREE_SHOWN?'checked':''} onchange="toggleFree(this.checked)">Free</label>`;
 /* Chip mowi nie tylko ZE free, ale i SKAD: kraj obok, powody w tooltipie —
    inaczej „Free" przy kliencie z polskim KYC wyglada jak blad panelu. */
@@ -3149,7 +3149,7 @@ function renderLeads(){
     (f==='all'||f==='burned'||(f==='bought'?(l.paid_usd>0||l.bought)
       :f==='due'?(l.next_due&&dueDays(l.next_due)<=0)
       :f==='mine'?l.owner===meMail()
-      :f==='free'?isFreeLead(l)
+      :f==='free'?(isFreeLead(l)||isFreeOrigin(l))
       :f==='unowned'?!l.owner
       :l.status===f))&&
     (!q||fold(l.email).includes(qf)||fold(l.name).includes(qf)
