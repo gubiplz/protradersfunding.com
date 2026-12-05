@@ -98,16 +98,17 @@ def test_cena_w_dol_do_dziewiatki():
 def test_wylacznik_off_daje_katalog():
     _, h = _trader()
     q = _preview(h)
-    assert q["plan_price_usd"] == 299 and q["regional"] is None and q["total_due_usd"] == 299
+    assert q["plan_price_usd"] == 299 and q["total_due_usd"] == 299
 
 
 def test_indie_cena_i_addon_regionalne_a_checkout_zgodny_z_podgladem():
     _wlacz()
     tid, h = _trader()
     q = _preview(h, "&weekend=1")
-    assert q["plan_price_usd"] == 149 and q["list_price_usd"] == 299
+    assert q["plan_price_usd"] == 149
+    # Klient nie widzi, ze to cena regionalna — ani w UI, ani w JSON.
+    assert "regional" not in q and "list_price_usd" not in q
     assert q["weekend_fee_usd"] == 99 and q["total_due_usd"] == 248
-    assert q["regional"]["tier"] == "T3" and q["regional"]["country"] == "IN"
     r = client.post("/api/checkout", headers={**h, **IN}, json={
         "product_key": "2step-25k", "weekend_trading": True, "first_name": "Reg",
         "last_name": "Tester", "phone": "9812345678", "phone_country": "IN", **CHECKOUT_CONSENT})
@@ -173,18 +174,19 @@ def test_bogo_dalej_dziala_na_cenie_regionalnej():
 def test_katalog_api_i_strony_po_cenie_regionalnej():
     _wlacz()
     p = {x["key"]: x for x in client.get("/api/products", headers=IN).json()}["2step-25k"]
-    assert p["price_usd"] == 149 and p["list_price_usd"] == 299
-    assert p["weekend_fee_usd"] == 99 and p["regional"]["country_name"] == "India"
+    assert p["price_usd"] == 149 and p["weekend_fee_usd"] == 99
+    assert "regional" not in p and "list_price_usd" not in p
     assert p["crypto_available"] is False
     bez = {x["key"]: x for x in client.get("/api/products").json()}["2step-25k"]
-    assert bez["price_usd"] == 299 and bez["regional"] is None
+    assert bez["price_usd"] == 299
 
     faq_in = client.get("/faq", headers=IN).text
     assert "start at $149 for a $25,000 account" in faq_in and "($99)" in faq_in
     assert "start at $299" in client.get("/faq").text
 
     home = client.get("/", headers=IN)
-    assert home.status_code == 200 and '"list_price_usd": 299' in home.text.replace('":299', '": 299')
+    assert home.status_code == 200 and '"price_usd": 149' in home.text.replace('":149', '": 149')
+    assert "list_price_usd" not in home.text and '"regional"' not in home.text
     # Strona różni się per kraj — nie wolno jej cache'ować publicznie na CDN.
     cc = (home.headers.get("cache-control") or "").lower()
     assert "s-maxage" not in cc and "public" not in cc

@@ -451,9 +451,7 @@
   /* Cene dodatku bierzemy z katalogu, gdy serwer ja podal — stala ponizej jest
      tylko awaryjna, zeby karta nie pokazala „$undefined" przy starym payloadzie. */
   const cenaCt = p => (p && p.copytrading_fee_usd) || CENA_CT;
-  /* Ceny regionalne (PPP): serwer podaje add-ony juz po rabacie kraju z IP. */
   const cenaWt = p => (p && p.weekend_fee_usd) || CENA_WT;
-  const kraj = r => String((r && r.country_name) || '').replace(/[<>&"']/g, '');
   const oferujeCt = p => !!(p && p.copytrading_offered);
   const cenaSb = p => (p && p.split_boost_fee_usd) || CENA_SB;
   const oferujeSb = p => !!(p && p.split_boost_offered);
@@ -590,8 +588,8 @@
             <i class="chal-lines"></i><i class="chal-glare"></i>
             <i class="chal-mark"></i>
             <i class="chal-logo"></i>
-            <div class="chal-price">${cfgPct ? `<s>${usd(p.price_usd + addons)}</s>` : (p.regional && !addons ? `<s>${usd(p.list_price_usd)}</s>` : '')}<b>${usd(fee)}</b> <small>USD</small>${addons ? `<em>incl. ${usd(addons)} add-ons</em>` : ''}</div>
-            <div class="chal-tags">${C.chip(p)}${p.popular ? '<i>Best value</i>' : ''}${p.regional ? `<i title="Price adjusted to purchasing power in ${kraj(p.regional)}">${kraj(p.regional)} price</i>` : ''}</div>
+            <div class="chal-price">${cfgPct ? `<s>${usd(p.price_usd + addons)}</s>` : ''}<b>${usd(fee)}</b> <small>USD</small>${addons ? `<em>incl. ${usd(addons)} add-ons</em>` : ''}</div>
+            <div class="chal-tags">${C.chip(p)}${p.popular ? '<i>Best value</i>' : ''}</div>
             <div class="chal-size">
               ${upSize ? `<i>You trade ${sizeLabel(upSize)}</i>` : ''}
               <strong>$${p.account_size.toLocaleString('en-US')}</strong>

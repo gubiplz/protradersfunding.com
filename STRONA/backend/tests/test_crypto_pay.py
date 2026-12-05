@@ -44,6 +44,10 @@ def _ustawienia(monkeypatch):
     crypto_pay.zapisz(s, True, PORTFEL)
     s.close()
     crypto_pay._OSTATNIO["ts"] = 0.0
+    # Pelne dolary = 10 kwot na cene; zamowienia z poprzednich testow nie moga ich zajmowac.
+    s = SessionLocal()
+    s.query(Order).filter(Order.provider == "crypto", Order.status == "pending").update({"status": "failed"})
+    s.commit(); s.close()
     monkeypatch.setattr(notify, "send", lambda *a, **k: True)
     yield
     s = SessionLocal()
@@ -80,7 +84,8 @@ def test_checkout_krypto_daje_unikalna_kwote_i_adres():
     assert r.status_code == 200, r.text
     c = r.json()["crypto"]
     assert c["address"] == PORTFEL and c["network"] == "USDT (TRC-20)"
-    assert 148 <= c["amount"] < 149 and c["status"] == "pending"
+    # Pełne dolary: bez centów, nigdy więcej niż cena.
+    assert 140 <= c["amount"] <= 149 and c["amount"] == int(c["amount"]) and c["status"] == "pending"
     # Odliczanie w portalu robi Date.parse — "…+00:00Z" dawało NaN i od razu „Still checking”.
     assert c["expires_at"].endswith("Z") and "+" not in c["expires_at"]
     _, h2 = _trader()
@@ -251,6 +256,54 @@ def test_mail_automatu_podaje_dokladna_kwote_i_siec_bez_prosby_o_hash():
     _, tekst = notify._render("order_awaiting_payment", ctx)
     assert "$148.99" in tekst and "TRON (TRC-20)" in tekst and "transaction hash" not in tekst
     html = notify._render_html("order_awaiting_payment", ctx, "x") or ""
-    assert "matched automatically" in html and "transaction hash" not in html
+    assert "Complete payment" in html and "TXID" in tekst and "transaction hash" not in html
     _, reczny = notify._render("order_awaiting_payment", {**ctx, "auto": False})
     assert "transaction hash" in reczny
+
+
+def test_mail_krypto_bez_centow_przy_pelnej_kwocie():
+    ctx = {"name": "Coin", "product_label": "2-Step 25K", "amount": 148.0, "reference": "PTF-1",
+           "wallet": PORTFEL, "network": "USDT (TRC-20)", "auto": True}
+    _, tekst = notify._render("order_awaiting_payment", ctx)
+    assert "$148\n" in tekst and "$148.00" not in tekst
+
+
+def test_txid_od_klienta_placi_takze_przy_nadplacie(monkeypatch):
+    """Gielda wyslala wiecej (albo inna kwote) — TXID wklejony w oknie i tak
+    domyka zamowienie, jesli kwota nie jest mniejsza niz nalezna."""
+    _, h = _trader()
+    c = _kup(h).json()["crypto"]
+    tx = "ab" * 32
+    monkeypatch.setattr(crypto_pay, "przelewy", lambda adres, od, **k: [_przelew(c["amount"] + 3.5, tx=tx)])
+    crypto_pay._OSTATNIO["ts"] = 0
+    r = client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h, json={"tx": tx.upper()})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "paid"
+
+
+def test_txid_z_mniejsza_kwota_czeka_na_admina(monkeypatch):
+    _, h = _trader()
+    c = _kup(h).json()["crypto"]
+    tx = "cd" * 32
+    monkeypatch.setattr(crypto_pay, "przelewy", lambda adres, od, **k: [_przelew(c["amount"] - 1, tx=tx)])
+    crypto_pay._OSTATNIO["ts"] = 0
+    r = client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h, json={"tx": tx})
+    assert r.status_code == 200 and r.json()["status"] == "pending"
+    assert r.json()["review"]["amount"] == c["amount"] - 1
+
+
+def test_zly_txid_odrzucony_i_cudzy_hash_nie_przechodzi(monkeypatch):
+    _, h = _trader()
+    c = _kup(h).json()["crypto"]
+    assert client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h, json={"tx": "abc"}).status_code == 400
+    _, h2 = _trader()
+    assert client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h2, json={"tx": "ef" * 32}).status_code == 404
+
+
+def test_stare_zamowienie_z_centami_dostaje_pelne_dolary_przy_otwarciu(monkeypatch):
+    _, h = _trader()
+    c = _kup(h).json()["crypto"]
+    s = SessionLocal(); s.get(Order, c["order_id"]).amount_usd = 190.19; s.commit(); s.close()
+    monkeypatch.setattr(crypto_pay, "przelewy", lambda adres, od, **k: [])
+    st = client.get(f"/api/checkout/crypto/{c['order_id']}", headers=h).json()
+    assert st["amount"] == int(st["amount"]) and 181 <= st["amount"] <= 190

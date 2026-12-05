@@ -2062,9 +2062,10 @@ def _products_payload(session, trader_id: int | None = None,
     for p in prods:
         d = _product_dict(p)
         baza = regional.cena(p.price_usd, reg)
-        d["list_price_usd"] = p.price_usd
+        # Bez `regional` i `list_price_usd` w odpowiedzi: cena regionalna ma byc
+        # po prostu „cena". Klient (ani DevTools) nie widzi, ze to rabat z kraju,
+        # wiec nikt z drozszego kraju nie szuka obejscia przez VPN/inne konto.
         d["price_usd"] = baza
-        d["regional"] = reg.as_dict() if reg else None
         d["weekend_fee_usd"] = regional.cena(catalog.WEEKEND_ADDON_USD, reg)
         d["ondemand_fee_usd"] = regional.cena(catalog.ondemand_payout_fee_usd(p), reg)
         d["crypto_available"] = krypto
@@ -2209,8 +2210,8 @@ def checkout_preview(product_key: str, request: Request, coupon: str | None = No
                                   copytrading=copytrading,
                                   use_credits=use_credits,
                                   kraj_ip=_kraj_do_ceny(request, trader))
-        return {"plan_price_usd": q["plan_price_usd"], "list_price_usd": q["list_price_usd"],
-                "regional": q["regional"],
+        # Bez `regional`/`list_price_usd` — patrz _products_payload.
+        return {"plan_price_usd": q["plan_price_usd"],
                 "crypto_available": crypto_pay.dostepne(session, q["regional"]),
                 "discount_pct": q["discount_pct"],
                 "discount_usd": q["discount_usd"], "weekend_fee_usd": q["weekend_fee_usd"],
@@ -2238,11 +2239,39 @@ async def checkout_crypto_status(order_id: int, trader: Trader = Depends(auth.cu
         if o.status == "pending":
             oplacone = await asyncio.to_thread(crypto_pay.sprawdz_z_limitem, session)
             session.refresh(o)
+            crypto_pay.pelne_dolary(session, o)
         dane = crypto_pay.dane_platnosci(session, o)
     finally:
         session.close()
     if oplacone:
         await _kopnij_provisioning("crypto-status")
+    return dane
+
+
+class CryptoTxIn(BaseModel):
+    tx: str = Field(..., max_length=80)
+
+
+@app.post("/api/checkout/crypto/{order_id}/tx")
+async def checkout_crypto_tx(order_id: int, payload: CryptoTxIn,
+                             trader: Trader = Depends(auth.current_trader)):
+    """Klient wkleja TXID i klika „I've sent it”: zapisujemy hash i od razu
+    sprawdzamy lancuch (limit 5 s zamiast 15, bo to swiadome klikniecie)."""
+    session = SessionLocal()
+    try:
+        o = session.get(Order, order_id)
+        if o is None or o.trader_id != trader.id or o.provider != "crypto":
+            raise HTTPException(404, "Order not found")
+        crypto_pay.zglos_tx(session, o, payload.tx)
+        oplacone = []
+        if o.status == "pending":
+            oplacone = await asyncio.to_thread(crypto_pay.sprawdz_z_limitem, session, 5.0)
+            session.refresh(o)
+        dane = crypto_pay.dane_platnosci(session, o)
+    finally:
+        session.close()
+    if oplacone or dane["status"] == "paid":
+        await _kopnij_provisioning("crypto-tx")
     return dane
 
 

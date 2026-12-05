@@ -440,3 +440,42 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
     transition-delay:calc(var(--i,0)*40ms),calc(var(--i,0)*40ms),0s}
   @starting-style{:is(.pod-card,.ach-row,.mrw-card,.ui-card,.empty){opacity:0; translate:0 10px}}
 }
+
+/* Kasa: metody platnosci (karta / USDT) z renderami z Figmy (img/pay/, ten sam
+   pipeline co badges). Store credit to NIE metoda platnosci, tylko rabat od kwoty:
+   osobny, plaski wiersz bez ramki karty, zeby nie wygladal jak trzecia opcja. */
+.pay-head{font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:2px 0 -4px}
+.buy-pay{grid-template-columns:1fr 1fr; gap:8px}
+@media (max-width:360px){.buy-pay{grid-template-columns:1fr}}
+.buy-addon.pay-opt{display:grid; grid-template-columns:1fr auto; grid-template-areas:"pic radio" "txt txt";
+  align-items:start; align-content:start; gap:6px 8px; padding:9px 10px 10px 12px; border-radius:10px; line-height:1.3;
+  transition:border-color .15s, background-color .15s}
+.pay-opt .ui-pic{grid-area:pic; justify-self:start; width:30px; height:30px; place-items:center start}
+.pay-opt input{grid-area:radio; margin:2px 0 0; accent-color:var(--accent, var(--txt))}
+.pay-opt span{grid-area:txt; gap:2px; text-align:left}
+.pay-opt b{font-size:13px; font-weight:650; color:var(--txt)}
+.pay-opt small{font-size:11.5px; color:var(--muted)}
+.buy-addon.pay-opt:has(input:checked){background:color-mix(in srgb, var(--accent, var(--txt)) 7%, transparent)}
+.pay-credit{display:flex; align-items:center; gap:8px; margin:0; padding:2px 2px; cursor:pointer; font-size:13px; color:var(--txt)}
+.pay-credit input{margin:0; flex:none}
+.pay-credit-ic{display:grid; place-items:center; width:20px; height:20px; flex:none}
+.pay-credit-ic svg{width:20px; height:20px}
+.pay-credit span{flex:1; min-width:0}
+.pay-credit b{font-weight:650}
+.pay-credit small{font-size:11.5px; color:var(--muted); flex:none}
+.pay-credit-sum{margin:-2px 0 12px; padding:0 13px}
+/* Okno USDT: TXID od klienta („I've sent it”). */
+.cp-tx{display:flex; flex-direction:column; gap:6px; margin:4px 0 0}
+.cp-tx label{font-size:12px; font-weight:600; color:var(--muted)}
+.cp-tx-row{display:flex; gap:8px}
+.cp-tx-row .inp{flex:1; min-width:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px}
+.cp-tx-row .btn-p{flex:none; white-space:nowrap}
+/* Faktura: welon `.modal-wrap::before` (fixed, blur) lezal NAD karta, bo
+   `.inv-print` nie miala kontekstu nakladania (inaczej niz `.modal`) — na
+   ekranie rozmyta faktura, w druku sam welon i pusta strona. */
+#inv-modal .inv-print{position:relative; z-index:1}
+@media print{
+  #inv-modal::before{display:none!important}
+  #inv-modal{display:block!important; overflow:visible!important}
+  #inv-modal .inv-print{margin:0!important; animation:none!important}
+}

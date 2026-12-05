@@ -300,7 +300,7 @@ def create_checkout(session, trader: Trader, product_key: str, coupon: str | Non
     # przycisk obchodzi sie golym POST-em.
     krypto = pay_method == "crypto" and price > 0
     if krypto and not crypto_pay.dostepne(session, quote["regional"]):
-        raise HTTPException(400, "Crypto payment is not available for your region")
+        raise HTTPException(400, "Crypto payment is not available for this order")
 
     # Podwójny klik „Buy" (albo powrót do sklepu po porzuconym checkoucie)
     # reużywa wiszącego zamówienia zamiast tworzyć drugie. Dwa pending ordery

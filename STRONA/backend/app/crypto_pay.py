@@ -1,8 +1,10 @@
 """Automatyczne płatności USDT (TRC-20) na portfel firmy — bez pośrednika.
 
 Jak to działa:
-1. Kasa daje zamówieniu UNIKALNĄ kwotę: cena minus 0,01–0,99 USDT (centy są
-   „numerem” zamówienia, klient płaci minimalnie mniej, nigdy więcej).
+1. Kasa daje zamówieniu UNIKALNĄ kwotę w PEŁNYCH dolarach: cena w dół do
+   dolara, a gdy taka kwota już czeka, o 1–9 USDT mniej (kwota jest „numerem”
+   zamówienia, klient płaci minimalnie mniej, nigdy więcej). Bez centów, bo
+   giełdy przy wypłacie często ucinają albo zaokrąglają część dziesiętną.
 2. `sprawdz` czyta z TronGrid przelewy USDT na adres portfela (tylko adres
    publiczny — żadnych kluczy prywatnych na serwerze) i dopasowuje kwotę.
 3. Dopasowany przelew domyka zamówienie tą samą ścieżką co ręczne „Mark paid”
@@ -17,6 +19,7 @@ panelu na ręczne przypisanie albo odrzucenie.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import os
 import re
@@ -40,6 +43,8 @@ API = "https://api.trongrid.io"
 ZYWOTNOSC_MIN = 60
 #: Tyle godzin czekamy na spóźnioną wpłatę, potem zamówienie idzie w failed.
 OKNO_H = 24
+#: Tyle godzin zamowienie trzyma swoja kwote na wylacznosc.
+REZERWACJA_H = 2
 #: Strona statusu woła łańcuch najwyżej raz na tyle sekund (cron i tak co minutę).
 _ODSTEP_S = 15.0
 _OSTATNIO = {"ts": 0.0}
@@ -95,17 +100,22 @@ def dostepne(session, regional_info) -> bool:
 
 
 def kwota_unikalna(session, cena: float, pomin_order_id: int | None = None) -> float:
-    """Cena minus 0,01–0,99 USDT, niepowtarzalna wśród zamówień krypto z 24 h."""
-    od = _teraz() - timedelta(hours=OKNO_H)
+    """Pełne dolary: cena w dół do dolara, potem o 1–9 mniej, aż kwota będzie
+    niepowtarzalna wśród czekających zamówień krypto z ostatnich 2 h."""
+    # Kwote rezerwuja tylko swieze zamowienia (2 h): przy pelnych dolarach jest
+    # 10 kwot na cene, a porzucone koszyki trzymane przez dobe szybko by je
+    # zjadly. Wplate po 2 h dopasuje TXID od klienta albo admin.
+    od = _teraz() - timedelta(hours=REZERWACJA_H)
     q = (session.query(Order.amount_usd)
          .filter(Order.provider == "crypto", Order.created_at >= od,
-                 Order.status.in_(("pending", "paid"))))
+                 Order.status == "pending"))
     if pomin_order_id:
         q = q.filter(Order.id != pomin_order_id)
     zajete = {round(float(a or 0), 2) for (a,) in q.all()}
-    for centy in range(1, 100):
-        kandydat = round(float(cena) - centy / 100.0, 2)
-        if kandydat > 0 and kandydat not in zajete:
+    baza = math.floor(float(cena) + 1e-9)
+    for mniej in range(0, 10):
+        kandydat = float(baza - mniej)
+        if kandydat >= 1 and kandydat not in zajete:
             return kandydat
     raise HTTPException(503, "Too many crypto payments are waiting right now. "
                              "Please pay by card or try again in a few minutes.")
@@ -118,13 +128,78 @@ def _naiwny_utc(t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc).replace(tzinfo=None) if t.tzinfo else t
 
 
+def pelne_dolary(session, order: Order) -> None:
+    """Zamowienie sprzed przejscia na pelne dolary (kwota z centami) dostaje
+    nowa, pelna kwote przy ponownym otwarciu okna. Tylko gdy czeka i klient
+    nie podal jeszcze TXID: wplata ze stara kwota i tak trafi do nieprzypisanych
+    (TXID albo admin ja przypisza)."""
+    a = float(order.amount_usd or 0)
+    if order.status != "pending" or order.crypto_tx_claim or a.is_integer() or a <= 0:
+        return
+    order.amount_usd = kwota_unikalna(session, a, order.id)
+    session.commit()
+
+
 def dane_platnosci(session, order: Order) -> dict:
     wygasa = _naiwny_utc(order.created_at) + timedelta(minutes=ZYWOTNOSC_MIN)
     return {"order_id": order.id, "status": order.status,
             "address": order.payment_address or ustawienia(session)["address"],
             "network": SIEC, "amount": round(float(order.amount_usd or 0), 2),
             "expires_at": wygasa.isoformat() + "Z",
-            "tx": order.crypto_tx}
+            "tx": order.crypto_tx, "tx_claim": order.crypto_tx_claim,
+            "review": _do_przegladu(session, order)}
+
+
+_TXID = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def _do_przegladu(session, order: Order) -> dict | None:
+    """Klient podal TXID, przelew doszedl, ale z kwota mniejsza niz nalezna:
+    czeka na admina (nieprzypisane przelewy). Okno pokazuje to wprost."""
+    if not order.crypto_tx_claim or order.status != "pending":
+        return None
+    t = session.get(CryptoTransfer, order.crypto_tx_claim)
+    if t is None or t.status == "matched":
+        return None
+    return {"amount": round(float(t.amount_usd or 0), 6)}
+
+
+def zglos_tx(session, order: Order, tx: str) -> None:
+    """Zapisuje TXID od klienta. Dopasowanie robi `sprawdz` (ten sam przebieg co
+    cron), tu tylko walidacja i ochrona przed cudzym/zuzytym hashem."""
+    tx = (tx or "").strip().lower()
+    if tx.startswith("0x"):
+        tx = tx[2:]
+    if not _TXID.match(tx):
+        raise HTTPException(400, "That does not look like a TRON transaction ID (64 characters, 0-9 and a-f)")
+    if order.status != "pending":
+        raise HTTPException(400, "This order is no longer waiting for a payment")
+    t = session.get(CryptoTransfer, tx)
+    if t is not None and t.status == "matched" and t.order_id != order.id:
+        raise HTTPException(400, "This transaction has already paid another order")
+    inne = (session.query(Order.id).filter(Order.crypto_tx_claim == tx, Order.id != order.id,
+                                           Order.status == "pending").first())
+    if inne:
+        raise HTTPException(400, "This transaction ID is already attached to another order")
+    order.crypto_tx_claim = tx
+    if t is not None and t.status == "unmatched":
+        _sprobuj_po_tx(session, order, t)
+    session.commit()
+
+
+def _pasuje_po_tx(order: Order, kwota: float, kiedy: datetime) -> bool:
+    return (float(kwota) >= float(order.amount_usd or 0) - 0.005
+            and order.created_at - timedelta(minutes=2) <= kiedy
+            <= order.created_at + timedelta(hours=OKNO_H))
+
+
+def _sprobuj_po_tx(session, order: Order, t: CryptoTransfer) -> bool:
+    """Przelew juz zapisany jako nieprzypisany, a klient podal jego hash."""
+    if not _pasuje_po_tx(order, t.amount_usd or 0, t.block_at):
+        return False
+    t.order_id, t.status = order.id, "matched"
+    oplac(session, order, t.tx_id)
+    return True
 
 
 def przelewy(adres: str, od: datetime, *, stron: int = 5) -> list[dict]:
@@ -194,10 +269,19 @@ def sprawdz(session, *, teraz: datetime | None = None) -> list[int]:
     for t in przelewy(adres, od):
         if session.get(CryptoTransfer, t["tx"]) is not None:
             continue
+        # Najpierw TXID podany przez klienta (kwota moze byc wieksza), potem
+        # zwykle dopasowanie po dokladnej kwocie.
         para = next((o for o in zywe if o.status == "pending"
-                     and abs(float(o.amount_usd or 0) - t["amount"]) < 0.005
-                     and o.created_at - timedelta(minutes=2) <= t["at"]
-                     <= o.created_at + timedelta(hours=OKNO_H)), None)
+                     and o.crypto_tx_claim == t["tx"].lower()
+                     and _pasuje_po_tx(o, t["amount"], t["at"])), None)
+        if para is None:
+            po_kwocie = [o for o in zywe if o.status == "pending"
+                         and abs(float(o.amount_usd or 0) - t["amount"]) < 0.005
+                         and o.created_at - timedelta(minutes=2) <= t["at"]
+                         <= o.created_at + timedelta(hours=OKNO_H)]
+            # Dwa czekajace zamowienia z ta sama kwota (starsze niz rezerwacja
+            # 2 h): nie zgadujemy — rozstrzyga TXID od klienta albo admin.
+            para = po_kwocie[0] if len(po_kwocie) == 1 else None
         session.add(CryptoTransfer(tx_id=t["tx"], from_address=t["from"][:64],
                                    amount_usd=t["amount"], block_at=t["at"],
                                    order_id=(para.id if para else None),
@@ -219,9 +303,9 @@ def sprawdz(session, *, teraz: datetime | None = None) -> list[int]:
     return oplacone
 
 
-def sprawdz_z_limitem(session) -> list[int]:
-    """Dla strony statusu: najwyżej raz na `_ODSTEP_S`, błąd sieci nie wywraca strony."""
-    if time.monotonic() - _OSTATNIO["ts"] < _ODSTEP_S:
+def sprawdz_z_limitem(session, odstep: float = _ODSTEP_S) -> list[int]:
+    """Dla strony statusu: najwyżej raz na `odstep` s, błąd sieci nie wywraca strony."""
+    if time.monotonic() - _OSTATNIO["ts"] < odstep:
         return []
     _OSTATNIO["ts"] = time.monotonic()
     try:

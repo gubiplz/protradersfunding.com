@@ -2358,12 +2358,10 @@ const VIEWS={
   if(!anyCt)window._shopCt=false;
   const showSb=g.id==='instant'&&shown.some(p=>p.split_boost_offered);
   if(!showSb)window._shopSb=false;
-  /* Add-ony po cenie regionalnej (PPP) — serwer liczy je dla kraju z IP. */
   const odCena=(shown[0]&&shown[0].ondemand_fee_usd)||(g.id==='instant'?399:299);
   const ctCena=(shown[0]&&shown[0].copytrading_fee_usd)||299;
   const sbCena=(shown[0]&&shown[0].split_boost_fee_usd)||149;
   const wtCena=(shown[0]&&shown[0].weekend_fee_usd)||199;
-  const region=shown[0]&&shown[0].regional;
   const hot=shown.findIndex(x=>x.popular);
   const star=hot>=0?hot:Math.floor(shown.length/2);
   const usd=v=>'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2});
@@ -2431,8 +2429,6 @@ const VIEWS={
       <div class="chal-tabs" id="shopTiers">${tiers.map(([id,nm])=>`<button type="button" class="${id===window._shopTier?'on':''}" data-t="${id}">${nm}</button>`).join('')}</div>
       <p class="chal-tier-note">${esc(shopTierNote())}</p>
     </div>
-    ${ME.credits_usd>0?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Store credit: $${fmt(ME.credits_usd)}</b>, applied at checkout.</div>`:''}
-    ${region?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Regional prices for ${esc(region.country_name)}</b>: ${region.pct}% off every plan and add-on, matched to local purchasing power.${shown[0]&&shown[0].crypto_available?' You can also pay in USDT (TRC-20).':''}</div>`:''}
     <div class="chal-grid" id="shopGrid">${cards||'<div class="empty"><h3>No plans in this tier</h3></div>'}</div>
     <div class="chal-extras" id="shopExtras">
       <div class="chal-opt"><span><b>Weekend trading</b><small>+$${wtCena}</small></span>
@@ -3241,7 +3237,8 @@ const VIEWS={
       <td class="num">${o.account_id||'—'}</td>
       <td style="text-align:right;white-space:nowrap">
         ${o.account?`<button class="btn-o sm" id="cbtn-${o.id}" onclick="toggleOrderCreds(${o.id})">${ICO.key} Show credentials</button> `:''}
-        ${o.status==='paid'?`<button class="btn-o sm" onclick="openInvoice(${o.id})">${ICO.print} Invoice</button>`:''}</td></tr>
+        ${o.status==='paid'?`<button class="btn-o sm" onclick="openInvoice(${o.id})">${ICO.print} Invoice</button>`:''}
+        ${o.status==='pending'&&o.provider==='crypto'?`<button class="btn-p sm" onclick="reopenCryptoPay(${o.id},this)">Complete payment</button>`:''}</td></tr>
       ${o.account?`<tr class="hidden tr-sub" id="crow-${o.id}"><td colspan="6" class="sub-row">${credsBlock(o.account,true)}</td></tr>`:''}`)
       .join('')||'<tr><td colspan="6" class="muted" style="padding:26px 18px">No orders yet</td></tr>')+`
     </tbody></table></div>`+credits;
@@ -4014,6 +4011,12 @@ function openBuy(key){
       ${p.promo_upgrade_size?`<div class="plan-promo" id="buy-promo" ${pfPromo()?'':'hidden'}><b>Upgrade Your Size</b> — you pay for the
         $${fmt0(p.account_size)} plan and we create a <b>$${fmt0(p.promo_upgrade_size)}</b> account.</div>`:''}
       <div class="quote-box" id="buy-quote"></div>
+        ${ME.credits_usd>0?`<label class="pay-credit pay-credit-sum">
+          <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
+          <i class="pay-credit-ic">${NICO.rewards.replace(/fc-rewards-/g,'fc-credit-')}</i>
+          <span>Apply <b>$${fmt(ME.credits_usd)}</b> store credit</span>
+          <small>1 credit = $1</small>
+        </label>`:''}
       <div class="stack">
         <div class="grid2">
           <div><input id="c-first" placeholder="First name" class="inp" autocomplete="given-name"
@@ -4044,15 +4047,14 @@ function openBuy(key){
         <p class="hint" style="text-align:left;margin:-6px 0 0">Purchases are tied to your <b>account e-mail</b>, and credentials
           and the invoice are delivered there. Different address?
           <button type="button" class="linklike" onclick="closeBuy();logout()">Log out</button> and register with it.</p>
-        ${ME.credits_usd>0?`<label class="buy-addon buy-addon-full">
-          <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
-          <span><b>Use my store credit</b><small>$${fmt(ME.credits_usd)} available · 1 credit = $1</small></span>
-        </label>`:''}
-        ${p.crypto_available?`<div class="buy-pay" role="radiogroup" aria-label="Payment method">
-          <label class="buy-addon"><input type="radio" name="c-pay" value="card" checked>
-            <span><b>Card</b><small>Visa, Mastercard and local methods</small></span></label>
-          <label class="buy-addon"><input type="radio" name="c-pay" value="crypto">
-            <span><b>USDT (TRC-20)</b><small>From any wallet or exchange · confirmed automatically</small></span></label>
+        ${p.crypto_available?`<div class="pay-head">Pay with</div>
+        <div class="buy-pay" role="radiogroup" aria-label="Payment method">
+          <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="card" checked>
+            ${uiPic('pay','card')}
+            <span><b>Card</b><small>Visa, Mastercard and more</small></span></label>
+          <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="crypto">
+            ${uiPic('pay','crypto')}
+            <span><b>Crypto (USDT&nbsp;TRC&#8209;20)</b><small>Any wallet or exchange</small></span></label>
         </div>`:''}
         <div class="buy-consent" id="buy-consent">
           <label class="buy-consent-item">
@@ -4497,7 +4499,10 @@ function openCryptoPay(c){
   const box=document.createElement('div');
   box.id='crypto-modal';
   box.className='modal-wrap';
-  const kw=Number(c.amount).toFixed(2);
+  /* Kwota krypto to pelne dolary (crypto_pay.kwota_unikalna) — bez ".00".
+     Starsze zamowienia (sprzed zmiany) maja centy: te pokazujemy dokladnie. */
+  const a=Number(c.amount);
+  const kw=Number.isInteger(a)?String(a):a.toFixed(2);
   box.innerHTML=`
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-h" onclick="event.stopPropagation()">
       <div class="modal-head">
@@ -4506,15 +4511,24 @@ function openCryptoPay(c){
       </div>
       <div class="stack">
         <div class="note"><b>Send exactly ${esc(kw)} USDT</b> on the <b>TRON (TRC-20)</b> network.
-          The cents identify your order — a different amount or network cannot be matched automatically.</div>
+          After sending, <b>paste the transaction ID (TXID)</b> below and click “I've sent it” to verify your payment.</div>
         <div class="cp-row"><span class="muted">Amount</span>
-          <code id="cp-amt">${esc(kw)}</code>
+          <code id="cp-amt">${esc(kw)} USDT</code>
           <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(kw)}',this)">Copy</button></div>
         <div class="cp-row"><span class="muted">Address</span>
           <code id="cp-addr" style="word-break:break-all">${esc(c.address)}</code>
           <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(c.address)}',this)">Copy</button></div>
+        <form class="cp-tx" onsubmit="event.preventDefault();cryptoSendTx(${Number(c.order_id)},this)">
+          <label for="cp-txid">Transaction ID (TXID)</label>
+          <div class="cp-tx-row">
+            <input id="cp-txid" class="inp" placeholder="Paste from your wallet or exchange" autocomplete="off"
+              spellcheck="false" maxlength="80" value="${esc(c.tx_claim||'')}">
+            <button class="btn-p sm" type="submit" id="cp-txbtn">I've sent it</button>
+          </div>
+          <p class="field-err hidden" id="cp-txerr"></p>
+        </form>
         <p class="hint" id="cp-status" role="status" aria-live="polite">Waiting for your payment…</p>
-        <p class="hint">This page checks the blockchain on its own. You can close it: we also e-mail these details, and your account is created as soon as the payment is confirmed.</p>
+        <p class="hint">You can close this window and come back to it any time from <b>Invoice</b>: the order waits there with a “Complete payment” button. Your account is created as soon as the payment is verified.</p>
       </div>
     </div>`;
   box.onclick=closeCryptoPay;
@@ -4533,6 +4547,7 @@ function openCryptoPay(c){
         go('accounts');
         return;
       }
+      if(s.review){st.textContent=`We found your transfer of ${s.review.amount} USDT, less than the amount due. Our team will review it and contact you.`;return}
       if(s.status==='failed'){st.textContent='This payment window has closed. If you already sent USDT, contact support with the transaction hash.';return}
     }catch(_){}
     const min=Math.max(0,Math.ceil((koniec-Date.now())/60000));
@@ -4540,7 +4555,36 @@ function openCryptoPay(c){
       :'Still checking. A payment sent after the countdown is still matched to your order.';
   };
   _cryptoT=setInterval(tick,10000);
+  _cryptoTick=tick;
   tick();
+}
+let _cryptoTick=null;
+/* Zamknięte okno USDT wraca z listy zamówień (Invoice): ten sam stan z serwera. */
+async function reopenCryptoPay(id,btn){
+  if(btn)btn.disabled=true;
+  try{openCryptoPay(await api('/api/checkout/crypto/'+id))}
+  catch(e){toast((e&&e.message)||'Could not open the payment','err')}
+  finally{if(btn)btn.disabled=false}
+}
+/* Klient wkleja TXID: serwer zapisuje hash i od razu sprawdza lancuch. Przelew
+   z tym hashem placi zamowienie takze przy wiekszej kwocie (np. z gieldy). */
+async function cryptoSendTx(id,form){
+  const btn=$('cp-txbtn'),err=$('cp-txerr'),v=$('cp-txid').value.trim();
+  err.classList.add('hidden');
+  if(!v){err.textContent='Paste the transaction ID first.';err.classList.remove('hidden');return}
+  btn.disabled=true;btn.textContent='Checking…';
+  try{
+    const s=await api('/api/checkout/crypto/'+id+'/tx',{method:'POST',body:JSON.stringify({tx:v})});
+    if(s.status!=='paid'){
+      const st=$('cp-status');
+      if(st)st.textContent=s.review?`We found your transfer of ${s.review.amount} USDT, less than the amount due. Our team will review it and contact you.`
+        :'Thanks, we have your TXID. Your account is created as soon as the network confirms the transfer.';
+      btn.textContent='Saved';
+    }else if(_cryptoTick)_cryptoTick();
+  }catch(e){
+    err.textContent=(e&&e.message)||'Could not save the transaction ID.';err.classList.remove('hidden');
+    btn.textContent="I've sent it";
+  }finally{btn.disabled=false}
 }
 function closeCryptoPay(){
   clearInterval(_cryptoT);_cryptoT=null;

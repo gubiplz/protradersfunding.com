@@ -118,6 +118,19 @@ document.addEventListener('DOMContentLoaded', function () {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const art = document.getElementById('hxArt'), card = document.getElementById('cfg');
+  /* `top:20%` w CSS liczy sie od wysokosci hero, a ta rosnie, gdy kreator sie rozwija
+     („Have a promo code?”, +60 px) — render schodow zjezdzal wtedy o ~12 px. Zamrazamy
+     pozycje z chwili wczytania i przeliczamy tylko przy zmianie rozmiaru okna. */
+  if (art) {
+    let vw = 0, vh = 0;
+    const pin = () => {
+      if (innerWidth === vw && innerHeight === vh) return;
+      vw = innerWidth; vh = innerHeight;
+      art.style.top = '';
+      art.style.top = Math.round(parseFloat(getComputedStyle(art).top)) + 'px';
+    };
+    pin(); addEventListener('resize', pin, { passive: true });
+  }
 
   if (fine && !reduced && art && card) {
     let raf = 0, ev = null;
