@@ -245,3 +245,19 @@ def test_webhook_async_provisionuje_i_zapisuje_metode(monkeypatch):
     o = s.get(Order, oid)
     assert o.status == "paid" and o.pay_method == "upi" and o.pay_country == "IN"
     s.close()
+
+
+def test_podglad_admina_pokazuje_cene_kraju_klienta():
+    """Admin z polskim IP wchodzi „oczami klienta" z Indii: widzi i placi
+    cene klienta, nie swoja. Zwykly token z PL IP dalej dostaje katalog."""
+    _wlacz()
+    tid, h = _trader()
+    s = SessionLocal(); s.get(Trader, tid).last_login_country = "IN"; s.commit(); s.close()
+    imp = {"Authorization": f"Bearer {auth.make_impersonation_token(tid)}"}
+    PL = {"x-vercel-ip-country": "PL"}
+    assert _preview(imp, kraj=PL)["plan_price_usd"] == 149
+    prods = client.get("/api/products", headers={**imp, **PL}).json()
+    assert next(p for p in prods if p["key"] == "2step-25k")["price_usd"] == 149
+    assert _preview(h, kraj=PL)["plan_price_usd"] == 299
+    zwykle = client.get("/api/products", headers={**h, **PL}).json()
+    assert next(p for p in zwykle if p["key"] == "2step-25k")["price_usd"] == 299

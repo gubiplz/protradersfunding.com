@@ -1176,6 +1176,20 @@ def _kraj_z_ip(request: Request) -> str | None:
     return kod if len(kod) == 2 and kod.isalpha() and kod != "XX" else None
 
 
+def _kraj_do_ceny(request: Request, trader: Trader | None = None,
+                  imp: bool | None = None) -> str | None:
+    """Kraj do ceny regionalnej. Zwykle IP przegladajacego, ale admin wchodzacy
+    „oczami klienta" (token imp) ma polskie IP i widzial pelne ceny u klienta
+    z Indii. Przy podgladzie bierzemy wiec kraj, z ktorego loguje sie KLIENT
+    (KYC i tak dochodzi w regional.region). Podglad = kasa: to samo idzie
+    do checkout/preview i checkout."""
+    if imp is None:
+        imp = bool(getattr(request.state, "impersonated", False))
+    if imp and trader is not None:
+        return trader.last_login_country or trader.signup_country
+    return _kraj_z_ip(request)
+
+
 def _ustaw_ciasteczko_sesji(response: Response, token: str) -> None:
     """Zapisuje sesje w ciasteczku, zeby SERWER mogl bramkowac strone /admin.
 
@@ -2078,13 +2092,17 @@ def list_products(request: Request, authorization: str | None = Header(default=N
     # Katalog jest publiczny, ale ZALOGOWANY dostaje w kafelkach takze swoje
     # oferty imienne — token czytamy best-effort, bez 401 dla anonima.
     tid = None
+    imp = False
     if authorization and authorization.lower().startswith("bearer "):
         dane = auth._parse_session(authorization.split(" ", 1)[1].strip())
         if dane:
             tid = int(dane["tid"])
+            imp = bool(dane.get("imp"))
     session = SessionLocal()
     try:
-        return _products_payload(session, tid, _kraj_z_ip(request))
+        kraj = (_kraj_do_ceny(request, session.get(Trader, tid), imp=True)
+                if imp and tid else _kraj_z_ip(request))
+        return _products_payload(session, tid, kraj)
     finally:
         session.close()
 
@@ -2151,7 +2169,7 @@ def checkout(payload: CheckoutIn, request: Request,
                                         ondemand_payout=payload.ondemand_payout,
                                         copytrading=payload.copytrading,
                                         use_credits=payload.use_credits,
-                                        kraj_ip=_kraj_z_ip(request),
+                                        kraj_ip=_kraj_do_ceny(request, trader),
                                         pay_method=payload.pay_method)
         # The proof of the purchase declaration sits next to the ORDER it belongs
         # to (version of the documents, time, IP) — telemetry above is analytics
@@ -2190,7 +2208,7 @@ def checkout_preview(product_key: str, request: Request, coupon: str | None = No
                                   split_boost=split_boost, ondemand_payout=ondemand,
                                   copytrading=copytrading,
                                   use_credits=use_credits,
-                                  kraj_ip=_kraj_z_ip(request))
+                                  kraj_ip=_kraj_do_ceny(request, trader))
         return {"plan_price_usd": q["plan_price_usd"], "list_price_usd": q["list_price_usd"],
                 "regional": q["regional"],
                 "crypto_available": crypto_pay.dostepne(session, q["regional"]),
