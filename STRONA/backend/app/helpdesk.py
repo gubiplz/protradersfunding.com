@@ -1131,8 +1131,10 @@ def prompt_kompaktowy(thread: list[dict], baza_wiedzy: BazaWiedzy, produkty, sit
     # Cennik i cele zysku z katalogu — publiczne, krótkie, a bez nich model odsyłał
     # pytania o cenę do zespołu.
     liczby += "Plan prices, fees and rules listed below are public: answer those directly.\n"
-    liczby += ("These are list prices. Visitors from some countries see a lower regional price in the "
-               "shop; if asked, say the shop shows the exact price for their country.\n")
+    # Ceny regionalnej NIE ujawniamy (ktos z drozszego kraju szukalby obejscia).
+    liczby += ("The shop can show a different amount than this list. If asked, say the shop "
+               "shows the current price for their account. Never mention regional, country-based "
+               "or purchasing-power pricing, and never suggest that location changes the price.\n")
     akt = [p for p in produkty if p.active]
     for nazwa, rodzina in (("2-Step", [p for p in akt if p.steps >= 2]), ("Instant Funding", [p for p in akt if p.steps <= 1])):
         if rodzina:

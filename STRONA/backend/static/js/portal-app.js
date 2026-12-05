@@ -2358,12 +2358,10 @@ const VIEWS={
   if(!anyCt)window._shopCt=false;
   const showSb=g.id==='instant'&&shown.some(p=>p.split_boost_offered);
   if(!showSb)window._shopSb=false;
-  /* Add-ony po cenie regionalnej (PPP) — serwer liczy je dla kraju z IP. */
   const odCena=(shown[0]&&shown[0].ondemand_fee_usd)||(g.id==='instant'?399:299);
   const ctCena=(shown[0]&&shown[0].copytrading_fee_usd)||299;
   const sbCena=(shown[0]&&shown[0].split_boost_fee_usd)||149;
   const wtCena=(shown[0]&&shown[0].weekend_fee_usd)||199;
-  const region=shown[0]&&shown[0].regional;
   const hot=shown.findIndex(x=>x.popular);
   const star=hot>=0?hot:Math.floor(shown.length/2);
   const usd=v=>'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2});
@@ -2432,7 +2430,7 @@ const VIEWS={
       <p class="chal-tier-note">${esc(shopTierNote())}</p>
     </div>
     ${ME.credits_usd>0?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Store credit: $${fmt(ME.credits_usd)}</b>, applied at checkout.</div>`:''}
-    ${region?`<div class="note" style="margin:0 auto 14px;max-width:920px"><b>Regional prices for ${esc(region.country_name)}</b>: ${region.pct}% off every plan and add-on, matched to local purchasing power.${shown[0]&&shown[0].crypto_available?' You can also pay in USDT (TRC-20).':''}</div>`:''}
+    ${shown[0]&&shown[0].crypto_available?`<div class="note" style="margin:0 auto 14px;max-width:920px">You can also pay in <b>USDT (TRC-20)</b>.</div>`:''}
     <div class="chal-grid" id="shopGrid">${cards||'<div class="empty"><h3>No plans in this tier</h3></div>'}</div>
     <div class="chal-extras" id="shopExtras">
       <div class="chal-opt"><span><b>Weekend trading</b><small>+$${wtCena}</small></span>
