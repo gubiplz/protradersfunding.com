@@ -8067,10 +8067,18 @@ setInterval(()=>{if(!document.hidden&&ME)loadInbox()},60000);
 /* ---------------- offline ----------------
    PWA otwarta w windzie pokazuje ostatnie dane, ale kazdy zapis przepadnie.
    Pasek mowi to wprost, zamiast pozwalac klikac w proznie. */
-function paintOffline(){
-  const bar=document.querySelector('.offline-bar');
-  if(navigator.onLine){bar&&bar.remove();return}
-  if(bar)return;
+/* navigator.onLine=false bywa falszywe (VPN, wirtualne karty sieciowe,
+   Mac po uspieniu) — pasek wisial przy dzialajacym panelu. Zanim go pokazemy,
+   pytamy serwer: odpowiedz = jestesmy online, pasek znika. */
+function serwerOdpowiada(){
+  const c=new AbortController();setTimeout(()=>c.abort(),4000);
+  return fetch('/static/robots.txt?ping='+Date.now(),{method:'HEAD',cache:'no-store',signal:c.signal})
+    .then(r=>r.ok,()=>false);
+}
+async function paintOffline(){
+  const bar=()=>document.querySelector('.offline-bar');
+  if(navigator.onLine||await serwerOdpowiada()){bar()&&bar().remove();return}
+  if(bar())return;
   const b=document.createElement('div');b.className='offline-bar';
   b.textContent='Offline — showing the last loaded data, changes will not save.';
   /* Nad paskiem gornym, w normalnym ukladzie. Przyklejony na fixed zaslanialby
