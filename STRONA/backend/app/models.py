@@ -268,6 +268,17 @@ class Order(Base):
     # Marka strony /pay/<token>: NULL/'ptf' = ProTradersFunding, 'fx' = barwy
     # Forex Passing (klienci z tamtego kanalu nie znaja marki PTF).
     brand: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Cena regionalna (PPP), od ktorej liczono zamowienie: "T3-IN" = prog T3,
+    # kraj IN. NULL = cena katalogowa. Osobna kolumna, nie `coupon` — kupon
+    # czytaja provisioning (kody PF-) i strona /pay (stemple PARTNER/OFFER).
+    regional: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Czym faktycznie zaplacono (card / upi / usdt_trc20 …) i kraj tej metody
+    # (kraj wydawcy karty; UPI = IN). Best-effort po platnosci — sluzy do flagi
+    # „cena regionalna, a karta z innego kraju”, nigdy nie blokuje konta.
+    pay_method: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    pay_country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    # Hash transakcji TRON, ktora oplacila zamowienie krypto (automat albo admin).
+    crypto_tx: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Po oplaceniu konto otwiera sie od razu jako funded (pomija ewaluacje) —
     # oferta imienna z panelu, niezaleznie od liczby krokow planu.
     open_funded: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -1424,3 +1435,23 @@ class RateLimitHit(Base):
 def _trader_email_canon(target, value, _old, _initiator):
     from .fields import email_canon
     target.email_canon = email_canon(value)
+
+
+class CryptoTransfer(Base):
+    """Przelew USDT (TRC-20) na portfel firmy, zobaczony przez `crypto_pay`.
+
+    Kazdy przelew trafia tu raz (klucz = hash transakcji), wiec ta sama wplata
+    nie oplaci dwoch zamowien, nawet gdy cron i strona statusu sprawdza
+    lancuch w tej samej sekundzie. Bez `order_id` = nieprzypisany: zla kwota,
+    spozniony albo nie nasz — admin przypisuje go recznie albo odrzuca."""
+    __tablename__ = "crypto_transfers"
+
+    tx_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    from_address: Mapped[str] = mapped_column(String(64), default="")
+    amount_usd: Mapped[float] = mapped_column(Float)
+    block_at: Mapped[datetime] = mapped_column(DateTime)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), nullable=True, index=True)
+    # matched | unmatched | dismissed
+    status: Mapped[str] = mapped_column(String(16), default="unmatched", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))

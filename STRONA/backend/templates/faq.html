@@ -8,7 +8,7 @@
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
  {"@type":"Question","name":"Are these live trading accounts?","acceptedAnswer":{"@type":"Answer","text":"No. All accounts are demo accounts with virtual funds in a simulated environment. Rewards are performance-based, paid in vUSDT and not guaranteed."}},
  {"@type":"Question","name":"When do I get my account?","acceptedAnswer":{"@type":"Answer","text":"Provisioning is automated — MT5 credentials are created and delivered automatically once your payment is confirmed."}},
- {"@type":"Question","name":"How do payouts work?","acceptedAnswer":{"@type":"Answer","text":"On a funded account you request a payout of your share of simulated profits in vUSDT on Polygon: 90% on evaluation plans, 70% on Instant Funding. By default you can request every 14 calendar days (bi-weekly); the On-demand Payout add-on ($299 on 2-Step, $399 on Instant) removes that wait. After KYC each request is reviewed and paid. On 2-Step accounts the challenge fee is credited as additional vUSDT on the first payout — a credit, not a card refund. Instant Funding has no fee credit."}},
+ {"@type":"Question","name":"How do payouts work?","acceptedAnswer":{"@type":"Answer","text":"On a funded account you request a payout of your share of simulated profits in vUSDT on Polygon: 90% on evaluation plans, 70% on Instant Funding. By default you can request every 14 calendar days (bi-weekly); the On-demand Payout add-on (${{ ceny.od_2step }} on 2-Step, ${{ ceny.od_instant }} on Instant) removes that wait. After KYC each request is reviewed and paid. On 2-Step accounts the challenge fee is credited as additional vUSDT on the first payout — a credit, not a card refund. Instant Funding has no fee credit."}},
  {"@type":"Question","name":"Is news trading allowed?","acceptedAnswer":{"@type":"Answer","text":"Yes. There are no news blackouts and no weekend-flat requirement. EAs are allowed only with the EA Allowed add-on; beyond that, the only strategy bans are abuses of the simulation."}},
  {"@type":"Question","name":"Can someone else trade my account?","acceptedAnswer":{"@type":"Answer","text":"Yes, with our written approval before trading starts. The account stays registered to you, you remain responsible for the trading objectives, and rewards are paid only to the verified account holder. Sharing credentials without an approved arrangement is prohibited."}},
  {"@type":"Question","name":"Where do the prices in the Built-in Terminal come from?","acceptedAnswer":{"@type":"Answer","text":"The terminal uses live reference prices from third-party sources we are not affiliated with. Crypto, gold, oil and most indices use Hyperliquid. Forex pairs, silver, platinum and the Japan 225 index use a broker spot feed for both the chart and simulated fills, because Hyperliquid quotes them too thinly. No order is sent to any of these sources, and reference prices can differ from a real broker quote."}},
@@ -93,7 +93,7 @@
       </details>
       <details>
         <summary>Is there a free trial?</summary>
-        <div class="a">No. Challenges start at $299 for a $25,000 account, and the fee is a one-time
+        <div class="a">No. Challenges start at ${{ ceny.start }} for a {{ ceny.start_size }} account, and the fee is a one-time
         fee. On 2-Step plans it is credited in full with your first payout. Coupon codes are accepted at
         checkout.</div>
       </details>
@@ -144,7 +144,7 @@
         GBPUSD and USDJPY pairs. Everything except crypto is closed on Saturday and Sunday server time and
         reopens Monday at 00:00 server time; weekend positions are marked at the Friday close and no take
         profit or stop loss fires until the open. Crypto trades around the clock Monday to Friday, and on
-        weekends only on accounts with the Weekend Trading add-on ($199).</div>
+        weekends only on accounts with the Weekend Trading add-on (${{ ceny.weekend }}).</div>
       </details>
       <details>
         <summary>What commissions, spreads or swaps apply?</summary>
@@ -305,7 +305,7 @@
         <div class="a">On a funded account, request a payout from your dashboard when you have profit.
         Rewards are paid in vUSDT on the Polygon network. By default you can request every 14 calendar
         days (bi-weekly) on 2-Step and Instant. The On-demand Payout add-on removes that wait —
-        $299 on 2-Step, $399 on Instant Funding. After a one-time KYC verification each request is
+        ${{ ceny.od_2step }} on 2-Step, ${{ ceny.od_instant }} on Instant Funding. After a one-time KYC verification each request is
         reviewed by our team and paid out. Your share is 90% on evaluation plans and 70% on Instant
         Funding. First payout eligibility on the funded account needs 5 trading days on 2-Step and
         30 on Instant.</div>
@@ -375,7 +375,7 @@
         <summary>Is there a cap on total payouts?</summary>
         <div class="a">No. There is no cap on the number of payouts or on the total paid from one account.
         By default you can request every 14 calendar days (bi-weekly); with the On-demand Payout add-on
-        ($299 on 2-Step, $399 on Instant) there is no wait between requests. Each request is reviewed
+        (${{ ceny.od_2step }} on 2-Step, ${{ ceny.od_instant }} on Instant) there is no wait between requests. Each request is reviewed
         individually. Scaling is optional: at +15% you can choose to move up to the next account size
         instead of taking the payout.</div>
       </details>

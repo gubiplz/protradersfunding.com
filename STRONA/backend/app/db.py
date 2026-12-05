@@ -262,6 +262,10 @@ _NEW_COLUMNS: dict[str, dict[str, str]] = {
         # brakujacej kolumnie.
         "flash_offer_id": "INTEGER",
         "brand": "VARCHAR(8)",
+        "regional": "VARCHAR(16)",
+        "pay_method": "VARCHAR(24)",
+        "pay_country": "VARCHAR(2)",
+        "crypto_tx": "VARCHAR(80)",
         "open_funded": "BOOLEAN DEFAULT FALSE",
         "weekend_free": "BOOLEAN DEFAULT FALSE",
         "pay_headline": "VARCHAR(80)",

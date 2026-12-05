@@ -87,9 +87,25 @@ _FAQ_POMIN = re.compile(r"payout|fee back|fee credited|refund|scaling", re.I)
 _ZDANIE_O_PIENIADZACH = re.compile(r"[^.]*\b(payout|refund\w*|reward\w*)\b[^.]*\.\s*", re.I)
 
 
+def ceny_katalogowe(przelicz=lambda v: v) -> dict:
+    """Kwoty, które faq.html i home.html biorą ze zmiennych `ceny.*`.
+
+    Strona podaje `przelicz` = cena regionalna kraju z IP; asystent i centrum
+    pomocy czytają plik bez requestu, więc dostają ceny katalogowe."""
+    from . import catalog
+    start = min((r for r in catalog._CATALOG if r[3] == 2), key=lambda r: r[4])
+    f = lambda v: f"{przelicz(v):,.0f}"  # noqa: E731
+    return {"weekend": f(catalog.WEEKEND_ADDON_USD), "ct": f(catalog.COPYTRADING_ADDON_USD),
+            "sb": f(catalog.SPLIT_BOOST_ADDON_USD), "od_2step": f(catalog.ONDEMAND_PAYOUT_2STEP_USD),
+            "od_instant": f(catalog.ONDEMAND_PAYOUT_INSTANT_USD), "start": f(start[4]),
+            "start_size": f"${start[2]:,.0f}"}
+
+
 def _tekst(fragment: str, kontekst: dict) -> str:
     # `[\w.]+`: regulamin ma też `{{ legal.server_utc }}` — klucz z kropką w kontekście.
-    fragment = re.sub(r"\{\{\s*([\w.]+)\s*\}\}", lambda m: str(kontekst.get(m.group(1), "")), fragment)
+    ceny = {f"ceny.{k}": v for k, v in ceny_katalogowe().items()}
+    fragment = re.sub(r"\{\{\s*([\w.]+)\s*\}\}",
+                      lambda m: str(kontekst.get(m.group(1), ceny.get(m.group(1), ""))), fragment)
     fragment = re.sub(r"\{%.*?%\}", "", fragment, flags=re.S)
     fragment = re.sub(r"<[^>]+>", "", fragment)
     return re.sub(r"\s+", " ", html.unescape(fragment)).strip()
@@ -220,7 +236,9 @@ _LINK = re.compile(r"<a\s+[^>]*href=\"([^\"]*)\"[^>]*>(.*?)</a>", re.I | re.S)
 def _tresc_artykulu(fragment: str, kontekst: dict) -> str:
     """HTML odpowiedzi z faq.html do okienka pomocy: zmienne szablonu podstawione,
     zostają tylko pogrubienia, przełamania i linki (względne, https, mailto)."""
-    fragment = re.sub(r"\{\{\s*(\w+)\s*\}\}", lambda m: html.escape(str(kontekst.get(m.group(1), ""))), fragment)
+    ceny = {f"ceny.{k}": v for k, v in ceny_katalogowe().items()}
+    fragment = re.sub(r"\{\{\s*([\w.]+)\s*\}\}",
+                      lambda m: html.escape(str(kontekst.get(m.group(1), ceny.get(m.group(1), "")))), fragment)
     fragment = re.sub(r"\{%.*?%\}", "", fragment, flags=re.S)
     linki: list[str] = []
 
@@ -1113,6 +1131,8 @@ def prompt_kompaktowy(thread: list[dict], baza_wiedzy: BazaWiedzy, produkty, sit
     # Cennik i cele zysku z katalogu — publiczne, krótkie, a bez nich model odsyłał
     # pytania o cenę do zespołu.
     liczby += "Plan prices, fees and rules listed below are public: answer those directly.\n"
+    liczby += ("These are list prices. Visitors from some countries see a lower regional price in the "
+               "shop; if asked, say the shop shows the exact price for their country.\n")
     akt = [p for p in produkty if p.active]
     for nazwa, rodzina in (("2-Step", [p for p in akt if p.steps >= 2]), ("Instant Funding", [p for p in akt if p.steps <= 1])):
         if rodzina:
