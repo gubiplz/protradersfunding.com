@@ -128,6 +128,18 @@ def _naiwny_utc(t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc).replace(tzinfo=None) if t.tzinfo else t
 
 
+def pelne_dolary(session, order: Order) -> None:
+    """Zamowienie sprzed przejscia na pelne dolary (kwota z centami) dostaje
+    nowa, pelna kwote przy ponownym otwarciu okna. Tylko gdy czeka i klient
+    nie podal jeszcze TXID: wplata ze stara kwota i tak trafi do nieprzypisanych
+    (TXID albo admin ja przypisza)."""
+    a = float(order.amount_usd or 0)
+    if order.status != "pending" or order.crypto_tx_claim or a.is_integer() or a <= 0:
+        return
+    order.amount_usd = kwota_unikalna(session, a, order.id)
+    session.commit()
+
+
 def dane_platnosci(session, order: Order) -> dict:
     wygasa = _naiwny_utc(order.created_at) + timedelta(minutes=ZYWOTNOSC_MIN)
     return {"order_id": order.id, "status": order.status,

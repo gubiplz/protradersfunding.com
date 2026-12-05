@@ -2239,6 +2239,7 @@ async def checkout_crypto_status(order_id: int, trader: Trader = Depends(auth.cu
         if o.status == "pending":
             oplacone = await asyncio.to_thread(crypto_pay.sprawdz_z_limitem, session)
             session.refresh(o)
+            crypto_pay.pelne_dolary(session, o)
         dane = crypto_pay.dane_platnosci(session, o)
     finally:
         session.close()

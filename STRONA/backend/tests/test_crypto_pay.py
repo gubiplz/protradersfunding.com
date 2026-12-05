@@ -298,3 +298,12 @@ def test_zly_txid_odrzucony_i_cudzy_hash_nie_przechodzi(monkeypatch):
     assert client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h, json={"tx": "abc"}).status_code == 400
     _, h2 = _trader()
     assert client.post(f"/api/checkout/crypto/{c['order_id']}/tx", headers=h2, json={"tx": "ef" * 32}).status_code == 404
+
+
+def test_stare_zamowienie_z_centami_dostaje_pelne_dolary_przy_otwarciu(monkeypatch):
+    _, h = _trader()
+    c = _kup(h).json()["crypto"]
+    s = SessionLocal(); s.get(Order, c["order_id"]).amount_usd = 190.19; s.commit(); s.close()
+    monkeypatch.setattr(crypto_pay, "przelewy", lambda adres, od, **k: [])
+    st = client.get(f"/api/checkout/crypto/{c['order_id']}", headers=h).json()
+    assert st["amount"] == int(st["amount"]) and 181 <= st["amount"] <= 190
