@@ -470,3 +470,12 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .cp-tx-row{display:flex; gap:8px}
 .cp-tx-row .inp{flex:1; min-width:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px}
 .cp-tx-row .btn-p{flex:none; white-space:nowrap}
+/* Faktura: welon `.modal-wrap::before` (fixed, blur) lezal NAD karta, bo
+   `.inv-print` nie miala kontekstu nakladania (inaczej niz `.modal`) — na
+   ekranie rozmyta faktura, w druku sam welon i pusta strona. */
+#inv-modal .inv-print{position:relative; z-index:1}
+@media print{
+  #inv-modal::before{display:none!important}
+  #inv-modal{display:block!important; overflow:visible!important}
+  #inv-modal .inv-print{margin:0!important; animation:none!important}
+}
