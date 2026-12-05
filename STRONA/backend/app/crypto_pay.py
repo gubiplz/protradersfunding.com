@@ -16,6 +16,7 @@ panelu na ręczne przypisanie albo odrzucenie.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -43,6 +44,20 @@ OKNO_H = 24
 _ODSTEP_S = 15.0
 _OSTATNIO = {"ts": 0.0}
 _ADRES_TRON = re.compile(r"^T[1-9A-HJ-NP-Za-km-z]{33}$")
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def adres_poprawny(adres: str) -> bool:
+    """Adres TRON z poprawną sumą kontrolną — literówka w adresie portfela to
+    wpłaty wysłane w nicość, więc sam kształt (34 znaki, T…) nie wystarcza."""
+    if not _ADRES_TRON.match(adres or ""):
+        return False
+    n = 0
+    for z in adres:
+        n = n * 58 + _B58.index(z)
+    surowe = n.to_bytes(25, "big")
+    tresc, suma = surowe[:21], surowe[21:]
+    return tresc[0] == 0x41 and hashlib.sha256(hashlib.sha256(tresc).digest()).digest()[:4] == suma
 
 
 def _teraz() -> datetime:
@@ -60,8 +75,8 @@ def ustawienia(session) -> dict:
 
 def zapisz(session, on: bool, address: str | None) -> dict:
     adres = (address or "").strip()
-    if adres and not _ADRES_TRON.match(adres):
-        raise HTTPException(400, "That is not a TRON address (34 characters starting with T)")
+    if adres and not adres_poprawny(adres):
+        raise HTTPException(400, "That is not a valid TRON address — check it character by character")
     if on and not adres:
         raise HTTPException(400, "Add the TRON wallet address before switching crypto payments on")
     row = session.get(AppSetting, KLUCZ)

@@ -220,3 +220,37 @@ def test_katalog_mowi_portalowi_ze_krypto_jest_dostepne():
     assert p["crypto_available"] is True
     us = {x["key"]: x for x in client.get("/api/products", headers={"x-vercel-ip-country": "US"}).json()}
     assert us["2step-25k"]["crypto_available"] is False
+
+
+def test_ponowne_kup_zostawia_zamowienie_kwote_i_czas(monkeypatch):
+    """Klient zapłacił, zamknął okno i kliknął „Buy” jeszcze raz — wpłata
+    wysłana na pierwszą kwotę dalej musi trafić do tego zamówienia."""
+    _, h = _trader()
+    c1 = _kup(h).json()["crypto"]
+    s = SessionLocal()
+    o = s.get(Order, c1["order_id"])
+    o.created_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=20)
+    s.commit(); s.close()
+    wyslany = _przelew(c1["amount"], kiedy=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10))
+    c2 = _kup(h).json()["crypto"]
+    assert c2["order_id"] == c1["order_id"] and c2["amount"] == c1["amount"]
+    monkeypatch.setattr(crypto_pay, "przelewy", lambda adres, od, **k: [wyslany])
+    assert client.get("/api/cron/crypto", headers=ADMIN).json()["paid"] == [c1["order_id"]]
+
+
+def test_adres_z_literowka_odrzucony():
+    zly = PORTFEL[:-1] + ("n" if PORTFEL[-1] != "n" else "m")
+    assert crypto_pay.adres_poprawny(PORTFEL) and not crypto_pay.adres_poprawny(zly)
+    r = client.post("/api/admin/crypto-pay", headers=ADMIN, json={"enabled": True, "address": zly})
+    assert r.status_code == 400
+
+
+def test_mail_automatu_podaje_dokladna_kwote_i_siec_bez_prosby_o_hash():
+    ctx = {"name": "Coin", "product_label": "2-Step 25K", "amount": 148.99, "reference": "PTF-1",
+           "wallet": PORTFEL, "network": "USDT (TRC-20)", "auto": True}
+    _, tekst = notify._render("order_awaiting_payment", ctx)
+    assert "$148.99" in tekst and "TRON (TRC-20)" in tekst and "transaction hash" not in tekst
+    html = notify._render_html("order_awaiting_payment", ctx, "x") or ""
+    assert "matched automatically" in html and "transaction hash" not in html
+    _, reczny = notify._render("order_awaiting_payment", {**ctx, "auto": False})
+    assert "transaction hash" in reczny

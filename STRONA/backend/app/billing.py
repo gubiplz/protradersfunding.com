@@ -261,8 +261,9 @@ def open_stripe_session(session, order: Order, item_name: str, *,
             client_reference_id=str(order.id),
             # Metadane na PaymentIntencie widzi Radar: reguła w Dashboardzie może
             # porównać próg ceny regionalnej z krajem karty (`::regional::`).
-            payment_intent_data={"metadata": {"order_id": str(order.id),
-                                              "regional": order.regional or ""}},
+            **({"payment_intent_data": {"metadata": {"order_id": str(order.id),
+                                                     "regional": order.regional}}}
+               if getattr(order, "regional", None) else {}),
         )
     except stripe.error.StripeError as e:
         # Bez tego kazdy blad Stripe'a leci do klienta jako gole HTTP 500
@@ -314,11 +315,14 @@ def create_checkout(session, trader: Trader, product_key: str, coupon: str | Non
                      Order.product_key == prowizjonowany.key,
                      Order.provider.in_(dostawcy))
              .order_by(Order.id.desc()).first())
+    poprzednia_kwota = order.amount_usd if order is not None else None
     if order is None:
         order = Order(trader_id=trader.id, product_key=prowizjonowany.key)
         session.add(order)
-    else:
+    elif not krypto:
         # Nowa próba płatności: mail „płatność nie doszła” liczy wiek od tej chwili, nie od pierwszej próby.
+        # Krypto NIE: klient mógł już wysłać USDT — przelew sprzed nowego `created_at`
+        # przestałby pasować, a ponowne „Buy” to jedyna droga z powrotem do okna płatności.
         order.created_at = datetime.now(timezone.utc).replace(tzinfo=None)
     order.amount_usd = price
     # Gdy wygrala oferta flash, kupon NIE schodzi z zamowienia jako uzyty —
@@ -336,7 +340,11 @@ def create_checkout(session, trader: Trader, product_key: str, coupon: str | Non
     order.regional = quote["regional_stamp"]
     if krypto:
         order.provider = "crypto"
-        order.amount_usd = crypto_pay.kwota_unikalna(session, price, order.id)
+        # Ta sama cena = ta sama kwota z centami, którą klient może już wysyłać.
+        if poprzednia_kwota is not None and 0 < round(price - float(poprzednia_kwota), 2) < 1:
+            order.amount_usd = float(poprzednia_kwota)
+        else:
+            order.amount_usd = crypto_pay.kwota_unikalna(session, price, order.id)
         order.flag = "awaiting_crypto"
         order.payment_address = crypto_pay.ustawienia(session)["address"]
         order.payment_network = crypto_pay.SIEC
@@ -487,7 +495,8 @@ def handle_webhook(session, payload: bytes, sig_header: str | None) -> dict:
                 or obj.get("currency") != settings.currency):
             return {"received": True, "ignored": "amount mismatch"}
         provisioning.create_account_from_order(session, order)
-        _zapisz_metode_platnosci(session, order, obj.get("payment_intent"))
+        if order.regional:
+            _zapisz_metode_platnosci(session, order, obj.get("payment_intent"))
         return {"provisioned": True, "order_id": order.id}
     return {"received": True}
 

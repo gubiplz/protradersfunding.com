@@ -8357,6 +8357,8 @@ def _mail_oczekujemy_na_platnosc(session, o: Order) -> bool:
         "wallet": o.payment_address or "",
         "network": o.payment_network or "",
         "bogo": bool(getattr(o, "bogo", False)),
+        # Zamówienie z kasy USDT: łańcuch sprawdza serwer, klient nie odpisuje z hashem.
+        "auto": o.provider == "crypto",
     })
     return True
 
