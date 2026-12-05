@@ -4040,12 +4040,14 @@ function openBuy(key){
         <p class="hint" style="text-align:left;margin:-6px 0 0">Purchases are tied to your <b>account e-mail</b>, and credentials
           and the invoice are delivered there. Different address?
           <button type="button" class="linklike" onclick="closeBuy();logout()">Log out</button> and register with it.</p>
-        ${ME.credits_usd>0?`<label class="buy-addon buy-addon-full pay-opt">
+        ${ME.credits_usd>0?`<label class="pay-credit">
           <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
           ${uiPic('pay','credit')}
-          <span><b>Use my store credit</b><small><strong>$${fmt(ME.credits_usd)}</strong> available · 1 credit = $1</small></span>
+          <span>Apply <b>$${fmt(ME.credits_usd)}</b> store credit</span>
+          <small>1 credit = $1</small>
         </label>`:''}
-        ${p.crypto_available?`<div class="buy-pay" role="radiogroup" aria-label="Payment method">
+        ${p.crypto_available?`<div class="pay-head">Pay with</div>
+        <div class="buy-pay" role="radiogroup" aria-label="Payment method">
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="card" checked>
             ${uiPic('pay','card')}
             <span><b>Card</b><small>Visa, Mastercard and local methods</small></span></label>
