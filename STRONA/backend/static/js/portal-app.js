@@ -4498,7 +4498,9 @@ function openCryptoPay(c){
   const box=document.createElement('div');
   box.id='crypto-modal';
   box.className='modal-wrap';
-  const kw=Number(c.amount).toFixed(2);
+  /* Kwota krypto to pelne dolary (crypto_pay.kwota_unikalna) — bez ".00",
+     zeby nikt nie kombinowal z czescia dziesietna przy wypłacie z gieldy. */
+  const kw=String(Math.round(Number(c.amount)));
   box.innerHTML=`
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-h" onclick="event.stopPropagation()">
       <div class="modal-head">
@@ -4507,13 +4509,22 @@ function openCryptoPay(c){
       </div>
       <div class="stack">
         <div class="note"><b>Send exactly ${esc(kw)} USDT</b> on the <b>TRON (TRC-20)</b> network.
-          The cents identify your order — a different amount or network cannot be matched automatically.</div>
+          Sent from an exchange that takes a fee? Paste the transaction ID below so we can match it.</div>
         <div class="cp-row"><span class="muted">Amount</span>
           <code id="cp-amt">${esc(kw)}</code>
           <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(kw)}',this)">Copy</button></div>
         <div class="cp-row"><span class="muted">Address</span>
           <code id="cp-addr" style="word-break:break-all">${esc(c.address)}</code>
           <button class="btn-o sm" type="button" onclick="cryptoCopy('${jsq(c.address)}',this)">Copy</button></div>
+        <form class="cp-tx" onsubmit="event.preventDefault();cryptoSendTx(${Number(c.order_id)},this)">
+          <label for="cp-txid">Transaction ID (TXID)</label>
+          <div class="cp-tx-row">
+            <input id="cp-txid" class="inp" placeholder="Paste from your wallet or exchange" autocomplete="off"
+              spellcheck="false" maxlength="80" value="${esc(c.tx_claim||'')}">
+            <button class="btn-p sm" type="submit" id="cp-txbtn">I've sent it</button>
+          </div>
+          <p class="field-err hidden" id="cp-txerr"></p>
+        </form>
         <p class="hint" id="cp-status" role="status" aria-live="polite">Waiting for your payment…</p>
         <p class="hint">This page checks the blockchain on its own. You can close it: we also e-mail these details, and your account is created as soon as the payment is confirmed.</p>
       </div>
@@ -4534,6 +4545,7 @@ function openCryptoPay(c){
         go('accounts');
         return;
       }
+      if(s.review){st.textContent=`We found your transfer of ${s.review.amount} USDT, less than the amount due. Our team will review it and contact you.`;return}
       if(s.status==='failed'){st.textContent='This payment window has closed. If you already sent USDT, contact support with the transaction hash.';return}
     }catch(_){}
     const min=Math.max(0,Math.ceil((koniec-Date.now())/60000));
@@ -4541,7 +4553,29 @@ function openCryptoPay(c){
       :'Still checking. A payment sent after the countdown is still matched to your order.';
   };
   _cryptoT=setInterval(tick,10000);
+  _cryptoTick=tick;
   tick();
+}
+let _cryptoTick=null;
+/* Klient wkleja TXID: serwer zapisuje hash i od razu sprawdza lancuch. Przelew
+   z tym hashem placi zamowienie takze przy wiekszej kwocie (np. z gieldy). */
+async function cryptoSendTx(id,form){
+  const btn=$('cp-txbtn'),err=$('cp-txerr'),v=$('cp-txid').value.trim();
+  err.classList.add('hidden');
+  if(!v){err.textContent='Paste the transaction ID first.';err.classList.remove('hidden');return}
+  btn.disabled=true;btn.textContent='Checking…';
+  try{
+    const s=await api('/api/checkout/crypto/'+id+'/tx',{method:'POST',body:JSON.stringify({tx:v})});
+    if(s.status!=='paid'){
+      const st=$('cp-status');
+      if(st)st.textContent=s.review?`We found your transfer of ${s.review.amount} USDT, less than the amount due. Our team will review it and contact you.`
+        :'Thanks, we have your TXID. Your account is created as soon as the network confirms the transfer.';
+      btn.textContent='Saved';
+    }else if(_cryptoTick)_cryptoTick();
+  }catch(e){
+    err.textContent=(e&&e.message)||'Could not save the transaction ID.';err.classList.remove('hidden');
+    btn.textContent="I've sent it";
+  }finally{btn.disabled=false}
 }
 function closeCryptoPay(){
   clearInterval(_cryptoT);_cryptoT=null;

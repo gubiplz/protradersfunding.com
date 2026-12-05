@@ -39,6 +39,10 @@ def _kwota(v) -> str:
     `_num` zaokrągla do pełnych dolarów, a w instrukcji przelewu to znaczy, że
     klient wyśle inną kwotę, niż jest winien: 199,50 wychodziło jako „$200"."""
     try:
+        # Pelne dolary bez ".00" (kwota USDT jest zawsze pelna, zob. crypto_pay):
+        # nadal dokladnie to, co trzeba wyslac.
+        if float(v).is_integer():
+            return f"{int(float(v)):,}"
         return f"{float(v):,.2f}"
     except (TypeError, ValueError):
         return str(v or "—")

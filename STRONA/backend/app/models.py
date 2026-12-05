@@ -279,6 +279,10 @@ class Order(Base):
     pay_country: Mapped[str | None] = mapped_column(String(2), nullable=True)
     # Hash transakcji TRON, ktora oplacila zamowienie krypto (automat albo admin).
     crypto_tx: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # TXID wklejony przez klienta w oknie platnosci („I've sent it”). Przelew
+    # z tym hashem placi zamowienie takze przy innej kwocie (nadplata, kwota
+    # z gieldy), byle nie mniejszej niz nalezna — patrz crypto_pay.sprawdz.
+    crypto_tx_claim: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Po oplaceniu konto otwiera sie od razu jako funded (pomija ewaluacje) —
     # oferta imienna z panelu, niezaleznie od liczby krokow planu.
     open_funded: Mapped[bool] = mapped_column(Boolean, default=False)

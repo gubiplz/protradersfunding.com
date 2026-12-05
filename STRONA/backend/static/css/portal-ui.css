@@ -464,3 +464,9 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .pay-credit b{font-weight:650}
 .pay-credit small{font-size:11.5px; color:var(--muted); flex:none}
 .pay-credit-sum{margin:-2px 0 12px; padding:0 13px}
+/* Okno USDT: TXID od klienta („I've sent it”). */
+.cp-tx{display:flex; flex-direction:column; gap:6px; margin:4px 0 0}
+.cp-tx label{font-size:12px; font-weight:600; color:var(--muted)}
+.cp-tx-row{display:flex; gap:8px}
+.cp-tx-row .inp{flex:1; min-width:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px}
+.cp-tx-row .btn-p{flex:none; white-space:nowrap}

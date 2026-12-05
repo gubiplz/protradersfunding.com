@@ -2247,6 +2247,33 @@ async def checkout_crypto_status(order_id: int, trader: Trader = Depends(auth.cu
     return dane
 
 
+class CryptoTxIn(BaseModel):
+    tx: str = Field(..., max_length=80)
+
+
+@app.post("/api/checkout/crypto/{order_id}/tx")
+async def checkout_crypto_tx(order_id: int, payload: CryptoTxIn,
+                             trader: Trader = Depends(auth.current_trader)):
+    """Klient wkleja TXID i klika „I've sent it”: zapisujemy hash i od razu
+    sprawdzamy lancuch (limit 5 s zamiast 15, bo to swiadome klikniecie)."""
+    session = SessionLocal()
+    try:
+        o = session.get(Order, order_id)
+        if o is None or o.trader_id != trader.id or o.provider != "crypto":
+            raise HTTPException(404, "Order not found")
+        crypto_pay.zglos_tx(session, o, payload.tx)
+        oplacone = []
+        if o.status == "pending":
+            oplacone = await asyncio.to_thread(crypto_pay.sprawdz_z_limitem, session, 5.0)
+            session.refresh(o)
+        dane = crypto_pay.dane_platnosci(session, o)
+    finally:
+        session.close()
+    if oplacone or dane["status"] == "paid":
+        await _kopnij_provisioning("crypto-tx")
+    return dane
+
+
 async def _kopnij_provisioning(skad: str) -> None:
     """Jak po ręcznym „Mark paid”: realne MT5 dostaje konto od razu, nie na ticku."""
     try:
