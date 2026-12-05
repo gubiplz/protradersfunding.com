@@ -4010,6 +4010,12 @@ function openBuy(key){
       ${p.promo_upgrade_size?`<div class="plan-promo" id="buy-promo" ${pfPromo()?'':'hidden'}><b>Upgrade Your Size</b> — you pay for the
         $${fmt0(p.account_size)} plan and we create a <b>$${fmt0(p.promo_upgrade_size)}</b> account.</div>`:''}
       <div class="quote-box" id="buy-quote"></div>
+        ${ME.credits_usd>0?`<label class="pay-credit pay-credit-sum">
+          <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
+          ${uiPic('pay','credit')}
+          <span>Apply <b>$${fmt(ME.credits_usd)}</b> store credit</span>
+          <small>1 credit = $1</small>
+        </label>`:''}
       <div class="stack">
         <div class="grid2">
           <div><input id="c-first" placeholder="First name" class="inp" autocomplete="given-name"
@@ -4040,20 +4046,14 @@ function openBuy(key){
         <p class="hint" style="text-align:left;margin:-6px 0 0">Purchases are tied to your <b>account e-mail</b>, and credentials
           and the invoice are delivered there. Different address?
           <button type="button" class="linklike" onclick="closeBuy();logout()">Log out</button> and register with it.</p>
-        ${ME.credits_usd>0?`<label class="pay-credit">
-          <input type="checkbox" id="c-usecr" checked onchange="quoteRefresh(true)">
-          ${uiPic('pay','credit')}
-          <span>Apply <b>$${fmt(ME.credits_usd)}</b> store credit</span>
-          <small>1 credit = $1</small>
-        </label>`:''}
         ${p.crypto_available?`<div class="pay-head">Pay with</div>
         <div class="buy-pay" role="radiogroup" aria-label="Payment method">
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="card" checked>
             ${uiPic('pay','card')}
-            <span><b>Card</b><small>Visa, Mastercard and local methods</small></span></label>
+            <span><b>Card</b><small>Visa, Mastercard, local methods</small></span></label>
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="crypto">
             ${uiPic('pay','crypto')}
-            <span><b>USDT (TRC-20)</b><small>Any wallet or exchange, confirmed automatically</small></span></label>
+            <span><b>Crypto (USDT&nbsp;TRC-20)</b><small>Any wallet or exchange</small></span></label>
         </div>`:''}
         <div class="buy-consent" id="buy-consent">
           <label class="buy-consent-item">
