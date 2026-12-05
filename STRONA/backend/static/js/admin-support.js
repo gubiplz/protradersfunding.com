@@ -142,7 +142,8 @@
   //  - status (what the chat needs): Needs reply = the trader has the last word;
   //    Answered = the team replied last; Closed; All;
   //  - segment (who the trader is): Paid / Free / All. "Free" = got an account for free
-  //    (FREE program, Free Trade Case, achievement reward, grant) — backend marks them.
+  //    (FREE program, Free Trade Case, achievement reward, grant), came through the free
+  //    funnel, or is from a low-tier country (Africa, South Asia) — same rule as Clients.
   // Free used to be a STATUS chip, so a free trader's waiting chat was hidden from
   // Needs reply and looked like it had been answered.
   var FILTRY = [['waiting', 'Needs reply'], ['answered', 'Answered'], ['closed', 'Closed'], ['all', 'All']];
@@ -189,7 +190,7 @@
       + '" onclick="asOpenChat(' + c.id + ')">'
       + avatar(c, true)
       + '<div class="hd-it"><div class="hd-it-top"><b>' + esc(kto(c)) + '</b>'
-      + (c.free ? '<span class="hd-pill st-free" title="Got an account for free">Free</span>' : '')
+      + (c.free ? '<span class="hd-pill st-free" title="Free account, free funnel or low-tier country (Africa, South Asia)">Free</span>' : '')
       + '<time>' + kiedy(c.last_ts) + '</time></div>'
       + (temat(c) ? '<div class="as-subj">' + esc(temat(c)) + '</div>' : '')
       + '<div class="hd-it-bot">' + prev + pill + (nieprz ? '<i class="as-dot" aria-label="Unread"></i>' : '')

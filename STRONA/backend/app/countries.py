@@ -927,6 +927,18 @@ def is_africa(iso2: str | None) -> bool:
     return (iso2 or "").strip().upper() in AFRICA
 
 
+# Azja Południowa — ten sam tani, darmowy ruch co z Afryki (farma rejestracji
+# 01.12: IN/NP; właściciel 05.12: „tanich klientów z Indii czy Afryki" ma
+# chować filtr Free). Działa jak AFRICA: liczy się najpewniejszy sygnał kraju.
+SOUTH_ASIA: frozenset[str] = frozenset({"IN", "PK", "BD", "NP", "LK"})
+
+
+def is_low_tier(iso2: str | None) -> bool:
+    """Kraj, z którego klient bez zakupu ląduje pod filtrem Free."""
+    iso = (iso2 or "").strip().upper()
+    return iso in AFRICA or iso in SOUTH_ASIA
+
+
 _BY_NAME: dict[str, str] = {nazwa.casefold(): iso for iso, nazwa, *_ in COUNTRIES}
 
 
