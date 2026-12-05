@@ -447,13 +447,14 @@ html[data-theme=dark] .pod-medal.bronze{--pod-img:image-set(url(/static/img/podi
 .pay-head{font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:2px 0 -4px}
 .buy-pay{grid-template-columns:1fr 1fr; gap:8px}
 @media (max-width:360px){.buy-pay{grid-template-columns:1fr}}
-.buy-addon.pay-opt{align-items:center; gap:10px; padding:8px 12px; border-radius:10px; line-height:1.3;
+.buy-addon.pay-opt{display:grid; grid-template-columns:1fr auto; grid-template-areas:"pic radio" "txt txt";
+  align-items:start; align-content:start; gap:10px 8px; padding:12px 12px 13px 14px; border-radius:12px; line-height:1.3;
   transition:border-color .15s, background-color .15s}
-.pay-opt input{margin:0}
-.pay-opt .ui-pic{width:30px; height:30px; flex:none}
-.pay-opt span{gap:1px}
-.pay-opt b{font-size:13px; font-weight:650; color:var(--txt)}
-.pay-opt small{font-size:11.5px; color:var(--muted)}
+.pay-opt .ui-pic{grid-area:pic; justify-self:start; width:40px; height:40px; place-items:center start}
+.pay-opt input{grid-area:radio; margin:2px 0 0; accent-color:var(--accent, var(--txt))}
+.pay-opt span{grid-area:txt; gap:2px; text-align:left}
+.pay-opt b{font-size:13.5px; font-weight:650; color:var(--txt)}
+.pay-opt small{font-size:12px; color:var(--muted)}
 .buy-addon.pay-opt:has(input:checked){background:color-mix(in srgb, var(--accent, var(--txt)) 7%, transparent)}
 .pay-credit{display:flex; align-items:center; gap:8px; margin:0; padding:2px 2px; cursor:pointer; font-size:13px; color:var(--txt)}
 .pay-credit input{margin:0; flex:none}

@@ -4050,7 +4050,7 @@ function openBuy(key){
         <div class="buy-pay" role="radiogroup" aria-label="Payment method">
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="card" checked>
             ${uiPic('pay','card')}
-            <span><b>Card</b><small>Visa, Mastercard, local methods</small></span></label>
+            <span><b>Card</b><small>Visa, Mastercard and more</small></span></label>
           <label class="buy-addon pay-opt"><input type="radio" name="c-pay" value="crypto">
             ${uiPic('pay','crypto')}
             <span><b>Crypto (USDT&nbsp;TRC&#8209;20)</b><small>Any wallet or exchange</small></span></label>
